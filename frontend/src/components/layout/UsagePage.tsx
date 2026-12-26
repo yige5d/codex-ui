@@ -448,8 +448,8 @@ export function UsagePage({ onClose, onOpenSidebar }: Props) {
         {settings && !enabled && (
           <div className="mt-3 rounded-xl border border-line bg-panel/60 px-3.5 py-2.5 text-[12px] text-muted">
             {t(
-              "还没有开启用量统计，开启后会定期扫描本机的 claude 转录。",
-              "Usage tracking is off. When on, local claude transcripts are scanned periodically.",
+              "还没有开启用量统计，开启后会定期扫描本机的 Codex 会话转录。",
+              "Usage tracking is off. When on, local Codex transcripts are scanned periodically.",
             )}
           </div>
         )}

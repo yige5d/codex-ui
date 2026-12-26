@@ -1327,8 +1327,8 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
     const ok = await askConfirm({
       title: t("重启进程", "Restart process"),
       message: t(
-        `重启「${titleOf(c)}」的 claude 进程？对话记录与上下文都会保留，正在进行的一轮会被中断。`,
-        `Restart the claude process for "${titleOf(c)}"? The conversation and its context are kept; a running turn is interrupted.`,
+        `重启「${titleOf(c)}」的 Codex 进程？对话记录与上下文都会保留，正在进行的一轮会被中断。`,
+        `Restart the Codex process for "${titleOf(c)}"? The conversation and its context are kept; a running turn is interrupted.`,
       ),
       confirmText: t("重启进程", "Restart"),
     });
@@ -1338,7 +1338,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
   const askStop = async (c: ConversationInfo) => {
     const ok = await askConfirm({
       title: t("结束进程", "Stop process"),
-      message: t(`结束「${titleOf(c)}」的 claude 进程？对话仍保留，下次点击会恢复。`, `Stop the claude process for "${titleOf(c)}"? The conversation stays and can be resumed later.`),
+      message: t(`结束「${titleOf(c)}」的 Codex 进程？对话仍保留，下次点击会恢复。`, `Stop the Codex process for "${titleOf(c)}"? The conversation stays and can be resumed later.`),
       danger: true,
       confirmText: t("结束进程", "Stop"),
     });

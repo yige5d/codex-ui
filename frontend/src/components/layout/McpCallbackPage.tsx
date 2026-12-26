@@ -111,7 +111,7 @@ function httpAdvice(status: number, t: (zh: string, en: string) => string): stri
     return t("那条对话已经不在运行了，请重新打开它再发起授权。", "That conversation is no longer running. Reopen it and start again.");
   }
   if (status === 502) {
-    return t("claude 拒绝了这次回调（授权码可能已失效），请重新发起。", "claude rejected this callback (the code may have expired). Start again.");
+    return t("Codex 拒绝了这次回调（授权码可能已失效），请重新发起。", "Codex rejected this callback (the code may have expired). Start again.");
   }
   return t(`回调没有成功（HTTP ${status}），请重新发起。`, `The callback did not succeed (HTTP ${status}). Start again.`);
 }

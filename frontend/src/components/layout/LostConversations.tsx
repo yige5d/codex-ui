@@ -83,8 +83,8 @@ export function LostConversations() {
     const ok = await askConfirm({
       title: t("清理空壳对话记录", "Clean up empty records"),
       message: t(
-        `这 ${items.length} 条记录的转录已被 claude 按保留期清理掉（其中 ${items.filter((o) => !o.title?.trim()).length} 条连标题都没有）。清理只删除这些记录，不会碰磁盘上的任何文件。`,
-        `The transcripts of these ${items.length} conversations were removed by claude's retention policy. Cleaning removes these records and touches no file on disk.`,
+        `这 ${items.length} 条记录的转录已被 Codex 按保留期清理掉（其中 ${items.filter((o) => !o.title?.trim()).length} 条连标题都没有）。清理只删除这些记录，不会碰磁盘上的任何文件。`,
+        `The transcripts of these ${items.length} conversations were removed by Codex's retention policy. Cleaning removes these records and touches no file on disk.`,
       ),
       confirmText: t("清理记录", "Clean up"),
     });
@@ -110,8 +110,8 @@ export function LostConversations() {
         <div className="space-y-2">
           <p className="text-[11px] leading-relaxed text-muted">
             {t(
-              "claude 会按「转录保留期」清理旧对话，而这些对话的记录还留在列表里——打开只会看到空页。清理只删除记录，磁盘上没有可删的文件。",
-              "claude removes old conversations per its transcript retention, but their records stay in the list and open to a blank page. Cleaning removes only the records; there is nothing on disk to delete.",
+              "Codex 会按「转录保留期」清理旧对话，而这些对话的记录还留在列表里——打开只会看到空页。清理只删除记录，磁盘上没有可删的文件。",
+              "Codex removes old conversations per its transcript retention, but their records stay in the list and open to a blank page. Cleaning removes only the records; there is nothing on disk to delete.",
             )}
           </p>
           {note && <p className="text-[11px] leading-relaxed text-danger">{note}</p>}

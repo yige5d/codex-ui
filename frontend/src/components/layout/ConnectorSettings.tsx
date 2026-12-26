@@ -206,7 +206,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
   const beginAuth = async (win: Window | null) => {
     if (!activeId) {
       win?.close();
-      fail(t("先打开一条对话，授权请求要发给那个 claude 进程", "Open a conversation first — authorization runs inside that claude process"));
+      fail(t("先打开一条对话，授权请求要发给那个 Codex 进程", "Open a conversation first — authorization runs inside that Codex process"));
       return;
     }
     const res = await startAuth(activeId, "user", connector.name, mcpCallbackUrl(runtimeBase()));
@@ -225,8 +225,8 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
       win?.close();
       fail(
         t(
-          `claude 没有接受 ${res.redirect_uri ?? "回调地址"}，而是改去监听 localhost（浏览器到不了 NAS 的这个地址）。已取消这一轮，请检查反代的 X-Forwarded-Proto / Host。`,
-          `claude rejected ${res.redirect_uri ?? "our callback URL"} and fell back to a localhost listener the browser cannot reach on a NAS. That attempt has been cancelled — check X-Forwarded-Proto / Host on the reverse proxy.`,
+          `Codex 没有接受 ${res.redirect_uri ?? "回调地址"}，而是改去监听 localhost（浏览器到不了 NAS 的这个地址）。已取消这一轮，请检查反代的 X-Forwarded-Proto / Host。`,
+          `Codex rejected ${res.redirect_uri ?? "our callback URL"} and fell back to a localhost listener the browser cannot reach on a NAS. That attempt has been cancelled — check X-Forwarded-Proto / Host on the reverse proxy.`,
         ),
       );
       if (activeId) await logout(activeId, connector.name);
@@ -258,7 +258,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
     setAuthError("");
     setError(null);
     if (!activeId) {
-      fail(t("先打开一条对话，授权请求要发给那个 claude 进程", "Open a conversation first — authorization runs inside that claude process"));
+      fail(t("先打开一条对话，授权请求要发给那个 Codex 进程", "Open a conversation first — authorization runs inside that Codex process"));
       return;
     }
     const win = reserveAuthWindow();
@@ -375,7 +375,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
                 title={activeId ? undefined : t("先打开一条对话", "Open a conversation first")}
                 onClick={() => {
                   if (!activeId) {
-                    setError(t("先打开一条对话，断开授权要发给那个 claude 进程", "Open a conversation first — signing out runs inside that claude process"));
+                    setError(t("先打开一条对话，断开授权要发给那个 Codex 进程", "Open a conversation first — signing out runs inside that Codex process"));
                     return;
                   }
                   void logout(activeId, connector.name);
@@ -451,8 +451,8 @@ export function ConnectorSettings() {
           {!activeId && (
             <p className="text-[11px] leading-relaxed text-warn">
               {t(
-                "授权要发给正在运行的 claude 进程：先打开一条对话，再回来点「连接」。",
-                "Authorization runs inside a live claude process — open a conversation first, then come back.",
+                "授权要发给正在运行的 Codex 进程：先打开一条对话，再回来点「连接」。",
+                "Authorization runs inside a live Codex process — open a conversation first, then come back.",
               )}
             </p>
           )}
