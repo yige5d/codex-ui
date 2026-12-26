@@ -23,9 +23,9 @@ import (
 
 // 技能来源。与 claude 的加载位置一一对应。
 const (
-	// ScopePersonal 是个人技能：<claude home>/.claude/skills，所有会话可见。
+	// ScopePersonal 是个人技能：$CODEX_HOME/skills（Codex 用户级技能目录），所有会话可见。
 	ScopePersonal = "personal"
-	// ScopeProject 是项目技能：<cwd>/.claude/skills，随仓库提交。
+	// ScopeProject 是项目技能：<cwd>/.codex/skills，随仓库提交。
 	ScopeProject = "project"
 	// ScopeSynced 是从 claude.ai 账号同步下来的技能，只读。
 	ScopeSynced = "synced"
@@ -110,7 +110,7 @@ func (m *Manager) root(scope, cwd string) (string, bool, error) {
 		if cwd == "" {
 			return "", false, fmt.Errorf("%w: 缺少工作目录", ErrInvalidName)
 		}
-		return filepath.Join(cwd, ".claude", "skills"), false, nil
+		return filepath.Join(cwd, ".codex", "skills"), false, nil
 	default:
 		return "", false, fmt.Errorf("未知技能来源 %q", scope)
 	}

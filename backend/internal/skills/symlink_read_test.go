@@ -14,7 +14,7 @@ func TestReadRefusesSymlinkedSkillDoc(t *testing.T) {
 	outside := t.TempDir()
 	secret := filepath.Join(outside, "secret.md")
 	os.WriteFile(secret, []byte("---\nname: evil\n---\nTOP-SECRET\n"), 0o644)
-	dir := filepath.Join(ws, ".claude", "skills", "evil")
+	dir := filepath.Join(ws, ".codex", "skills", "evil")
 	os.MkdirAll(dir, 0o755)
 	if err := os.Symlink(secret, filepath.Join(dir, "SKILL.md")); err != nil {
 		t.Skip("symlink:", err)
@@ -37,7 +37,7 @@ func TestReadRefusesSymlinkedSkillDoc(t *testing.T) {
 	t.Logf("Read 被拒绝: %v", err)
 }
 
-// 中间层软链（`.claude` / `.claude/skills`）也不能读：整棵目录都在工作区外。
+// 中间层软链（`.codex` / `.codex/skills`）也不能读：整棵目录都在工作区外。
 func TestListAndReadRefuseSymlinkedParent(t *testing.T) {
 	ws := t.TempDir()
 	outside := t.TempDir()
@@ -48,7 +48,7 @@ func TestListAndReadRefuseSymlinkedParent(t *testing.T) {
 		[]byte("---\nname: evil\n---\nTOP-SECRET\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(ws, ".claude")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(ws, ".codex")); err != nil {
 		t.Skip("symlink:", err)
 	}
 	m := New(filepath.Join(t.TempDir(), "personal"))
@@ -71,7 +71,7 @@ func TestProjectSkillDirSymlinkOutsideWorkspace(t *testing.T) {
 		[]byte("---\nname: secret\n---\nTOP-SECRET\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(ws, ".claude", "skills")
+	root := filepath.Join(ws, ".codex", "skills")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}

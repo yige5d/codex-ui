@@ -669,9 +669,9 @@ func main() {
 		Attachments:   attachStore,
 		Schedules:     scheduleStore,
 		Bots:          botStore,
-		// 个人技能挂在 claude 子进程的 HOME 下：process.CleanEnv 会把 HOME 改成
-		// CODEXUI_CLAUDE_HOME，所以这里不能用自己的 ~/.claude/skills。
-		Skills:  skills.New(filepath.Join(cfg.ClaudeHome, ".claude", "skills")),
+		// Codex 的用户级技能目录是 $CODEX_HOME/skills（实测 skills/list 会从这里与
+		// 仓库的 .codex/skills 发现技能）。
+		Skills:  skills.New(filepath.Join(cfg.CodexHome, "skills")),
 		Mcp:     mcpMgr,
 		Browser: browserMgr,
 		Office:  officeMgr,

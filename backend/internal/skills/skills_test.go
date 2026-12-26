@@ -97,7 +97,7 @@ func TestProjectScopeUsesCwdAndAllowsNestedSkillsDir(t *testing.T) {
 	if _, err := m.Save(ScopeProject, cwd, "deploy", "---\ndescription: D\n---\n"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	want := filepath.Join(cwd, ".claude", "skills", "deploy", "SKILL.md")
+	want := filepath.Join(cwd, ".codex", "skills", "deploy", "SKILL.md")
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("项目技能应落在 %s: %v", want, err)
 	}
@@ -160,7 +160,7 @@ func TestSaveRefusesSymlinkedDir(t *testing.T) {
 	}
 }
 
-// 中间层是符号链接时（工作区里的恶意仓库把 `.claude` 或 `.claude/skills` 换成软链），
+// 中间层是符号链接时（工作区里的恶意仓库把 `.codex` 或 `.codex/skills` 换成软链），
 // 保存与删除都不能跟出去：只查叶子目录挡不住 MkdirAll / RemoveAll。
 func TestSaveAndDeleteRefuseSymlinkedParent(t *testing.T) {
 	outside := t.TempDir()
@@ -173,7 +173,7 @@ func TestSaveAndDeleteRefuseSymlinkedParent(t *testing.T) {
 		{
 			name: "claude 目录是软链",
 			setup: func(t *testing.T, ws string) {
-				if err := os.Symlink(outside, filepath.Join(ws, ".claude")); err != nil {
+				if err := os.Symlink(outside, filepath.Join(ws, ".codex")); err != nil {
 					t.Skipf("当前环境不支持符号链接: %v", err)
 				}
 			},
@@ -181,10 +181,10 @@ func TestSaveAndDeleteRefuseSymlinkedParent(t *testing.T) {
 		{
 			name: "skills 目录是软链",
 			setup: func(t *testing.T, ws string) {
-				if err := os.MkdirAll(filepath.Join(ws, ".claude"), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Join(ws, ".codex"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(outside, filepath.Join(ws, ".claude", "skills")); err != nil {
+				if err := os.Symlink(outside, filepath.Join(ws, ".codex", "skills")); err != nil {
 					t.Skipf("当前环境不支持符号链接: %v", err)
 				}
 			},
@@ -375,7 +375,7 @@ func TestImportFromProjectScopeAndSymlink(t *testing.T) {
 	if len(res) != 1 || !res[0].OK {
 		t.Fatalf("项目级导入失败: %+v", res)
 	}
-	got := filepath.Join(cwd, ".claude", "skills", filepath.Base(src), "SKILL.md")
+	got := filepath.Join(cwd, ".codex", "skills", filepath.Base(src), "SKILL.md")
 	if _, err := os.Stat(got); err != nil {
 		t.Fatalf("没有写到工作区: %v", err)
 	}

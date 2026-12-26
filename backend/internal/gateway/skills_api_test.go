@@ -110,7 +110,7 @@ func TestSkillsRoundTrip(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE code = %d: %s", rec.Code, rec.Body.String())
 	}
-	if _, err := os.Stat(filepath.Join(root, ".claude", "skills", "deploy")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".codex", "skills", "deploy")); !os.IsNotExist(err) {
 		t.Fatalf("目录应已删除: %v", err)
 	}
 }
@@ -219,7 +219,7 @@ func TestSkillsImportFromHostPaths(t *testing.T) {
 		t.Fatalf("不存在的来源应带原因: %+v", out.Results[2])
 	}
 	for _, name := range []string{"alpha", "beta"} {
-		if _, err := os.Stat(filepath.Join(root, ".claude", "skills", name, "SKILL.md")); err != nil {
+		if _, err := os.Stat(filepath.Join(root, ".codex", "skills", name, "SKILL.md")); err != nil {
 			t.Fatalf("%s 没写进工作区: %v", name, err)
 		}
 	}
