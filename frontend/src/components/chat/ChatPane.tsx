@@ -11,7 +11,7 @@ import { OpenReviewContext } from "./openReview";
 import { HistoryLoading } from "./HistoryLoading";
 import { SelectionQuote } from "./SelectionQuote";
 import { TurnTimer } from "./TurnTimer";
-import { ModePicker, WorkspacePicker } from "./WorkspacePicker";
+import { WorkspacePicker } from "./WorkspacePicker";
 import { UsageStats } from "./UsageStats";
 import { TopBar } from "../layout/TopBar";
 import { DOCK_MIN } from "../right/RightSidebar";
@@ -818,11 +818,6 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
         backgroundTasks={bgTasks}
         onStopTask={stopTask}
         title={title}
-        // 页头那枚只读模式标签的取值：**已有对话**才给。新对话页不给——那里已有
-        // `ModePicker`（用户的**选择**），页头再写一份就是同一件事两个来源，而它们
-        // 此刻正好可能不同（胶囊刚改、进程还没重开）。
-        // 取法沿用「记录优先、再落到进程报的」：与列表接口、`/` 指令过滤同一套口径。
-        mode={newChat ? undefined : (conversation?.mode ?? liveSession?.mode)}
         onToggleSidebar={onToggleSidebar}
         onDownloadSession={downloadSession}
         onCopySession={copySession}
@@ -1082,10 +1077,9 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
                 onPick={(path) => void startConversationIn(path, { carryDraft: true })}
                 onAdd={onAddWorkspace}
               />
-              {/* 模式与工作区并排：两者都是「这条对话怎么起」的参数，而且都在对话开始
-                  之后就固定下来（模式是 `--bare` 启动参数，CLI 没有能改它的控制请求）。
-                  所以它只在这一页出现，已经有消息的对话不给这个入口。 */}
-              <ModePicker disabled={starting} />
+              {/* Codex 没有「标准 / 极简 / 聊天」会话模式（它们原本是 claude 的
+                  `--bare` / `--tools` 启动参数，shim 没有等价语义），按 ADR-0003
+                  直接不展示，避免界面上出现无效的假开关。 */}
               <WorktreePicker disabled={starting} />
             </div>
           )}

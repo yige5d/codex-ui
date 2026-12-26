@@ -86,13 +86,10 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.d.Claude != nil {
 		st := s.d.Claude.Status()
-		// 会话实际由 codex-shim 驱动：只要 Codex 服务已装配，就不应再弹
-		// 「claude 未安装」的安装提示（部署页在 M2 换成 codex 版本管理）。
-		body["claude_installed"] = len(st.Installed) > 0 || s.d.Codex != nil
+		// 现在部署页管理的是 Codex 二进制：一个版本都没装时如实报未安装，
+		// 首屏弹安装引导去「设置 → 部署」装一个 Codex 版本。
+		body["claude_installed"] = len(st.Installed) > 0
 		body["claude_active"] = st.Active
-		if s.d.Codex != nil && body["claude_active"] == "" {
-			body["claude_active"] = "codex-shim"
-		}
 	}
 	writeJSON(w, body)
 }

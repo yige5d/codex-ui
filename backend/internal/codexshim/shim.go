@@ -64,6 +64,9 @@ type options struct {
 	effort         string
 	permissionMode string
 	fork           bool
+	// allowedTools 是 manager 传来的「本会话预放行工具」列表（--allowedTools）。
+	// 其中的 mcp__<server>__<tool> 会翻成 Codex 的 MCP 工具审批模式。
+	allowedTools []string
 }
 
 func parseArgs(args []string) options {
@@ -99,6 +102,15 @@ func parseArgs(args []string) options {
 		case "--permission-mode":
 			if v, ok := get(i, "--permission-mode"); ok {
 				o.permissionMode = v
+				i++
+			}
+		case "--allowedTools":
+			if v, ok := get(i, "--allowedTools"); ok {
+				for _, item := range strings.Split(v, ",") {
+					if item = strings.TrimSpace(item); item != "" {
+						o.allowedTools = append(o.allowedTools, item)
+					}
+				}
 				i++
 			}
 		case "--fork-session":
@@ -485,7 +497,7 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 			if text == "" {
 				continue
 			}
-			s.handleUser(text, f.UUID)
+			s.handleUser(text, f.UUID, f.Priority)
 		}
 	}
 	return nil
@@ -561,7 +573,7 @@ func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.
 	}
 }
 
-func (s *shim) handleUser(text, uuid string) {
+func (s *shim) handleUser(text, uuid, priority string) {
 	if uuid == "" {
 		uuid = newUUID()
 	}
@@ -574,6 +586,25 @@ func (s *shim) handleUser(text, uuid string) {
 		"message":            map[string]any{"role": "user", "content": text},
 		"parent_tool_use_id": nil,
 	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// 插话（priority=now）：有进行中的回合就走 Codex 的 turn/steer 并进这一轮，
+	// 不新开回合（不重置本轮缓冲与计时）；steer 失败再退回普通 turn/start。
+	if priority == "now" {
+		s.mu.Lock()
+		turnID := s.activeTurn
+		s.mu.Unlock()
+		if turnID != "" {
+			_, err := s.client.Request(ctx, "turn/steer", map[string]any{
+				"threadId":       s.threadID,
+				"expectedTurnId": turnID,
+				"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+			})
+			if err == nil {
+				return
+			}
+		}
+	}
 	s.mu.Lock()
 	s.agentBuf = map[string]*strings.Builder{}
 	s.reasonBuf = map[string]*strings.Builder{}
@@ -582,8 +613,6 @@ func (s *shim) handleUser(text, uuid string) {
 	s.lastUsage = tokenUsage{}
 	s.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
 	turnParams := map[string]any{
 		"threadId":       s.threadID,
 		"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
@@ -1432,6 +1461,11 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	if key != "" {
 		args = append(args, "-c", `model_providers.ui.env_key="CODEXUI_PROVIDER_KEY"`)
 	}
+	// 设置里为模型声明的上下文窗口 → Codex 的 model_context_window（否则它对
+	// 自定义模型按默认窗口处理，压缩阈值会算错）。
+	if cw := strings.TrimSpace(os.Getenv("CLAUDE_CODE_MAX_CONTEXT_TOKENS")); cw != "" {
+		args = append(args, "-c", "model_context_window="+cw)
+	}
 	return args, true
 }
 
@@ -1490,6 +1524,29 @@ func (s *shim) applyMCPConfig() []string {
 			if len(srv.Headers) > 0 {
 				args = append(args, "-c", prefix+"http_headers="+tomlTable(srv.Headers))
 			}
+		}
+	}
+	// 预放行工具：把 ccweb 的 `mcp__<server>__<tool>` / `mcp__<server>__*` 规则
+	// 翻成 Codex 的 MCP 工具审批模式 `approve`（否则每次内置搜索/浏览器/提醒都弹卡）。
+	for _, rule := range s.opt.allowedTools {
+		if !strings.HasPrefix(rule, "mcp__") {
+			continue
+		}
+		rest := strings.TrimPrefix(rule, "mcp__")
+		idx := strings.Index(rest, "__")
+		if idx <= 0 || idx+2 >= len(rest) {
+			continue
+		}
+		server, tool := rest[:idx], rest[idx+2:]
+		if !validMCPName(server) {
+			continue
+		}
+		if tool == "*" {
+			args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.default_tools_approval_mode=%q", server, "approve"))
+			continue
+		}
+		if validMCPName(tool) {
+			args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.tools.%s.approval_mode=%q", server, tool, "approve"))
 		}
 	}
 	return args

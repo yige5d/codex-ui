@@ -39,7 +39,7 @@ func startClaudeUpdateWatch(ctx context.Context, check updateChecker, notify upd
 		if _, err := check.Check(cctx); err != nil {
 			// 退出时 ctx 被取消会让在途请求报 context canceled，那不是故障。
 			if ctx.Err() == nil {
-				logger.Printf("检查 claude 更新失败: %v", err)
+				logger.Printf("检查 Codex 更新失败: %v", err)
 			}
 			return
 		}

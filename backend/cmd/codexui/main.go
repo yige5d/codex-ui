@@ -795,7 +795,7 @@ func main() {
 	// 通过系统通道推给打开的面板（侧栏点亮更新提示）。
 	watchCtx, stopWatch := context.WithCancel(context.Background())
 	defer stopWatch()
-	startClaudeUpdateWatch(watchCtx, claudeMgr, srv, claudeUpdateInterval, logger)
+	startClaudeUpdateWatch(watchCtx, codexMgr, srv, claudeUpdateInterval, logger)
 
 	go scheduleRunner.Start(watchCtx)
 	// 自动化任务文件的变更监视：覆盖「别的设备改了」与「模型通过 mcp-codexui 建了任务」
