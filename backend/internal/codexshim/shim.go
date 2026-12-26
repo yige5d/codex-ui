@@ -1854,29 +1854,58 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 // applyMCPConfig 把用户级 `.claude.json` 里的 mcpServers 翻成 Codex 的
 // `mcp_servers.<name>` 配置覆盖。网关维护的内置服务（codexui / codexui-web /
 // codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
-func (s *shim) applyMCPConfig() []string {
-	home := os.Getenv("HOME")
-	if home == "" {
-		return nil
+type mcpServerSpec struct {
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
+// readMCPServers 读取一份 `{mcpServers:{...}}` 配置。项目级 `.mcp.json` 是工作区
+// 里的文件：软链/非普通文件直接拒绝（与 internal/mcp 的读取侧同一条边界，避免
+// 工作区里一个指向外面的软链把密钥读进子进程），并限制文件大小。
+func readMCPServers(path string, rejectNonRegular bool) map[string]mcpServerSpec {
+	if rejectNonRegular {
+		st, err := os.Lstat(path)
+		if err != nil || !st.Mode().IsRegular() || st.Size() > 8<<20 {
+			return nil
+		}
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
-	if err != nil {
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > 8<<20 {
 		return nil
 	}
 	var cfg struct {
-		MCPServers map[string]struct {
-			Command string            `json:"command"`
-			Args    []string          `json:"args"`
-			Env     map[string]string `json:"env"`
-			URL     string            `json:"url"`
-			Headers map[string]string `json:"headers"`
-		} `json:"mcpServers"`
+		MCPServers map[string]mcpServerSpec `json:"mcpServers"`
 	}
-	if json.Unmarshal(b, &cfg) != nil || len(cfg.MCPServers) == 0 {
+	if json.Unmarshal(b, &cfg) != nil {
 		return nil
 	}
-	names := make([]string, 0, len(cfg.MCPServers))
-	for name := range cfg.MCPServers {
+	return cfg.MCPServers
+}
+
+// applyMCPConfig 把用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 里的 mcpServers
+// 合并后翻成 Codex 的 `mcp_servers.<name>` 配置覆盖（同名时项目级覆盖用户级，与
+// Claude 的作用域优先级一致）。网关维护的内置服务（codexui / codexui-web /
+// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
+func (s *shim) applyMCPConfig() []string {
+	servers := map[string]mcpServerSpec{}
+	if home := os.Getenv("HOME"); home != "" {
+		for name, srv := range readMCPServers(filepath.Join(home, ".claude.json"), false) {
+			servers[name] = srv
+		}
+	}
+	if s.opt.cwd != "" {
+		for name, srv := range readMCPServers(filepath.Join(s.opt.cwd, ".mcp.json"), true) {
+			servers[name] = srv
+		}
+	}
+	if len(servers) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(servers))
+	for name := range servers {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -1885,7 +1914,7 @@ func (s *shim) applyMCPConfig() []string {
 		if !validMCPName(name) {
 			continue
 		}
-		srv := cfg.MCPServers[name]
+		srv := servers[name]
 		prefix := "mcp_servers." + name + "."
 		if srv.Command != "" {
 			args = append(args, "-c", prefix+"command="+tomlString(srv.Command))

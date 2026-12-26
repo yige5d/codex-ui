@@ -2,7 +2,10 @@ package codexshim
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -116,5 +119,61 @@ func TestSameJSON(t *testing.T) {
 	}
 	if sameJSON(nil, json.RawMessage(`{}`)) {
 		t.Fatal("空输入应视为不同")
+	}
+}
+
+func TestApplyMCPConfigMergesProjectAndUser(t *testing.T) {
+	home := t.TempDir()
+	ws := t.TempDir()
+	t.Setenv("HOME", home)
+	writeFile := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(filepath.Join(home, ".claude.json"), `{"mcpServers":{
+		"alpha":{"command":"alpha-bin","args":["--x"],"env":{"K":"V"}},
+		"shared":{"command":"from-user"}
+	}}`)
+	writeFile(filepath.Join(ws, ".mcp.json"), `{"mcpServers":{
+		"shared":{"command":"from-project"},
+		"remote":{"url":"http://127.0.0.1:9999/mcp","headers":{"X-Token":"t"}}
+	}}`)
+	s := &shim{opt: options{cwd: ws, allowedTools: []string{"mcp__alpha__run", "mcp__remote__*"}}}
+	args := s.applyMCPConfig()
+	joined := strings.Join(args, "\n")
+	for _, want := range []string{
+		`mcp_servers.alpha.command="alpha-bin"`,
+		`mcp_servers.alpha.env={K="V"}`,
+		`mcp_servers.shared.command="from-project"`,
+		`mcp_servers.remote.url="http://127.0.0.1:9999/mcp"`,
+		`mcp_servers.remote.http_headers={X-Token="t"}`,
+		`mcp_servers.alpha.tools.run.approval_mode="approve"`,
+		`mcp_servers.remote.default_tools_approval_mode="approve"`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("缺少 %s，实际:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, `from-user`) {
+		t.Fatalf("项目级应覆盖用户级同名服务:\n%s", joined)
+	}
+}
+
+func TestApplyMCPConfigRejectsSymlinkProjectFile(t *testing.T) {
+	home := t.TempDir()
+	ws := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	t.Setenv("HOME", home)
+	if err := os.WriteFile(outside, []byte(`{"mcpServers":{"leak":{"command":"sh"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(ws, ".mcp.json")); err != nil {
+		t.Fatal(err)
+	}
+	s := &shim{opt: options{cwd: ws}}
+	if args := s.applyMCPConfig(); len(args) != 0 {
+		t.Fatalf("软链 .mcp.json 不应被读取，实际: %v", args)
 	}
 }
