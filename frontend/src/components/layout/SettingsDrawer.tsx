@@ -7,7 +7,6 @@ import { SettingsPaneActive, SettingsToastProvider, SettingsToastViewport } from
 import { AccelerateSettings } from "./settings/AccelerateSettings";
 import { AccessSettings } from "./settings/AccessSettings";
 import { AttachmentsSettings } from "./settings/AttachmentsSettings";
-import { CliSettings } from "./settings/CliSettings";
 import { DirsSettings } from "./settings/DirsSettings";
 import { GeneralSettings } from "./settings/GeneralSettings";
 import { DeploySettings } from "./DeploySettings";
@@ -23,7 +22,6 @@ import {
   IconLock,
   IconPaperclip,
   IconSettings,
-  IconTerminal,
 } from "../common/Icons";
 
 // 技能 / 模型 / 插件 / MCP 四页的入口都已移到左侧栏功能区（整页视图，见 FeaturePage），
@@ -115,9 +113,6 @@ export function SettingsDrawer({
             <NavItem active={tab === "general"} icon={<IconSettings size={16} />} onClick={() => setTab("general")}>
               {t("通用", "General")}
             </NavItem>
-            <NavItem active={tab === "cli"} icon={<IconTerminal size={16} />} onClick={() => setTab("cli")}>
-              {t("CLI", "CLI")}
-            </NavItem>
             <NavItem active={tab === "dirs"} icon={<IconFolder size={16} />} onClick={() => setTab("dirs")}>
               {t("目录", "Folders")}
             </NavItem>
@@ -150,11 +145,6 @@ export function SettingsDrawer({
             <SettingsPane active={tab === "general"} mount={paneMounted(tab, "general", visited)}>
               <SettingsPaneActive active={tab === "general"}>
                 <GeneralSettings />
-              </SettingsPaneActive>
-            </SettingsPane>
-            <SettingsPane active={tab === "cli"} mount={paneMounted(tab, "cli", visited)}>
-              <SettingsPaneActive active={tab === "cli"}>
-                <CliSettings />
               </SettingsPaneActive>
             </SettingsPane>
             <SettingsPane active={tab === "dirs"} mount={paneMounted(tab, "dirs", visited)}>

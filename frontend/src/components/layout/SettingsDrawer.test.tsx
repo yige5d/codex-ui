@@ -25,8 +25,9 @@ describe("设置页签", () => {
     expect(within(nav).getByRole("button", { name: "关于" })).toBeInTheDocument();
   });
 
-  // CLI 页紧排在「通用」后面：它放的是最常调的两项子代理限制与空闲回收。
-  it("CLI 页排在第二个", async () => {
+  // 「CLI」页放的是 claude 专属的会话模式 / 沙箱 / 子代理限制，对 Codex 不生效，
+  // 已按 ADR-0003 移除；第二个页签现在是「目录」。
+  it("不再包含 CLI 页签，第二个是目录", async () => {
     await act(async () => {
       render(<SettingsDrawer open onClose={() => {}} />);
     });
@@ -34,14 +35,15 @@ describe("设置页签", () => {
     const names = within(nav)
       .getAllByRole("button")
       .map((b) => b.textContent);
+    expect(within(nav).queryByRole("button", { name: "CLI" })).toBeNull();
     expect(names[0]).toBe("通用");
-    expect(names[1]).toBe("CLI");
+    expect(names[1]).toBe("目录");
   });
 
   // 这一页叫「加速」不叫「代理」：它同时管代理与 npm 镜像源，而后者与「部署」页的
   // 下载源是两件事（那边只管 claude 二进制本身）。改名时别只改组件、漏了页签。
   //
-  // 下标是 4 不是 3：「附件」页紧跟在「目录」后面（两者都是「这个应用在用哪些文件」）。
+  // 下标是 3 不是 2：移除 CLI 页后「附件」紧跟在「目录」后面。
   it("第五页是「加速」，不再叫「代理」", async () => {
     await act(async () => {
       render(<SettingsDrawer open onClose={() => {}} />);
@@ -50,8 +52,8 @@ describe("设置页签", () => {
     const names = within(nav)
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(names[3]).toBe("附件");
-    expect(names[4]).toBe("加速");
+    expect(names[2]).toBe("附件");
+    expect(names[3]).toBe("加速");
     expect(within(nav).queryByRole("button", { name: "代理" })).toBeNull();
   });
 });

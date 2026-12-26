@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -493,11 +494,11 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 		case "control_response":
 			s.handleControlResponse(line)
 		case "user":
-			text := textFromContent(f.Message.Content)
-			if text == "" {
+			input, content, text := s.parseUserContent(f.Message.Content)
+			if len(input) == 0 {
 				continue
 			}
-			s.handleUser(text, f.UUID, f.Priority)
+			s.handleUser(input, content, text, f.UUID, f.Priority)
 		}
 	}
 	return nil
@@ -573,9 +574,12 @@ func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.
 	}
 }
 
-func (s *shim) handleUser(text, uuid, priority string) {
+func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priority string) {
 	if uuid == "" {
 		uuid = newUUID()
+	}
+	if transcriptContent == nil {
+		transcriptContent = text
 	}
 	s.appendTranscript(map[string]any{
 		"type":               "user",
@@ -583,7 +587,7 @@ func (s *shim) handleUser(text, uuid, priority string) {
 		"sessionId":          s.opt.sessionID,
 		"cwd":                s.opt.cwd,
 		"timestamp":          time.Now().UTC().Format(time.RFC3339Nano),
-		"message":            map[string]any{"role": "user", "content": text},
+		"message":            map[string]any{"role": "user", "content": transcriptContent},
 		"parent_tool_use_id": nil,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -598,7 +602,7 @@ func (s *shim) handleUser(text, uuid, priority string) {
 			_, err := s.client.Request(ctx, "turn/steer", map[string]any{
 				"threadId":       s.threadID,
 				"expectedTurnId": turnID,
-				"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+				"input":          input,
 			})
 			if err == nil {
 				return
@@ -615,7 +619,7 @@ func (s *shim) handleUser(text, uuid, priority string) {
 
 	turnParams := map[string]any{
 		"threadId":       s.threadID,
-		"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+		"input":          input,
 		"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
 		"sandboxPolicy":  sandboxPolicyFor(s.opt.permissionMode, s.opt.cwd),
 	}
@@ -643,41 +647,100 @@ func (s *shim) handleUser(text, uuid, priority string) {
 	}
 }
 
-func textFromContent(raw json.RawMessage) string {
+// parseUserContent 把 claude 用户消息的 content 拆成 Codex 的 input 条目：
+// 文本原样给 text，内联图片写进 CODEX_HOME/uploads 后给 localImage（Codex 不接受
+// 内联 base64）。同时返回适合落进转录的 content 与纯文本摘要。
+func (s *shim) parseUserContent(raw json.RawMessage) (input []any, transcript any, text string) {
 	if len(raw) == 0 {
-		return ""
+		return nil, nil, ""
 	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		if str == "" {
+			return nil, nil, ""
+		}
+		return []any{map[string]any{"type": "text", "text": str, "text_elements": []any{}}}, str, str
 	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-		Path string `json:"path"`
-		Name string `json:"name"`
-	}
+	var blocks []map[string]any
 	if json.Unmarshal(raw, &blocks) != nil {
-		return ""
+		return nil, nil, ""
 	}
 	var parts []string
 	for _, b := range blocks {
-		switch b.Type {
+		typ, _ := b["type"].(string)
+		switch typ {
 		case "text":
-			if b.Text != "" {
-				parts = append(parts, b.Text)
+			t, _ := b["text"].(string)
+			if t == "" {
+				continue
 			}
+			input = append(input, map[string]any{"type": "text", "text": t, "text_elements": []any{}})
+			parts = append(parts, t)
 		case "image":
-			parts = append(parts, "[图片]")
+			src, _ := b["source"].(map[string]any)
+			if src == nil {
+				continue
+			}
+			if data, _ := src["data"].(string); data != "" {
+				if file := s.saveInlineImage(data, fmt.Sprint(src["media_type"])); file != "" {
+					input = append(input, map[string]any{"type": "localImage", "path": file})
+					parts = append(parts, "[图片]")
+				}
+			}
 		case "localImage":
-			if b.Path != "" {
-				parts = append(parts, "[图片: "+b.Path+"]")
+			if p, _ := b["path"].(string); p != "" {
+				input = append(input, map[string]any{"type": "localImage", "path": p})
+				parts = append(parts, "[图片]")
 			}
 		case "document":
 			parts = append(parts, "[附件]")
 		}
 	}
-	return strings.Join(parts, "\n")
+	if len(input) == 0 {
+		return nil, nil, ""
+	}
+	text = strings.Join(parts, "\n")
+	if len(blocks) > 0 {
+		transcript = blocks
+	} else {
+		transcript = text
+	}
+	return input, transcript, text
+}
+
+// saveInlineImage 把内联 base64 图片写到 CODEX_HOME/uploads/<随机名>，返回绝对路径。
+func (s *shim) saveInlineImage(b64, mediaType string) string {
+	if i := strings.IndexByte(b64, ','); strings.HasPrefix(b64, "data:") && i >= 0 {
+		b64 = b64[i+1:]
+	}
+	ext := ".bin"
+	switch strings.ToLower(mediaType) {
+	case "image/png":
+		ext = ".png"
+	case "image/jpeg", "image/jpg":
+		ext = ".jpg"
+	case "image/gif":
+		ext = ".gif"
+	case "image/webp":
+		ext = ".webp"
+	}
+	data, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	dir := filepath.Join(s.home, "uploads")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return ""
+	}
+	path := filepath.Join(dir, newUUID()+ext)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
 }
 
 // ---- Codex 通知 → claude 帧 ----
@@ -1438,9 +1501,14 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	if base == "" || model == "" {
 		return nil, false
 	}
-	key := os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	// settings.Env 按提供商认证方式二选一注入：Bearer 放 ANTHROPIC_AUTH_TOKEN，
+	// x-api-key 放 ANTHROPIC_API_KEY。Codex 统一走 Authorization: Bearer（env_key）；
+	// x-api-key 模式下再把同一个密钥额外放进 x-api-key 头，兼容只认这个头的端点。
+	bearer := os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	apiKey := os.Getenv("ANTHROPIC_API_KEY")
+	key := bearer
 	if key == "" {
-		key = os.Getenv("ANTHROPIC_API_KEY")
+		key = apiKey
 	}
 	if key != "" {
 		_ = os.Setenv("CODEXUI_PROVIDER_KEY", key)
@@ -1451,15 +1519,22 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	}
 	s.model = model
 	s.uiProvider = true
+	wireAPI := strings.TrimSpace(os.Getenv("CODEXUI_CODEX_WIRE_API"))
+	if wireAPI != "chat" {
+		wireAPI = "responses"
+	}
 	args := []string{
 		"-c", fmt.Sprintf("model=%q", model),
 		"-c", `model_provider="ui"`,
 		"-c", `model_providers.ui.name="UI Provider"`,
 		"-c", fmt.Sprintf("model_providers.ui.base_url=%q", base),
-		"-c", `model_providers.ui.wire_api="responses"`,
+		"-c", fmt.Sprintf("model_providers.ui.wire_api=%q", wireAPI),
 	}
 	if key != "" {
 		args = append(args, "-c", `model_providers.ui.env_key="CODEXUI_PROVIDER_KEY"`)
+		if bearer == "" {
+			args = append(args, "-c", `model_providers.ui.env_http_headers={"x-api-key"="CODEXUI_PROVIDER_KEY"}`)
+		}
 	}
 	// 设置里为模型声明的上下文窗口 → Codex 的 model_context_window（否则它对
 	// 自定义模型按默认窗口处理，压缩阈值会算错）。
