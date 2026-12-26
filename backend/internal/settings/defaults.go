@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"codexui/backend/internal/codexpolicy"
 	"errors"
 	"fmt"
 	neturl "net/url"
@@ -254,7 +255,7 @@ func IsValidPermissionMode(mode string) bool {
 		"workspaceEdit", "readOnly":
 		return true
 	}
-	return false
+	return codexpolicy.Valid(mode)
 }
 
 // AutoPermissionMode 是 Claude Code 原生的 auto 权限档位（界面上的「自动审查」）。

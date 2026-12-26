@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CommandInfo, WireAttachment } from "../../transport/types";
 import { useAppStore } from "../../store/useAppStore";
-import { commandDescription, commandLabel, permissionLabel } from "../../lib/labels";
+import { commandDescription, commandLabel } from "../../lib/labels";
 import { commandKind, matchCommands, sortCommands, userCommands } from "../../lib/commands";
 import { canPickFnos, fnosHostAvailable, pickFnosFiles } from "../../lib/fnos";
 import { applyMention, formatMention, mentionPath, type MentionToken } from "../../lib/mention";
@@ -41,12 +41,17 @@ import { Button } from "../common/Button";
 import { Select } from "../common/Select";
 import { askConfirm } from "../common/SystemDialogs";
 import {
-  isDangerousPermissionMode,
-  permissionModeWarning,
-  permissionModeOptionsFor,
-  requiresPermissionModeConfirm,
-  sandboxModesUsable,
-  sandboxProfile,
+  CODEX_APPROVALS,
+  CODEX_SANDBOX_MODES,
+  codexApprovalLabel,
+  codexPolicyWarning,
+  codexSandboxLabel,
+  encodeCodexPolicy,
+  isDangerousCodexPolicy,
+  normalizeCodexPolicyMode,
+  parseCodexPolicy,
+  type CodexApproval,
+  type CodexSandbox,
 } from "../../lib/permissionModes";
 import { permissionModeIcon } from "../common/PermissionModeIcon";
 import { Menu, toggleAnchor, type MenuItem } from "../common/Menu";
@@ -239,16 +244,14 @@ export function Composer({
   const locale = useLocale();
   // 回合进行中 Enter / 发送按钮是排队还是插话（设置 → 通用的「繁忙时的发送行为」）。
   const busyEnter = useBusyEnter();
-  // 当前模式的显示名：窄屏下触发器只留图标，这个字符串还要给 aria-label 用。
-  //
-  // **名字跟着沙箱走**（`sandboxUsable`，定义在下面）：`bypassPermissions` 在沙箱
-  // 生效时叫「完全权限」（它确实是唯一跳出沙箱的那一档），没生效时叫「跳过权限」
-  // ——这时没有沙箱可跳，叫「完全权限」会让人以为它还多给了什么。
-  const sandboxEnabled = useAppStore((s) => s.settings?.sandbox_enabled ?? true);
-  const sandboxAvailable = useAppStore((s) => s.sandbox?.available);
-  const sandboxUsable = sandboxModesUsable(sandboxEnabled, sandboxAvailable);
-  const autoModeEnabled = useAppStore((s) => s.settings?.auto_mode_enabled ?? false);
-  const modeLabel = permissionLabel(permissionMode || "default", locale, sandboxUsable);
+  // Codex 原生权限两轴（ADR-0003）：Approval Policy × Sandbox Mode。
+  const policy = parseCodexPolicy(permissionMode);
+  const approvalName = codexApprovalLabel(policy.approval, locale);
+  const sandboxName = codexSandboxLabel(policy.sandbox, locale);
+  const approvalIcon = (a: CodexApproval, size = 13) =>
+    permissionModeIcon(a === "never" ? "bypassPermissions" : a === "on-request" ? "acceptEdits" : "default", size);
+  const sandboxIcon = (sb: CodexSandbox, size = 13) =>
+    permissionModeIcon(sb === "danger-full-access" ? "bypassPermissions" : sb === "read-only" ? "readOnly" : "workspaceEdit", size);
   /**
    * 输入框的混排内容：正文与引用**按位置**排在一起（`lib/composerValue`）。
    *
@@ -354,7 +357,6 @@ export function Composer({
   const readHostFile = useAppStore((s) => s.readHostFile);
   const channel = useAppStore((s) => s.info?.channel);
   const trimApp = useAppStore((s) => s.info?.trim_app);
-  const switchPermissionModeAndRestart = useAppStore((s) => s.switchPermissionModeAndRestart);
   const mentionRequest = useAppStore((s) => s.mentionRequest);
   const consumeMentionRequest = useAppStore((s) => s.consumeMentionRequest);
   const quoteRequest = useAppStore((s) => s.quoteRequest);
@@ -931,14 +933,16 @@ export function Composer({
   };
 
   /**
-   * 切换权限模式：危险模式先二次确认。
+   * 切换 Codex 权限：高风险组合（审批从不询问，或沙箱完全访问）先二次确认。
    *
-   * 「不询问」「跳过权限」会让命令不经审批直接跑，误点一次就可能已经执行完了，
-   * 所以这里必须拦一道，并在弹窗里说清楚区别。
+   * shim 会把新组合通过 thread/settings/update 与下一轮 turn/start 应用到
+   * Codex，不需要重启会话进程。
    */
-  const changeMode = async (next: string) => {
-    if (next !== permissionMode && requiresPermissionModeConfirm(next)) {
-      const warn = permissionModeWarning(next, locale, sandboxUsable);
+  const changePolicy = async (approval: CodexApproval, sandbox: CodexSandbox) => {
+    const next = encodeCodexPolicy(approval, sandbox);
+    if (next === normalizeCodexPolicyMode(permissionMode)) return;
+    if (isDangerousCodexPolicy(approval, sandbox)) {
+      const warn = codexPolicyWarning(approval, sandbox, locale);
       const ok = await askConfirm({
         title: warn.title,
         message: warn.message,
@@ -948,39 +952,7 @@ export function Composer({
       });
       if (!ok) return;
     }
-    // 沙箱那一半是**进程启动参数**，切档只改得了「工具按哪一档判」。不重启的话
-    // 界面写着「仅查看」而进程仍能写（实测），所以动到沙箱时要重开当前这条会话。
-    //
-    // 判据只看**沙箱配置指纹**（`sandboxProfile`），不看档位名：
-    // 「计划 → 完全权限（沙箱关着时叫「跳过权限」）」两者都不带沙箱，发个控制请求
-    // 就够，不该打断一轮。
-    const needsRestart = sandboxProfile(next) !== sandboxProfile(permissionMode || "default");
-    if (!needsRestart) {
-      onPermissionMode(next);
-      return;
-    }
-    // **当前这条没有存活进程时直接切，不弹窗**：没有进程需要重开，弹出来只是
-    // 问了个不用问的问题。沙箱会按新档位在下一次拉起时生效（档位已落盘）。
-    //
-    // 判据是「**这一条**在不在跑」，不是「有没有任何会话在跑」：重开只动当前这条
-    // （见 store.switchPermissionModeAndRestart），别的对话跑不跑与这次切换无关。
-    const activeId = useAppStore.getState().activeId;
-    const alive = useAppStore.getState().sessions.some((x) => x.id === activeId);
-    if (!alive) {
-      onPermissionMode(next);
-      return;
-    }
-    const ok = await askConfirm({
-      title: t("切换权限模式并重开会话？", "Switch mode and reopen the session?"),
-      message: t(
-        "命令沙箱是进程启动参数，只有重开会话才换得掉。重开会中断这一轮正在进行的工作，之后按新档位重新接上。",
-        "The command sandbox is a process startup setting, so it only changes on reopen. Reopening interrupts the work in progress; the session comes back on the new mode.",
-      ),
-      confirmText: t("切换并重开", "Switch and reopen"),
-      cancelText: t("取消", "Cancel"),
-    });
-    if (!ok) return;
-    void switchPermissionModeAndRestart(next);
+    onPermissionMode(next);
   };
 
   /**
@@ -1638,28 +1610,40 @@ export function Composer({
             keepFocus
           />
 
-          <span className="shrink-0" title={t("权限模式", "Permission mode")}>
-            {/* 窄屏只留档位图标 + 箭头（对齐 DSH）：中文「接受编辑」这类文本会把
-                模型名挤成省略号。图标本身跟着当前档位换（`permissionModeIcon`），
-                文本折掉之后它是「现在是哪一档」唯一的可见线索；文本隐藏时靠
-                aria-label 带上当前模式。 */}
+          <span className="shrink-0 flex items-center gap-0.5" title={t("审批策略与沙箱模式", "Approval policy and sandbox mode")}>
+            {/* 两枚紧凑下拉（ADR-0003）：审批策略 × 沙箱模式。窄屏只留图标 + 箭头，
+                文本折掉时靠 aria-label 带当前取值。 */}
             <Select
               variant="ghost"
               keepFocus
-              ariaLabel={`${t("权限模式", "Permission mode")} ${modeLabel}`}
-              labelClassName="@max-[460px]:hidden"
-              value={permissionMode || "default"}
-              onChange={(next) => void changeMode(next)}
+              ariaLabel={`${t("审批策略", "Approval policy")} ${approvalName}`}
+              labelClassName="@max-[520px]:hidden"
+              value={policy.approval}
+              onChange={(next) => void changePolicy(next as CodexApproval, policy.sandbox)}
               disabled={disabled}
-              leading={permissionModeIcon(permissionMode || "default", 13)}
-              options={permissionModeOptionsFor(permissionMode || "default", sandboxUsable, autoModeEnabled).map((m) => ({
-                value: m,
-                label: permissionLabel(m, locale, sandboxUsable),
-                // 输入框工具条这份菜单**不带说明行**（对齐 DSH 的权限菜单）：它每一轮
-                // 都会打开一次，两行一个选项会把四个档位撑成一屏；差别靠图标 + 名字说，
-                // 完整说明留在「设置 → CLI」那一份里。
-                icon: permissionModeIcon(m),
-                danger: isDangerousPermissionMode(m),
+              leading={approvalIcon(policy.approval)}
+              options={CODEX_APPROVALS.map((a) => ({
+                value: a,
+                label: codexApprovalLabel(a, locale),
+                icon: approvalIcon(a),
+                danger: a === "never",
+              }))}
+              menuWidth={200}
+            />
+            <Select
+              variant="ghost"
+              keepFocus
+              ariaLabel={`${t("沙箱模式", "Sandbox mode")} ${sandboxName}`}
+              labelClassName="@max-[520px]:hidden"
+              value={policy.sandbox}
+              onChange={(next) => void changePolicy(policy.approval, next as CodexSandbox)}
+              disabled={disabled}
+              leading={sandboxIcon(policy.sandbox)}
+              options={CODEX_SANDBOX_MODES.map((sb) => ({
+                value: sb,
+                label: codexSandboxLabel(sb, locale),
+                icon: sandboxIcon(sb),
+                danger: sb === "danger-full-access",
               }))}
               menuWidth={200}
             />

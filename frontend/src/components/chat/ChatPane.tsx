@@ -19,7 +19,7 @@ import { PermissionPanel } from "../permission/PermissionPanel";
 import { AskUserQuestionPanel } from "../permission/AskUserQuestionPanel";
 import type { CommandInfo, ModelSpec, PermissionPayload } from "../../transport/types";
 import { conversationTitle } from "../../lib/labels";
-import { foldReportedMode, resolvePermissionMode, sandboxModesUsable, newSessionPermissionMode } from "../../lib/permissionModes";
+import { foldReportedMode, resolvePermissionMode, sandboxModesUsable, newSessionPermissionMode, isCodexPolicyMode, normalizeCodexPolicyMode } from "../../lib/permissionModes";
 import { workspaceFor } from "../../lib/conversations";
 import { waitingConversations, waitingNoticeParts } from "../../lib/attention";
 import { canRevealInFnos, fnosHostAvailable } from "../../lib/fnos";
@@ -507,7 +507,8 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
   //
   // 回落只影响**显示**，不回写记录：用户把沙箱关掉之后再打开，这条对话仍然按它
   // 原来那一档起来（那才是他当初的选择）。
-  const shownMode = resolvePermissionMode(mode, usable, autoModeOn);
+  // Codex 规范令牌直接保留；旧的 Claude 档位名先按旧集合回落，再统一折成两轴令牌。
+  const shownMode = normalizeCodexPolicyMode(isCodexPolicyMode(mode) ? mode : resolvePermissionMode(mode, usable, autoModeOn));
 
   const modelOptions = useMemo(() => modelOptionsFromSettings(settings), [settings]);
   /**

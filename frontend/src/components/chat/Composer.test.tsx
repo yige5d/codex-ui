@@ -467,16 +467,8 @@ describe("Composer 指令补全", () => {
   });
 });
 
-describe("Composer 权限模式", () => {
-  function setupMode(opts: { sandbox?: boolean; permissionMode?: string; autoMode?: boolean } = {}) {
-    // 档位集合跟着沙箱开关走（见 lib/permissionModes）：默认开启时菜单里是
-    // 「仅查看 / 工作区内修改 / 计划 / 完全权限」，关掉才是 CLI 原生那几档。
-    useAppStore.setState({
-      settings: {
-        sandbox_enabled: opts.sandbox ?? true,
-        auto_mode_enabled: opts.autoMode ?? false,
-      } as never,
-    });
+describe("Composer 权限模式（Codex 两轴）", () => {
+  function setupMode(opts: { permissionMode?: string } = {}) {
     const onPermissionMode = vi.fn();
     render(
       <>
@@ -510,120 +502,68 @@ describe("Composer 权限模式", () => {
     return { onPermissionMode };
   }
 
-  it("危险模式（完全权限）先弹二次确认，确认后才切换", async () => {
-    const { onPermissionMode } = setupMode();
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    fireEvent.click(screen.getByRole("option", { name: /^完全权限/ }));
-
-    // 沙箱生效时它叫「完全权限」，确认框也按这个名字问（见 lib/labels.permissionLabel）。
-    expect(await screen.findByText("切换到「完全权限」？")).toBeInTheDocument();
-    expect(onPermissionMode).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByText("仍然切换"));
-    await waitFor(() => expect(onPermissionMode).toHaveBeenCalledWith("bypassPermissions"));
-  });
-
-  it("取消确认就不切换", async () => {
-    const { onPermissionMode } = setupMode({ sandbox: false });
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    fireEvent.click(screen.getByRole("option", { name: /^不询问/ }));
-    expect(await screen.findByText("切换到「不询问」？")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("保持当前模式"));
-    await waitFor(() => expect(screen.queryByText("切换到「不询问」？")).toBeNull());
-    expect(onPermissionMode).not.toHaveBeenCalled();
-  });
-
-  it("沙箱开启时菜单换成工作区那两档，原生 default/acceptEdits 不再出现", () => {
+  it("默认展示两轴：逐次询问 · 工作区可写，两个下拉各有三项", () => {
     setupMode();
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    // 两档新增模式 + 完全权限。**计划模式不在菜单里**（已撤档，见
-    // lib/permissionModes 的 PLAN_PERMISSION_MODE）：沙箱那一半没给它配，
-    // CLI 的只读只写在提示词里，菜单留着它就是承诺一件进程做不到的事。
-    expect(screen.getByRole("option", { name: /^仅查看/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /^工作区内修改/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /^完全权限/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /^计划模式/ })).toBeNull();
-    // 原生那两档在这一套里没有位置：它们在 Bash 上照样逐条审批，
-    // 与「工作区内修改」摆在一起只会让人以为「接受编辑」就是免审批。
-    expect(screen.queryByRole("option", { name: /^接受编辑/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: /^默认模式/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: /^不询问/ })).toBeNull();
-  });
-
-  // 撤出菜单 ≠ 不认得它：老对话的记录里可能还躺着 plan，CLI 也可能自己报 plan
-  // （模型调 EnterPlanMode）。那时下拉要如实显示这一档，不能折成「工作区内修改」
-  // ——后者承诺工作区内免审批，而进程实际只读。
-  it("当前模式是 plan 时下拉仍显示它（不折成别的档）", () => {
-    setupMode({ permissionMode: "plan" });
-    expect(screen.getByLabelText(/^权限模式/)).toHaveAccessibleName("权限模式 计划模式");
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    expect(screen.getByRole("option", { name: /^计划模式/ })).toBeInTheDocument();
-  });
-
-  it("沙箱关闭时退回 CLI 原生那几档，工作区两档不出现", () => {
-    setupMode({ sandbox: false });
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    expect(screen.getByRole("option", { name: /^默认模式/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /^接受编辑/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /^不询问/ })).toBeInTheDocument();
-    // 没有沙箱可跳，这一档就叫「跳过权限」（见 lib/labels.permissionLabel）。
-    expect(screen.getByRole("option", { name: /^跳过权限/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /^完全权限/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: /^仅查看/ })).toBeNull();
-    expect(screen.queryByRole("option", { name: /^工作区内修改/ })).toBeNull();
-  });
-
-  // 输入框这一档菜单**不写说明**（对齐 DSH）：它每轮都开一次，两行一个选项会把
-  // 四档撑成一屏；差别靠图标 + 名字表达。完整说明留在「设置 → CLI」那一份里。
-  it("权限菜单不带说明行，每一项各有一枚图标", () => {
-    setupMode();
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    expect(screen.queryByText("能看能跑只读命令，写文件会被拒绝")).toBeNull();
-    expect(screen.queryByText("工作区内改文件、跑命令都不问；越界时问你")).toBeNull();
-    for (const name of [/^仅查看/, /^工作区内修改/, /^完全权限/]) {
-      const option = screen.getByRole("option", { name });
-      expect(option.querySelector("svg")).not.toBeNull();
+    expect(screen.getByLabelText(/^审批策略/)).toHaveAccessibleName("审批策略 逐次询问");
+    expect(screen.getByLabelText(/^沙箱模式/)).toHaveAccessibleName("沙箱模式 工作区可写");
+    fireEvent.click(screen.getByLabelText(/^审批策略/));
+    for (const name of ["逐次询问", "按需询问", "从不询问"]) {
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
+    }
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByLabelText(/^沙箱模式/));
+    for (const name of ["只读", "工作区可写", "完全访问"]) {
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
     }
   });
 
-  it("窄屏折叠模式文本：标签带容器查询折叠类，当前模式进 aria-label", () => {
-    setupMode({ sandbox: false });
-    // jsdom 不做布局，只能钉住类名：折叠由工具条的 @container 驱动（宽度跟着实际可用
-    // 空间走，不是视口断点），标签在 ≤460px 时 display:none，图标与箭头留下。
-    const trigger = screen.getByLabelText(/^权限模式/);
-    expect(trigger).toHaveAccessibleName("权限模式 默认模式");
-    expect(within(trigger).getByText("默认模式").className).toContain("@max-[460px]:hidden");
-    expect(trigger.parentElement?.parentElement?.className).toContain("@container");
+  it("规范令牌展示对应的两轴取值", () => {
+    setupMode({ permissionMode: "codex:on-request:read-only" });
+    expect(screen.getByLabelText(/^审批策略/)).toHaveAccessibleName("审批策略 按需询问");
+    expect(screen.getByLabelText(/^沙箱模式/)).toHaveAccessibleName("沙箱模式 只读");
   });
 
-  it("自动审查默认不在权限菜单里", () => {
-    setupMode();
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    expect(screen.queryByRole("option", { name: /^自动审查/ })).toBeNull();
+  it("旧 Claude 档位名按迁移映射展示", () => {
+    setupMode({ permissionMode: "bypassPermissions" });
+    expect(screen.getByLabelText(/^审批策略/)).toHaveAccessibleName("审批策略 从不询问");
+    expect(screen.getByLabelText(/^沙箱模式/)).toHaveAccessibleName("沙箱模式 完全访问");
   });
 
-  it("开启自动审查后菜单出现该档，选中先二次确认", async () => {
-    const { onPermissionMode } = setupMode({ autoMode: true });
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    const option = screen.getByRole("option", { name: /^自动审查/ });
-    expect(option.querySelector("svg")).not.toBeNull();
-    fireEvent.click(option);
-    expect(await screen.findByText("切换到「自动审查」？")).toBeInTheDocument();
+  it("高风险组合先二次确认，确认后写入规范令牌", async () => {
+    const { onPermissionMode } = setupMode();
+    fireEvent.click(screen.getByLabelText(/^审批策略/));
+    fireEvent.click(screen.getByRole("option", { name: "从不询问" }));
+    expect(await screen.findByText("切换到「从不询问 · 工作区可写」？")).toBeInTheDocument();
     expect(onPermissionMode).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("仍然切换"));
-    await waitFor(() => expect(onPermissionMode).toHaveBeenCalledWith("auto"));
+    await waitFor(() => expect(onPermissionMode).toHaveBeenCalledWith("codex:never:workspace-write"));
   });
 
-  it("安全模式直接切换，不弹窗", () => {
-    const { onPermissionMode } = setupMode();
-    fireEvent.click(screen.getByLabelText(/^权限模式/));
-    fireEvent.click(screen.getByRole("option", { name: /^仅查看/ }));
-    expect(onPermissionMode).toHaveBeenCalledWith("readOnly");
+  it("完全访问沙箱也需要确认；取消则不变", async () => {
+    const { onPermissionMode } = setupMode({ permissionMode: "codex:untrusted:workspace-write" });
+    fireEvent.click(screen.getByLabelText(/^沙箱模式/));
+    fireEvent.click(screen.getByRole("option", { name: "完全访问" }));
+    expect(await screen.findByText("切换到「逐次询问 · 完全访问」？")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("保持当前模式"));
+    await waitFor(() => expect(screen.queryByText("切换到「逐次询问 · 完全访问」？")).toBeNull());
+    expect(onPermissionMode).not.toHaveBeenCalled();
+  });
+
+  it("安全组合直接切换不弹窗", () => {
+    const { onPermissionMode } = setupMode({ permissionMode: "codex:untrusted:workspace-write" });
+    fireEvent.click(screen.getByLabelText(/^沙箱模式/));
+    fireEvent.click(screen.getByRole("option", { name: "只读" }));
+    expect(onPermissionMode).toHaveBeenCalledWith("codex:untrusted:read-only");
     expect(screen.queryByText(/切换到「/)).toBeNull();
   });
-});
 
+  it("窄屏折叠文本：标签带容器查询折叠类，当前取进入 aria-label", () => {
+    setupMode({ permissionMode: "codex:untrusted:read-only" });
+    const trigger = screen.getByLabelText(/^审批策略/);
+    expect(within(trigger).getByText("逐次询问").className).toContain("@max-[520px]:hidden");
+    expect(trigger.parentElement?.parentElement?.className).toContain("@container");
+  });
+});
 
 describe("Composer 草稿", () => {
 

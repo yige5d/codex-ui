@@ -691,6 +691,15 @@ func (s *Server) touchConversation(info manager.Info) (created bool) {
 		return false
 	}
 	_ = s.d.Conversations.UpdateMetaMode(info.ID, info.Provider, info.Model, info.Effort, info.Mode)
+	// 新建对话时在草稿页选的权限（POST /api/session 的 permission_mode）之前只传给了
+	// manager，没落进记录：首条消息建记录后记录里没有 permission_mode，重开就退回全局
+	// 默认。这里只在记录为空时补上进程实际的权限值（记录非空时以用户后续切换为准，
+	// 不能被进程启动时的旧值覆盖）。
+	if info.PermissionMode != "" {
+		if rec, ok := s.d.Conversations.Get(info.ID); ok && rec.PermissionMode == "" {
+			_ = s.d.Conversations.SetPermissionMode(info.ID, info.PermissionMode)
+		}
+	}
 	s.worktreeMu.Lock()
 	wt := s.pendingWorktrees[info.ID]
 	delete(s.pendingWorktrees, info.ID)

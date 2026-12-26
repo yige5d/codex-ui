@@ -2,6 +2,7 @@ package manager
 
 import (
 	"codexui/backend/internal/agent/process"
+	"codexui/backend/internal/codexpolicy"
 	"codexui/backend/internal/settings"
 	"slices"
 	"strings"
@@ -157,6 +158,9 @@ var nativePermissionModes = map[string]bool{
 //     启动失败。
 func normalizePermissionMode(mode string) string {
 	mode = strings.TrimSpace(mode)
+	if codexpolicy.Valid(mode) {
+		return mode
+	}
 	switch mode {
 	case ModeWorkspaceEdit, ModeReadOnly:
 		return mode

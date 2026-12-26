@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"codexui/backend/internal/codex"
+	"codexui/backend/internal/codexpolicy"
 )
 
 const helpText = `Usage: codexui --input-format stream-json --output-format stream-json [options]
@@ -1439,37 +1440,25 @@ func newUUID() string {
 	)
 }
 
-// approvalPolicyFor / sandbox*For 把 claude 侧收到的权限档位折算到 Codex 的两根轴。
-// 档位来源：manager 传 --permission-mode <claude 原生值>，切档时也是原生值。
+// approvalPolicyFor / sandbox*For 把权限值折到 Codex 的两根轴。取值可以是新的
+// 规范令牌 `codex:<approval>:<sandbox>`，也可以是旧对话里残留的 Claude 档位名
+// （统一由 codexpolicy.Decode 迁移）。
 func approvalPolicyFor(mode string) string {
-	switch mode {
-	case "acceptEdits", "auto":
-		return "on-request"
-	case "bypassPermissions":
-		return "never"
-	case "dontAsk", "plan":
-		return "never"
-	default: // default / 空
-		return "untrusted"
-	}
+	a, _ := codexpolicy.Decode(mode)
+	return a
 }
 
 func sandboxModeFor(mode string) string {
-	switch mode {
-	case "bypassPermissions":
-		return "danger-full-access"
-	case "dontAsk", "plan":
-		return "read-only"
-	default:
-		return "workspace-write"
-	}
+	_, s := codexpolicy.Decode(mode)
+	return s
 }
 
 func sandboxPolicyFor(mode, cwd string) map[string]any {
-	switch mode {
-	case "bypassPermissions":
+	_, sb := codexpolicy.Decode(mode)
+	switch sb {
+	case codexpolicy.SandboxDangerFull:
 		return map[string]any{"type": "dangerFullAccess"}
-	case "dontAsk", "plan":
+	case codexpolicy.SandboxReadOnly:
 		return map[string]any{"type": "readOnly", "networkAccess": false}
 	default:
 		roots := []string{}

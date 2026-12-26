@@ -356,3 +356,155 @@ export function permissionModeWarning(
   }
   return { title: "", message: "" };
 }
+
+// ---------------------------------------------------------------------------
+// Codex 原生权限两轴（ADR-0003）：Approval Policy × Sandbox Mode
+//
+// 持久化格式是规范令牌 `codex:<approval>:<sandbox>`（后端 internal/codexpolicy
+// 是同一套解析/编码）。旧的 Claude 档位名（default / acceptEdits /
+// bypassPermissions / dontAsk / workspaceEdit / readOnly / plan / auto）作为
+// 迁移输入，按固定映射折成两根轴；菜单里不再出现这些旧名字。
+// ---------------------------------------------------------------------------
+
+export const CODEX_APPROVALS = ["untrusted", "on-request", "never"] as const;
+export type CodexApproval = (typeof CODEX_APPROVALS)[number];
+
+export const CODEX_SANDBOX_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
+export type CodexSandbox = (typeof CODEX_SANDBOX_MODES)[number];
+
+export interface CodexPolicy {
+  approval: CodexApproval;
+  sandbox: CodexSandbox;
+}
+
+const CODEX_POLICY_PREFIX = "codex:";
+
+/** 把两根轴拼成规范令牌。 */
+export function encodeCodexPolicy(approval: CodexApproval, sandbox: CodexSandbox): string {
+  return `${CODEX_POLICY_PREFIX}${approval}:${sandbox}`;
+}
+
+/** 是否是 Codex 规范令牌。 */
+export function isCodexPolicyMode(mode: string | undefined): boolean {
+  if (!mode || !mode.startsWith(CODEX_POLICY_PREFIX)) return false;
+  const parts = mode.slice(CODEX_POLICY_PREFIX.length).split(":");
+  return (
+    parts.length === 2 &&
+    (CODEX_APPROVALS as readonly string[]).includes(parts[0]) &&
+    (CODEX_SANDBOX_MODES as readonly string[]).includes(parts[1])
+  );
+}
+
+/** 任意历史权限值 → 两根轴：规范令牌原样解析，旧的 Claude 档位名按映射表折算。 */
+export function parseCodexPolicy(mode: string | undefined): CodexPolicy {
+  const raw = (mode ?? "").trim();
+  if (isCodexPolicyMode(raw)) {
+    const [approval, sandbox] = raw.slice(CODEX_POLICY_PREFIX.length).split(":");
+    return { approval: approval as CodexApproval, sandbox: sandbox as CodexSandbox };
+  }
+  switch (raw) {
+    case "bypassPermissions":
+      return { approval: "never", sandbox: "danger-full-access" };
+    case "dontAsk":
+    case "plan":
+    case "readOnly":
+      return { approval: "never", sandbox: "read-only" };
+    case "acceptEdits":
+    case "auto":
+    case "workspaceEdit":
+      return { approval: "on-request", sandbox: "workspace-write" };
+    default:
+      return { approval: "untrusted", sandbox: "workspace-write" };
+  }
+}
+
+/** 任意历史权限值 → 规范令牌。 */
+export function normalizeCodexPolicyMode(mode: string | undefined): string {
+  const p = parseCodexPolicy(mode);
+  return encodeCodexPolicy(p.approval, p.sandbox);
+}
+
+/** 审批策略文案（菜单与按钮用）。 */
+export function codexApprovalLabel(approval: CodexApproval, locale: Locale = "zh"): string {
+  const zh: Record<CodexApproval, string> = {
+    untrusted: "逐次询问",
+    "on-request": "按需询问",
+    never: "从不询问",
+  };
+  const en: Record<CodexApproval, string> = {
+    untrusted: "Ask each time",
+    "on-request": "Ask when needed",
+    never: "Never ask",
+  };
+  return (locale === "en" ? en : zh)[approval];
+}
+
+/** 审批策略说明（悬停 / 设置页用）。 */
+export function codexApprovalHint(approval: CodexApproval, locale: Locale = "zh"): string {
+  const zh: Record<CodexApproval, string> = {
+    untrusted: "每条命令与改动执行前都先问你",
+    "on-request": "沙箱内自动执行，需要越界或提权时才问",
+    never: "不弹审批，全部按沙箱边界直接执行（越界会失败）",
+  };
+  const en: Record<CodexApproval, string> = {
+    untrusted: "Asks before every command and edit",
+    "on-request": "Runs inside the sandbox; asks only when it needs to go outside",
+    never: "No approval prompts; actions run inside the sandbox and fail if they go outside",
+  };
+  return (locale === "en" ? en : zh)[approval];
+}
+
+/** 沙箱模式文案。 */
+export function codexSandboxLabel(sandbox: CodexSandbox, locale: Locale = "zh"): string {
+  const zh: Record<CodexSandbox, string> = {
+    "read-only": "只读",
+    "workspace-write": "工作区可写",
+    "danger-full-access": "完全访问",
+  };
+  const en: Record<CodexSandbox, string> = {
+    "read-only": "Read only",
+    "workspace-write": "Workspace write",
+    "danger-full-access": "Full access",
+  };
+  return (locale === "en" ? en : zh)[sandbox];
+}
+
+/** 沙箱模式说明。 */
+export function codexSandboxHint(sandbox: CodexSandbox, locale: Locale = "zh"): string {
+  const zh: Record<CodexSandbox, string> = {
+    "read-only": "只能读取，写文件会被拒绝",
+    "workspace-write": "工作区内可读写，访问工作区外受限",
+    "danger-full-access": "不受沙箱限制，可读写整台机器",
+  };
+  const en: Record<CodexSandbox, string> = {
+    "read-only": "Read only; writes are refused",
+    "workspace-write": "Read/write inside the workspace; outside is restricted",
+    "danger-full-access": "No sandbox; full filesystem access",
+  };
+  return (locale === "en" ? en : zh)[sandbox];
+}
+
+/** 这组权限是否高风险（需要二次确认）。 */
+export function isDangerousCodexPolicy(approval: CodexApproval, sandbox: CodexSandbox): boolean {
+  return approval === "never" || sandbox === "danger-full-access";
+}
+
+/** 高风险组合的二次确认文案。 */
+export function codexPolicyWarning(
+  approval: CodexApproval,
+  sandbox: CodexSandbox,
+  locale: Locale = "zh",
+): { title: string; message: string } {
+  const name = `${codexApprovalLabel(approval, locale)} · ${codexSandboxLabel(sandbox, locale)}`;
+  if (locale === "en") {
+    return {
+      title: `Switch to "${name}"?`,
+      message:
+        "This combination skips approval prompts or removes the sandbox. Commands can run or change files without asking; make sure you trust the current workspace.",
+    };
+  }
+  return {
+    title: `切换到「${name}」？`,
+    message: "这个组合会跳过审批或移出沙箱：命令可能不经询问直接执行、文件可能被直接修改。请确认你信任当前工作区。",
+  };
+}
