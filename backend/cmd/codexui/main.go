@@ -29,6 +29,7 @@ import (
 	"codexui/backend/internal/claudebin"
 	"codexui/backend/internal/clitool"
 	"codexui/backend/internal/codex"
+	"codexui/backend/internal/codexbin"
 	"codexui/backend/internal/codexshim"
 	"codexui/backend/internal/config"
 	"codexui/backend/internal/conversation"
@@ -238,8 +239,24 @@ func main() {
 		resolveClaude = func() (string, error) { return selfExe, nil }
 	}
 
+	// 托管 codex 二进制：设置 → 部署 页按版本从 npm 平台包下载，面板里切换生效版本。
+	codexMgr, err := codexbin.Open(cfg.CodexVersions)
+	if err != nil {
+		logger.Printf("启动失败: %v", err)
+		os.Exit(1)
+	}
+	resolveCodexBin := func() string {
+		if cfg.CodexBin != "" {
+			return cfg.CodexBin
+		}
+		if p, err := codexMgr.BinPath(); err == nil {
+			return p
+		}
+		return codex.ResolveBin("", cfg.CodexVersions)
+	}
+
 	// 常驻 codex app-server：懒启动，第一份状态请求到来时才拉起并握手。
-	codexSvc := codex.NewService(codex.ResolveBin(cfg.CodexBin, cfg.CodexVersions), cfg.CodexHome)
+	codexSvc := codex.NewService(resolveCodexBin(), cfg.CodexHome)
 
 	// 代理设置要能覆盖三类出站：claude 子进程（manager 注入环境变量）、
 	// 面板自己的 HTTP（拉模型/探测/下载 claude）、以及 spawn 出来的 git。
@@ -247,6 +264,7 @@ func main() {
 	proxyNow := func() string { return store.Get().ProxyURL }
 	settings.SetProxySource(proxyNow)
 	claudebin.SetProxySource(proxyNow)
+	codexbin.SetProxySource(proxyNow)
 	gitctl.SetProxySource(proxyNow)
 	// MCP 探测、内置搜索与浏览器运行时下载都是面板自己发的出站请求，
 	// 不会自动继承设置里的代理。
@@ -675,9 +693,10 @@ func main() {
 		// 自己的二进制都读不到（安装包固有目录，界面里也不给撤销按钮）。
 		DirsProtected: gateway.ProtectedDirs(cfg.DataDir, cfg.ClaudeHome),
 		Codex:         codexSvc,
-		Claude:        claudeMgr,
+		// 设置 → 部署 页管理的是 Codex 版本：ClaudeDeployer 接口是同一形状，直接接上。
+		Claude:        codexMgr,
 		ProjectsRoot:  cfg.ProjectsRoot,
-		ClaudeVersion: probeClaudeVersion(mgr.Binary()),
+		ClaudeVersion: claudeVersionForInfo(codexMgr, mgr.Binary()),
 		TerminalShell: cfg.TerminalShell,
 		StartedAt:     time.Now(),
 	}, logger)
@@ -740,7 +759,7 @@ func main() {
 		// codex-shim 需要知道 CODEX_HOME 与 codex 二进制路径（与 config.Load 同一份来源）。
 		out = append(out,
 			"CODEXUI_CODEX_HOME="+cfg.CodexHome,
-			"CODEXUI_CODEX_BIN="+codex.ResolveBin(cfg.CodexBin, cfg.CodexVersions),
+			"CODEXUI_CODEX_BIN="+resolveCodexBin(),
 			"CODEXUI_CODEX_VERSIONS="+cfg.CodexVersions,
 		)
 		if botSup != nil {
@@ -868,6 +887,15 @@ func migrateConversationID(conv *conversation.Store, from, to string, notify fun
 	if notify != nil {
 		notify()
 	}
+}
+
+// claudeVersionForInfo 给 /api/info 的版本展示用：有生效的 codex 版本就报它，
+// 否则退回 shim 自身的版本号。
+func claudeVersionForInfo(m *codexbin.Manager, shimBin string) string {
+	if v := m.Active(); v != "" {
+		return v
+	}
+	return probeClaudeVersion(shimBin)
 }
 
 // probeClaudeVersion 取一次 `claude --version` 用于 /api/info 展示；失败不阻塞启动。

@@ -146,7 +146,7 @@ export function DeploySettings() {
     // 所以确认框必须把这个影响说清楚：那是用户正在跑的对话。
     const inUse = v.in_use ?? 0;
     const ok = await askConfirm({
-      title: t("删除 claude 版本", "Delete claude version"),
+      title: t("删除 Codex 版本", "Delete Codex version"),
       message:
         inUse > 0
           ? t(
@@ -190,8 +190,8 @@ export function DeploySettings() {
     <SettingsPage
       title={t("部署", "Deployment")}
       desc={t(
-        "claude 二进制按版本安装在本机，切换只影响之后新建的会话。",
-        "claude binaries are installed per version on this machine; switching only affects conversations started afterwards.",
+        "Codex 二进制按版本安装在本机，切换只影响之后新建的会话。",
+        "Codex binaries are installed per version on this machine; switching only affects conversations started afterwards.",
       )}
     >
       {/* 需要行动的两种状态各占一块，**已安装且已是最新时这里什么都不画**：
@@ -204,7 +204,7 @@ export function DeploySettings() {
             <div className="font-medium">{t("尚未安装任何版本", "No version installed")}</div>
             <div className="mt-0.5 text-muted">
               {t(
-                "claude 会话无法启动。选一个下载源，在下面安装最新版。",
+                "Codex 会话无法启动。选一个下载源，在下面安装最新版。",
                 "Conversations cannot start. Pick a download source and install the latest version below.",
               )}
             </div>
@@ -328,7 +328,7 @@ export function DeploySettings() {
           <SettingRows>
             <SettingRow
               title={t("下载源", "Download source")}
-              desc={t("claude 平台包从哪个 npm 镜像取。国内网络优先用镜像。", "Which npm mirror the platform package comes from.")}
+              desc={t("Codex 平台包从哪个 npm 镜像取。国内网络优先用镜像。", "Which npm mirror the Codex platform package comes from.")}
             >
               <Select
                 variant="pill"

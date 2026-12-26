@@ -25,7 +25,7 @@ export function ClaudeInstallPrompt({
     <Dialog
       open={open}
       onClose={onClose}
-      label={t("claude 未安装", "claude is not installed")}
+      label={t("Codex 未安装", "Codex is not installed")}
       size="sm"
       bare
     >
@@ -39,9 +39,9 @@ export function ClaudeInstallPrompt({
           <IconClose size={16} />
         </button>
         <IconAlert size={26} className="text-warn" />
-        <h2 className="mt-2.5 text-[15px] font-semibold text-ink">{t("claude 未安装", "claude is not installed")}</h2>
+        <h2 className="mt-2.5 text-[15px] font-semibold text-ink">{t("Codex 未安装", "Codex is not installed")}</h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
-          {t("安装一个版本后才能开始对话。", "Install a version before starting a conversation.")}
+          {t("安装一个 Codex 版本后才能开始对话。", "Install a Codex version before starting a conversation.")}
         </p>
         <div className="mt-5 flex w-full gap-2">
           <Button variant="secondary" className="flex-1" onClick={onClose}>
