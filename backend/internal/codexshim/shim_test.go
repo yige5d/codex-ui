@@ -177,3 +177,62 @@ func TestApplyMCPConfigRejectsSymlinkProjectFile(t *testing.T) {
 		t.Fatalf("软链 .mcp.json 不应被读取，实际: %v", args)
 	}
 }
+
+func TestMapCodexMCPStatuses(t *testing.T) {
+	raw := json.RawMessage(`{
+		"data": [
+			{"name":"web","runtimeStatus":"connected","authStatus":"unknown","toolsError":null,
+			 "serverInfo":{"name":"codexui-web","version":"1.0.0"},
+			 "tools":{"search":{},"fetch":{}}},
+			{"name":"remote","runtimeStatus":"authenticationRequired","authStatus":"notLoggedIn","toolsError":null,"tools":{}},
+			{"name":"broken","runtimeStatus":"failed","authStatus":"unknown","toolsError":"connection refused","tools":{}},
+			{"name":"pending","runtimeStatus":"starting","authStatus":"unknown","tools":{}},
+			{"name":"auth-only","runtimeStatus":null,"authStatus":"oAuth","tools":{}}
+		],
+		"nextCursor": null
+	}`)
+	entries, next, err := mapCodexMCPStatuses(raw)
+	if err != nil || next != "" {
+		t.Fatalf("mapCodexMCPStatuses: err=%v next=%q", err, next)
+	}
+	if len(entries) != 5 {
+		t.Fatalf("entries = %d, want 5", len(entries))
+	}
+	want := []string{"connected", "needs-auth", "failed", "pending", "connected"}
+	for i, w := range want {
+		if entries[i]["status"] != w {
+			t.Errorf("entry[%d] status = %v, want %q", i, entries[i]["status"], w)
+		}
+	}
+	if entries[2]["error"] != "connection refused" {
+		t.Errorf("toolsError 应作为 error: %v", entries[2]["error"])
+	}
+	if info, _ := entries[0]["serverInfo"].(map[string]string); info["name"] != "codexui-web" || info["version"] != "1.0.0" {
+		t.Errorf("serverInfo = %#v", entries[0]["serverInfo"])
+	}
+	tools, _ := entries[0]["tools"].([]map[string]any)
+	if len(tools) != 2 || tools[0]["name"] != "fetch" || tools[1]["name"] != "search" {
+		t.Errorf("tools = %#v", entries[0]["tools"])
+	}
+	if _, ok := entries[1]["tools"]; ok {
+		t.Errorf("空工具表不应输出 tools 字段: %#v", entries[1])
+	}
+}
+
+func TestCodexMCPStatusFallbacks(t *testing.T) {
+	cases := map[[2]string]string{
+		{"connected", "unknown"}:              "connected",
+		{"authenticationRequired", "unknown"}: "needs-auth",
+		{"failed", "unknown"}:                 "failed",
+		{"cancelled", "unknown"}:              "failed",
+		{"starting", "unknown"}:               "pending",
+		{"", "notLoggedIn"}:                   "needs-auth",
+		{"", "bearerToken"}:                   "connected",
+		{"", "unknown"}:                       "pending",
+	}
+	for in, want := range cases {
+		if got := codexMCPStatus(in[0], in[1]); got != want {
+			t.Errorf("codexMCPStatus(%q,%q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}

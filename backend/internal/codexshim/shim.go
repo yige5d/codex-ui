@@ -475,9 +475,10 @@ type claudeFrame struct {
 	UUID      string `json:"uuid"`
 	Priority  string `json:"priority"`
 	Request   struct {
-		Subtype string `json:"subtype"`
-		Mode    string `json:"mode"`
-		Model   string `json:"model"`
+		Subtype    string `json:"subtype"`
+		Mode       string `json:"mode"`
+		Model      string `json:"model"`
+		ServerName string `json:"serverName"`
 	} `json:"request"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
@@ -503,7 +504,7 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 			if sub == "" {
 				sub = f.Subtype
 			}
-			s.handleControl(f.RequestID, sub, f.Request.Mode, f.Request.Model, init, &initialized)
+			s.handleControl(f.RequestID, sub, f.Request.Mode, f.Request.Model, f.Request.ServerName, init, &initialized)
 		case "control_response":
 			s.handleControlResponse(line)
 		case "user":
@@ -517,7 +518,7 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 	return nil
 }
 
-func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.InitializeResponse, initialized *bool) {
+func (s *shim) handleControl(requestID, subtype, mode, model, serverName string, init codex.InitializeResponse, initialized *bool) {
 	switch subtype {
 	case "initialize":
 		if !*initialized {
@@ -577,6 +578,37 @@ func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.
 			s.mu.Unlock()
 		}
 		s.emitControlResponse(requestID, map[string]any{})
+	case "mcp_status":
+		// MCP 页的状态查询：转成 Codex 的 mcpServerStatus/list，回包形状按 claude 的
+		// `{mcpServers:[...]}` 折好。异步执行，避免查询慢时卡住 stdin 读循环。
+		s.mu.Lock()
+		threadID := s.threadID
+		s.mu.Unlock()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			params := map[string]any{"detail": "toolsAndAuthOnly"}
+			if threadID != "" {
+				params["threadId"] = threadID
+			}
+			entries, err := s.fetchMCPStatus(ctx, params)
+			if err != nil {
+				s.emitControlError(requestID, "mcp_status_failed", err.Error())
+				return
+			}
+			s.emitControlResponse(requestID, map[string]any{"mcpServers": entries})
+		}()
+	case "mcp_reconnect":
+		// Codex 没有单服务重连请求；重载 MCP 配置会按新配置重新连接（授权后常用）。
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if _, err := s.client.Request(ctx, "config/mcpServer/reload", nil); err != nil {
+				s.emitControlError(requestID, "mcp_reconnect_failed", err.Error())
+				return
+			}
+			s.emitControlResponse(requestID, map[string]any{})
+		}()
 	default:
 		s.emitControlError(requestID, "unsupported_request", "unsupported control request subtype")
 	}
@@ -589,17 +621,25 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	if transcriptContent == nil {
 		transcriptContent = text
 	}
-	// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
-	// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
 	if priority == "" && len(input) == 1 {
-		if t, ok := transcriptContent.(string); ok && strings.TrimSpace(t) == "/compact" {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
-				s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
-				s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
+		if t, ok := transcriptContent.(string); ok {
+			cmd := strings.TrimSpace(t)
+			// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
+			// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
+			if cmd == "/compact" {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
+					s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
+					s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
+				}
+				return
 			}
-			return
+			// `/goal ...`：claude 本地命令 → Codex 的 thread/goal/set|clear|get。
+			if cmd == "/goal" || strings.HasPrefix(cmd, "/goal ") || strings.HasPrefix(cmd, "/goal\n") || strings.HasPrefix(cmd, "/goal\t") {
+				s.handleGoalCommand(strings.TrimSpace(cmd[len("/goal"):]), uuid)
+				return
+			}
 		}
 	}
 	s.appendTranscript(map[string]any{
@@ -670,6 +710,85 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 		s.mu.Lock()
 		s.activeTurn = resp.Turn.ID
 		s.mu.Unlock()
+	}
+}
+
+// appendSlashTranscript 把本地斜杠命令按 claude 的 `<command-name>` 包装写进转录，
+// 回放时前端能把它还原成用户气泡（见 lib/transcriptRows.userSlashCommandText）。
+func (s *shim) appendSlashTranscript(name, args, uuid string) {
+	text := "<command-name>/" + name + "</command-name>"
+	if args != "" {
+		text += "\n<command-args>" + args + "</command-args>"
+	}
+	s.appendTranscript(map[string]any{
+		"type":               "user",
+		"uuid":               uuid,
+		"sessionId":          s.opt.sessionID,
+		"cwd":                s.opt.cwd,
+		"timestamp":          time.Now().UTC().Format(time.RFC3339Nano),
+		"message":            map[string]any{"role": "user", "content": text},
+		"parent_tool_use_id": nil,
+	})
+}
+
+// handleGoalCommand 处理 `/goal <条件>` / `/goal clear` / `/goal`。
+//
+// 注意 `thread/goal/set` 在 Codex 里会**立刻启动一轮**（和 claude 的 /goal 一样由模型
+// 接着干），所以这一步不自己发 result——交给随后的 turn/completed 发；clear 与查询
+// 不启动回合，要自己补一条 result 把界面从「进行中」放下来。
+func (s *shim) handleGoalCommand(arg, uuid string) {
+	if uuid == "" {
+		uuid = newUUID()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	fail := func(what string, err error) {
+		msg := what + "失败: " + err.Error()
+		s.emit(map[string]any{"type": "system", "subtype": "error", "content": msg})
+		s.emitResult("error_during_execution", true, msg, 0)
+	}
+	switch {
+	case strings.EqualFold(arg, "clear"):
+		s.appendSlashTranscript("goal", "clear", uuid)
+		if _, err := s.client.Request(ctx, "thread/goal/clear", map[string]any{"threadId": s.threadID, "origin": "user"}); err != nil {
+			fail("清除目标", err)
+			return
+		}
+		s.emitResult("success", false, "", 0)
+	case arg == "":
+		raw, err := s.client.Request(ctx, "thread/goal/get", map[string]any{"threadId": s.threadID})
+		if err != nil {
+			fail("查询目标", err)
+			return
+		}
+		var resp struct {
+			Goal *struct {
+				Objective string `json:"objective"`
+				Status    string `json:"status"`
+			} `json:"goal"`
+		}
+		_ = json.Unmarshal(raw, &resp)
+		text := "当前没有设置目标。"
+		if resp.Goal != nil && resp.Goal.Objective != "" {
+			text = "当前目标：" + resp.Goal.Objective + "（" + resp.Goal.Status + "）"
+		}
+		s.appendSlashTranscript("goal", "", uuid)
+		s.emit(map[string]any{"type": "system", "subtype": "informational", "content": text})
+		s.emitResult("success", false, "", 0)
+	default:
+		s.appendSlashTranscript("goal", arg, uuid)
+		s.mu.Lock()
+		s.agentBuf = map[string]*strings.Builder{}
+		s.reasonBuf = map[string]*strings.Builder{}
+		s.finalText = ""
+		s.lastUsage = tokenUsage{}
+		s.turnStarted = time.Now()
+		s.mu.Unlock()
+		if _, err := s.client.Request(ctx, "thread/goal/set", map[string]any{
+			"threadId": s.threadID, "objective": arg, "status": "active", "origin": "user",
+		}); err != nil {
+			fail("设置目标", err)
+		}
 	}
 }
 
@@ -789,7 +908,8 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 		TokenUsage struct {
 			Last tokenUsage `json:"last"`
 		} `json:"tokenUsage"`
-		Error struct {
+		Message string `json:"message"`
+		Error   struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
@@ -843,6 +963,23 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 		})
 	case "item/completed":
 		s.onItemCompleted(p.Item)
+	case "item/commandExecution/outputDelta":
+		// 命令输出增量：转成自定义 system/tool_output 帧，前端实时追加到 Bash 卡片的
+		// 实时输出区；不进转录，最终完整输出仍由 item/completed 的 tool_result 给出。
+		if p.ItemID != "" && p.Delta != "" {
+			s.emit(map[string]any{
+				"type": "system", "subtype": "tool_output",
+				"tool_use_id": p.ItemID, "content": p.Delta,
+			})
+		}
+	case "item/mcpToolCall/progress":
+		// MCP 工具进度消息：挂到对应工具卡片的进度提示上（完成时由 tool_result 收尾）。
+		if p.ItemID != "" && p.Message != "" {
+			s.emit(map[string]any{
+				"type": "system", "subtype": "tool_progress_note",
+				"tool_use_id": p.ItemID, "content": p.Message,
+			})
+		}
 	case "thread/tokenUsage/updated":
 		s.mu.Lock()
 		s.lastUsage = p.TokenUsage.Last
@@ -1303,6 +1440,105 @@ type codexUserInputQuestion struct {
 		Label       string `json:"label"`
 		Description string `json:"description"`
 	} `json:"options"`
+}
+
+// fetchMCPStatus 调 Codex 的 mcpServerStatus/list 并把每条状态折成 claude 侧的
+// MCPStatusEntry（name/status/error/serverInfo/tools）。翻页游标一并处理。
+func (s *shim) fetchMCPStatus(ctx context.Context, params map[string]any) ([]map[string]any, error) {
+	out := []map[string]any{}
+	cursor := ""
+	for page := 0; page < 20; page++ {
+		if cursor != "" {
+			params["cursor"] = cursor
+		} else {
+			delete(params, "cursor")
+		}
+		raw, err := s.client.Request(ctx, "mcpServerStatus/list", params)
+		if err != nil {
+			return nil, err
+		}
+		entries, next, err := mapCodexMCPStatuses(raw)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, entries...)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	return out, nil
+}
+
+// mapCodexMCPStatuses 把 mcpServerStatus/list 的响应折成 claude 的 MCPStatusEntry 列表。
+// 状态枚举两边不同：Codex 的 runtimeStatus + authStatus 需要映射成
+// connected / needs-auth / failed / pending 四档（前端与网关只认这四档）。
+func mapCodexMCPStatuses(raw json.RawMessage) ([]map[string]any, string, error) {
+	var resp struct {
+		Data []struct {
+			Name          string `json:"name"`
+			RuntimeStatus string `json:"runtimeStatus"`
+			AuthStatus    string `json:"authStatus"`
+			ToolsError    string `json:"toolsError"`
+			ServerInfo    *struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+			} `json:"serverInfo"`
+			Tools map[string]json.RawMessage `json:"tools"`
+		} `json:"data"`
+		NextCursor string `json:"nextCursor"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, "", fmt.Errorf("解析 mcpServerStatus/list 响应失败: %w", err)
+	}
+	out := make([]map[string]any, 0, len(resp.Data))
+	for _, e := range resp.Data {
+		entry := map[string]any{"name": e.Name, "status": codexMCPStatus(e.RuntimeStatus, e.AuthStatus)}
+		if e.ToolsError != "" {
+			entry["error"] = e.ToolsError
+		}
+		if e.ServerInfo != nil && e.ServerInfo.Name != "" {
+			info := map[string]string{"name": e.ServerInfo.Name}
+			if e.ServerInfo.Version != "" {
+				info["version"] = e.ServerInfo.Version
+			}
+			entry["serverInfo"] = info
+		}
+		if len(e.Tools) > 0 {
+			names := make([]string, 0, len(e.Tools))
+			for name := range e.Tools {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			tools := make([]map[string]any, 0, len(names))
+			for _, name := range names {
+				tools = append(tools, map[string]any{"name": name})
+			}
+			entry["tools"] = tools
+		}
+		out = append(out, entry)
+	}
+	return out, resp.NextCursor, nil
+}
+
+func codexMCPStatus(runtimeStatus, authStatus string) string {
+	switch runtimeStatus {
+	case "connected":
+		return "connected"
+	case "authenticationRequired":
+		return "needs-auth"
+	case "failed", "cancelled", "disabled":
+		return "failed"
+	case "notStarted", "starting":
+		return "pending"
+	}
+	switch authStatus {
+	case "notLoggedIn":
+		return "needs-auth"
+	case "oAuth", "bearerToken":
+		return "connected"
+	}
+	return "pending"
 }
 
 // claudeQuestionsFromCodex 把 Codex request_user_input 的题目转成 claude
