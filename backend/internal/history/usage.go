@@ -81,13 +81,13 @@ func (u *usageFold) observe(line []byte) {
 		return
 	}
 	var rec struct {
-		Type        string          `json:"type"`
-		IsSidechain bool            `json:"isSidechain"`
+		Type        string `json:"type"`
+		IsSidechain bool   `json:"isSidechain"`
 		// 子代理 assistant 行：主转录里 parent_tool_use_id 指向主对话 Agent 工具的 tool_use id。
 		// 不挡掉的话，冷启动 fold 预热会把最后一条子代理的上下文占用当成主会话上下文占用，
 		// 并把子代理消耗重复加进会话累计（与实时流 observeUsageCLI 的过滤口径不一致）。
 		ParentToolUseID json.RawMessage `json:"parent_tool_use_id"`
-		Message     struct {
+		Message         struct {
 			ID    string `json:"id"`
 			Usage *struct {
 				Input       int64 `json:"input_tokens"`
@@ -115,6 +115,11 @@ func (u *usageFold) observe(line []byte) {
 		cacheRead:   v.CacheRead,
 		cacheCreate: v.CacheCreate,
 		output:      v.Output,
+	}
+	// 全 0 的 usage 是占位（旧版 shim 写的 assistant 内容行就是这样），不是一次真实请求：
+	// 收它会把上下文占用改成 0、并覆盖上一条真实请求的缓存明细。
+	if usageInputTotal(totals) == 0 && totals.output == 0 {
+		return
 	}
 	u.input += usageInputTotal(totals)
 	u.output += totals.output

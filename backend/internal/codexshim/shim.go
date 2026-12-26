@@ -1599,7 +1599,6 @@ func (s *shim) emitAssistantBlocks(itemID string, blocks []any) {
 			"role":    "assistant",
 			"model":   model,
 			"content": blocks,
-			"usage":   map[string]any{"input_tokens": 0, "output_tokens": 0},
 		},
 		"parent_tool_use_id": nil,
 	}

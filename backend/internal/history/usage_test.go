@@ -113,3 +113,25 @@ func TestTranscriptUsageFollowsCompactBoundary(t *testing.T) {
 		t.Fatalf("compact 不该改会话累计: %+v", tr.Usage)
 	}
 }
+
+func TestZeroUsageAssistantRowDoesNotClobberContext(t *testing.T) {
+	dir := t.TempDir()
+	proj := "proj"
+	sid := "11111111-2222-4333-8444-555555555555"
+	if err := os.MkdirAll(filepath.Join(dir, proj), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"type":"assistant","timestamp":"2026-03-01T10:00:01Z","message":{"id":"real","role":"assistant","content":[],"usage":{"input_tokens":200,"cache_read_input_tokens":800,"output_tokens":20}}}` + "\n" +
+		// 旧版 shim 的 assistant 内容行带全 0 usage：不能把上下文占用清成 0。
+		`{"type":"assistant","timestamp":"2026-03-01T10:00:05Z","message":{"id":"placeholder","role":"assistant","content":[{"type":"text","text":"答"}],"usage":{"input_tokens":0,"output_tokens":0}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, proj, sid+".jsonl"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, _, err := LoadUsageState(dir, sid)
+	if err != nil {
+		t.Fatalf("LoadUsageState: %v", err)
+	}
+	if st == nil || st.ContextTokens != 1000 || st.SessionInputTokens != 1000 || st.SessionOutputTokens != 20 {
+		t.Fatalf("usage = %+v，want context/session input 1000, output 20", st)
+	}
+}
