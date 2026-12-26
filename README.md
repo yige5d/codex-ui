@@ -145,7 +145,8 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 没有 ChatGPT 登录 / 账户额度 UI（使用 API 端点与密钥）。
 - 部分前端文案 / 图标仍保留 Claude 时期的命名（如 `/api/claude/*` 路由、设置里少量说明）。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
-- 全量前端测试（`make test-frontend`）耗时较长；本轮只跑了受影响用例，需定期全量回归。
+- 全量前端测试（`make test-frontend`，317 个文件约 11–13 分钟）：最近一次全量 4444/4446 通过，
+  `ChatPane` 与 `FeaturePage` 两条懒加载用例在并发负载下超时，单独重跑均通过；改动后仍需定期全量回归。
 - 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）；共享 daemon 方案待评估。
 
 ## 许可证与致谢
