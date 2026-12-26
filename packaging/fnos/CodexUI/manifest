@@ -1,0 +1,16 @@
+appname                    = CodexUI
+version                    = 0.1.0
+display_name               = Codex UI
+platform                   = x86
+desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
+source                     = thirdparty
+distributor                = codex-ui
+maintainer                 = codex-ui
+os_min_version             = 1.1.3100
+desktop_uidir              = ui
+desktop_applaunchname      = CodexUI.Application
+ctl_stop                   = true
+checkport                  = false
+disable_authorization_path = false
+micro_app                  = true
+changelog                  = 首个 Codex UI 版本

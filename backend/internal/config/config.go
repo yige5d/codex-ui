@@ -302,7 +302,7 @@ func Load(version string) Config {
 		Model:             EnvOr("MODEL", ""),
 		TerminalShell:     EnvOr("TERMINAL_SHELL", ""),
 		TrimSocket:        trimEnvOr("CODEXUI_TRIM_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
-		TrimAppName:       trimEnvOr("TRIM_APPNAME", "ClaudeCode"),
+		TrimAppName:       trimEnvOr("TRIM_APPNAME", "CodexUI"),
 		TrimToken:         func() string { return os.Getenv("TRIM_API_TOKEN") },
 		Version:           version,
 	}

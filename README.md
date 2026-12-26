@@ -30,7 +30,8 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 - **Thread 映射**：会话 UUID ↔ Codex thread id 存在 `$CODEXUI_CODEX_HOME/codexui/threads/<id>.json`；
   续聊用 `thread/resume`，删除对话时同步 `thread/delete` 清掉 Codex rollout。
 - **转录**：shim 按 claude jsonl 格式追加记录，侧栏列表、刷新回放、分叉/删除、用量统计继续工作。
-- **MCP**：`.claude.json` 的 `mcpServers` 翻成 Codex 的 `-c mcp_servers.<name>` 配置；
+- **MCP**：用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 的 `mcpServers` 合并后翻成
+  Codex 的 `-c mcp_servers.<name>` 配置（同名项目级优先）；
   `--allowedTools` 里的 `mcp__<server>__<tool>` 翻成 Codex 的 `approval_mode="approve"`。
 - **模型 / 提供商**：沿用「模型」页的提供商配置（base URL、密钥、模型、上下文窗口）与逐对话
   选择：shim 用 `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `ANTHROPIC_*KEY` 生成 Codex 的
@@ -38,7 +39,12 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   `CODEXUI_CODEX_WIRE_API=chat` 切换）。未选提供商时回落到 `$CODEXUI_CODEX_HOME/config.toml`。
 - **权限**：Codex 原生两轴 —— Approval Policy（`untrusted` / `on-request` / `never`）×
   Sandbox Mode（`read-only` / `workspace-write` / `danger-full-access`），持久化为
-  `codex:<approval>:<sandbox>`；旧的 Claude 档位名按映射表自动迁移。
+  `codex:<approval>:<sandbox>`；旧的 Claude 档位名按映射表自动迁移。输入框工具条与
+  「设置 → 通用 → 默认权限」都可选这两轴。
+- **协议映射**：除文本 / 思考 / 命令 / 文件改动 / MCP 工具外，还映射了模型提问
+  （`item/tool/requestUserInput` → 提问卡片）、额外权限申请、旧版审批协议、原生 webSearch
+  与 plan 条目；`/compact` 转 `thread/compact/start`；同一提供商内切换模型会作为下一轮
+  `turn/start` 的 override 生效，无需重启会话。
 - **Codex 版本**：「设置 → 部署」按版本从 npm 平台包（`@openai/codex@<版本>-<平台>`）下载
   `bin/codex` 到 `$CODEXUI_DATA_DIR/codex/versions/<版本>/`，校验 sha512、试运行后启用。
 
@@ -55,7 +61,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 | `CLAUDE.md` | 由 Codex 自己读 `AGENTS.md`（本仓库根目录有 `AGENTS.md`） |
 | 定时任务 / BOT / 脚本表单 | 保留；会话模式下拉已移除 |
 | 右侧栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动 / 浏览器） | 继承自 ccweb（尚未逐项用 Codex 会话回归） |
-| 飞牛宿主集成（授权目录、目录选择器、网关入口） | 继承自 ccweb；打包为飞牛 fpk 的步骤尚未迁完 |
+| 飞牛宿主集成（授权目录、目录选择器、网关入口） | 继承自 ccweb；fpk 骨架与构建脚本见 `packaging/fnos/` |
 
 ## 快速开始
 
@@ -116,15 +122,26 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - `backend/internal/codexpolicy/`：权限两轴令牌与旧档位迁移
 - `backend/internal/agent/`、`gateway/`、`conversation/` 等：继承自 ccweb
 - `frontend/`：React 19 + TS + Tailwind v4 前端
+- `packaging/fnos/`：飞牛 fnOS 的 fpk 打包骨架与 `build.sh`（见该目录 README）
 - `docs/adr/`：架构决策（fork、shim 模型、权限轴等）；`GLOSSARY.md`：领域术语
 
 ## 已知限制 / 待办
 
-- 上游 MCP OAuth / 官方连接器、模型提问（`item/tool/requestUserInput`）、计划 / 子代理卡片、
-  Codex 原生 WebSearch 卡片等尚未映射。
 - 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）与定时任务 / BOT 投递尚未逐项用 Codex 会话回归。
-- `/context`、`/usage` 斜杠命令在 Codex 下未映射（`/compact` 已映射到 `thread/compact/start`）。
-- 飞牛 fpk 打包（`manifest`、cmd 脚本、网关入口联调）尚未迁完。
+- 审批只支持「允许 / 拒绝」：Codex 的 `acceptForSession`（本会话始终允许）、网络策略修订
+  与拒绝理由回传未映射；审批回包不能替换输入，所以界面不再提供「编辑后运行」。
+- 工具输出 / 补丁 / MCP 进度的流式增量尚未实时渲染（完成时一次给出）；工具输出过长时会被 Codex 截断。
+- `/context`、`/usage`、`/goal` 斜杠命令未映射（`/compact` 已映射到 `thread/compact/start`）；
+  PDF / 文档 / 音频附件目前只保留占位文本（图片走 `localImage` 已支持）。
+- 非审批类 MCP elicitation（表单 / 链接）、MCP OAuth 登录流程与远程 MCP 连接器未映射；
+  MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
+- Codex 原生 Thread 列表 / 重命名 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
+  分叉（`thread/fork`）未端到端验证。
+- 提供商 `wire_api` 只能通过全局 `CODEXUI_CODEX_WIRE_API` 选择，模型页暂无逐提供商开关；
+  没有 ChatGPT 登录 / 账户额度 UI（使用 API 端点与密钥）。
+- 部分前端文案 / 图标仍保留 Claude 时期的命名（如 `/api/claude/*` 路由、设置里少量说明）。
+- 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
+- 全量前端测试（`make test-frontend`）耗时较长；本轮只跑了受影响用例，需定期全量回归。
 - 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）；共享 daemon 方案待评估。
 
 ## 许可证与致谢

@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "CodexUI.Application": {
+      "allUsers": false,
+      "gatewayPrefix": "/app/CodexUI",
+      "gatewaySocket": "app.sock",
+      "icon": "images/icon_{0}.png",
+      "protocol": "",
+      "title": "Codex UI",
+      "type": "iframe",
+      "url": "/app/CodexUI"
+    }
+  }
+}

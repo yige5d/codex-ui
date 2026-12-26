@@ -1,0 +1,5 @@
+#!/bin/bash
+
+### life cycle hook (no-op for CodexUI).
+
+exit 0
