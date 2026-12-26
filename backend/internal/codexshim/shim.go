@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -120,6 +121,11 @@ type shim struct {
 	turnStarted time.Time
 	lastUsage   tokenUsage
 	displayName string
+
+	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
+	permMu      sync.Mutex
+	permPending map[string]json.RawMessage
+	emitted     map[string]bool
 }
 
 type tokenUsage struct {
@@ -178,11 +184,13 @@ func Run(args []string) int {
 	}
 
 	sh := &shim{
-		opt:       opt,
-		home:      codexHome(),
-		bin:       codexBin(codexHome()),
-		agentBuf:  map[string]*strings.Builder{},
-		reasonBuf: map[string]*strings.Builder{},
+		opt:         opt,
+		home:        codexHome(),
+		bin:         codexBin(codexHome()),
+		agentBuf:    map[string]*strings.Builder{},
+		reasonBuf:   map[string]*strings.Builder{},
+		permPending: map[string]json.RawMessage{},
+		emitted:     map[string]bool{},
 	}
 	// 把 claude 侧拿到的凭据转给 app-server 子进程（config.toml 的 env_key）。
 	if os.Getenv("MAGPIE_API_KEY") == "" {
@@ -206,6 +214,7 @@ func Run(args []string) int {
 func (s *shim) run() error {
 	s.client = codex.NewClient(s.bin, s.home)
 	s.client.SetNotificationHandler(s.onNotification)
+	s.client.SetRequestHandler(s.onServerRequest)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	init, err := s.client.Start(ctx)
@@ -259,7 +268,12 @@ func (s *shim) openThread() error {
 	}
 
 	if s.opt.resumeID != "" && sourceID != "" {
-		params := map[string]any{"threadId": sourceID, "cwd": s.opt.cwd}
+		params := map[string]any{
+			"threadId":       sourceID,
+			"cwd":            s.opt.cwd,
+			"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
+			"sandbox":        sandboxModeFor(s.opt.permissionMode),
+		}
 		if s.opt.fork {
 			raw, err := s.client.Request(ctx, "thread/fork", params)
 			if err == nil {
@@ -287,7 +301,11 @@ func (s *shim) openThread() error {
 }
 
 func (s *shim) threadStartParams() map[string]any {
-	params := map[string]any{"cwd": s.opt.cwd}
+	params := map[string]any{
+		"cwd":            s.opt.cwd,
+		"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
+		"sandbox":        sandboxModeFor(s.opt.permissionMode),
+	}
 	// ccweb 界面选的模型名（如 deepseek-flash）与 Codex 的模型 id 不一定一致；
 	// 只把看起来像 Codex 模型 id（含 /）的值传给 thread/start，其余交给 config.toml。
 	if strings.Contains(s.opt.model, "/") {
@@ -431,6 +449,8 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 				sub = f.Subtype
 			}
 			s.handleControl(f.RequestID, sub, f.Request.Mode, f.Request.Model, init, &initialized)
+		case "control_response":
+			s.handleControlResponse(line)
 		case "user":
 			text := textFromContent(f.Message.Content)
 			if text == "" {
@@ -486,6 +506,20 @@ func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.
 		s.opt.permissionMode = mode
 		s.emitControlResponse(requestID, map[string]any{})
 		s.emit(map[string]any{"type": "system", "subtype": "status", "permissionMode": mode})
+		// Codex 的权限是 Approval Policy × Sandbox Mode 两轴：立刻更新线程设置，
+		// 下一次工具判定起按新档位走（下一轮 turn/start 还会再带一次覆盖）。
+		go func(threadID string, approval string, policy map[string]any) {
+			if threadID == "" {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = s.client.Request(ctx, "thread/settings/update", map[string]any{
+				"threadId":       threadID,
+				"approvalPolicy": approval,
+				"sandboxPolicy":  policy,
+			})
+		}(s.threadID, approvalPolicyFor(mode), sandboxPolicyFor(mode, s.opt.cwd))
 	case "set_model":
 		if model != "" {
 			s.mu.Lock()
@@ -522,8 +556,10 @@ func (s *shim) handleUser(text, uuid string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	raw, err := s.client.Request(ctx, "turn/start", map[string]any{
-		"threadId": s.threadID,
-		"input":    []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+		"threadId":       s.threadID,
+		"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+		"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
+		"sandboxPolicy":  sandboxPolicyFor(s.opt.permissionMode, s.opt.cwd),
 	})
 	if err != nil {
 		s.emit(map[string]any{
@@ -673,16 +709,17 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 
 func (s *shim) onItemStarted(raw json.RawMessage) {
 	var item struct {
-		Type    string `json:"type"`
-		ID      string `json:"id"`
-		Command string `json:"command"`
+		Type    string     `json:"type"`
+		ID      string     `json:"id"`
+		Command string     `json:"command"`
+		Changes []itemDiff `json:"changes"`
 	}
 	if json.Unmarshal(raw, &item) != nil {
 		return
 	}
-	if item.Type == "commandExecution" {
-		// Codex 的命令执行 → claude 的 Bash tool_use 卡片。
-		s.emitAssistantBlocks(item.ID, []any{
+	switch item.Type {
+	case "commandExecution":
+		s.emitToolUseStart(item.ID, []any{
 			map[string]any{
 				"type":  "tool_use",
 				"id":    item.ID,
@@ -690,7 +727,62 @@ func (s *shim) onItemStarted(raw json.RawMessage) {
 				"input": map[string]any{"command": item.Command},
 			},
 		})
+	case "fileChange":
+		s.emitToolUseStart(item.ID, fileChangeBlocks(item.ID, item.Changes))
 	}
+}
+
+type itemDiff struct {
+	Path string `json:"path"`
+	Kind struct {
+		Type string `json:"type"`
+	} `json:"kind"`
+	Diff string `json:"diff"`
+}
+
+// fileChangeBlocks 把 Codex 的 fileChange 条目映射成 claude 文件工具卡片：
+// 新建 → Write(file_path, content)；修改 / 删除 → Edit(file_path, old_string, new_string)。
+// 补丁文本同时随 tool_result 的 structuredPatch 发出（前端按行级 diff 渲染）。
+func fileChangeBlocks(itemID string, changes []itemDiff) []any {
+	out := make([]any, 0, len(changes))
+	for i, c := range changes {
+		added, removed := diffSides(c.Diff)
+		toolID := fmt.Sprintf("%s:%d", itemID, i)
+		if c.Kind.Type == "add" {
+			out = append(out, map[string]any{
+				"type":  "tool_use",
+				"id":    toolID,
+				"name":  "Write",
+				"input": map[string]any{"file_path": c.Path, "content": strings.Join(added, "\n")},
+			})
+		} else {
+			out = append(out, map[string]any{
+				"type": "tool_use",
+				"id":   toolID,
+				"name": "Edit",
+				"input": map[string]any{
+					"file_path":  c.Path,
+					"old_string": strings.Join(removed, "\n"),
+					"new_string": strings.Join(added, "\n"),
+				},
+			})
+		}
+	}
+	return out
+}
+
+func (s *shim) emitToolUseStart(itemID string, blocks []any) {
+	if len(blocks) == 0 {
+		return
+	}
+	s.mu.Lock()
+	if s.emitted[itemID] {
+		s.mu.Unlock()
+		return
+	}
+	s.emitted[itemID] = true
+	s.mu.Unlock()
+	s.emitAssistantBlocks(itemID, blocks)
 }
 
 func (s *shim) onItemCompleted(raw json.RawMessage) {
@@ -744,8 +836,101 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 		if output == "" {
 			output = "(无输出)"
 		}
-		s.emitToolResult(id, output, status != "completed")
+		cmd, _ := item["command"].(string)
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  "Bash",
+			"input": map[string]any{"command": cmd},
+		}})
+		s.emitToolResult(id, output, status != "completed", nil)
+	case "fileChange":
+		status, _ := item["status"].(string)
+		var changes []itemDiff
+		if rawChanges, ok := item["changes"]; ok {
+			if b, err := json.Marshal(rawChanges); err == nil {
+				_ = json.Unmarshal(b, &changes)
+			}
+		}
+		s.emitToolUseStart(id, fileChangeBlocks(id, changes))
+		for i, c := range changes {
+			toolID := fmt.Sprintf("%s:%d", id, i)
+			structured := map[string]any{
+				"filePath":        c.Path,
+				"structuredPatch": parseUnifiedPatch(c.Diff),
+			}
+			s.emitToolResult(toolID, c.Diff, status == "failed" || status == "declined", structured)
+		}
 	}
+}
+
+// diffSides 从 unified diff 里取出新增行与删除行（不含 +/- 前缀）。
+func diffSides(diff string) (added, removed []string) {
+	for _, line := range strings.Split(diff, "\n") {
+		switch {
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+			continue
+		case strings.HasPrefix(line, "+"):
+			added = append(added, line[1:])
+		case strings.HasPrefix(line, "-"):
+			removed = append(removed, line[1:])
+		}
+	}
+	return added, removed
+}
+
+// parseUnifiedPatch 把 unified diff 折成前端 structuredPatch 用的 hunk 数组。
+func parseUnifiedPatch(diff string) []map[string]any {
+	var hunks []map[string]any
+	var cur map[string]any
+	var hlines []string
+	flush := func() {
+		if cur == nil {
+			return
+		}
+		cur["lines"] = hlines
+		hunks = append(hunks, cur)
+		cur = nil
+		hlines = nil
+	}
+	for _, line := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(line, "@@") {
+			flush()
+			fields := strings.Fields(line)
+			if len(fields) < 3 {
+				continue
+			}
+			os_, ol := parseHunkRange(fields[1], '-')
+			ns, nl := parseHunkRange(fields[2], '+')
+			cur = map[string]any{"oldStart": os_, "oldLines": ol, "newStart": ns, "newLines": nl}
+			continue
+		}
+		if cur == nil {
+			continue
+		}
+		if strings.HasPrefix(line, "\\ No newline") || strings.HasPrefix(line, "diff ") ||
+			strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		if line == "" {
+			hlines = append(hlines, " ")
+		} else if line[0] == '+' || line[0] == '-' || line[0] == ' ' {
+			hlines = append(hlines, line)
+		}
+	}
+	flush()
+	return hunks
+}
+
+func parseHunkRange(field string, sign byte) (int, int) {
+	field = strings.TrimPrefix(field, string(sign))
+	start, count := field, "1"
+	if i := strings.IndexByte(field, ','); i >= 0 {
+		start, count = field[:i], field[i+1:]
+	}
+	s, _ := strconv.Atoi(start)
+	n, _ := strconv.Atoi(count)
+	return s, n
 }
 
 func (s *shim) emitAssistantBlocks(itemID string, blocks []any) {
@@ -779,7 +964,7 @@ func (s *shim) emitAssistantBlocks(itemID string, blocks []any) {
 	})
 }
 
-func (s *shim) emitToolResult(toolUseID, content string, isError bool) {
+func (s *shim) emitToolResult(toolUseID, content string, isError bool, structured any) {
 	msg := map[string]any{
 		"type":       "user",
 		"session_id": s.opt.sessionID,
@@ -795,8 +980,11 @@ func (s *shim) emitToolResult(toolUseID, content string, isError bool) {
 		},
 		"parent_tool_use_id": nil,
 	}
+	if structured != nil {
+		msg["tool_use_result"] = structured
+	}
 	s.emit(msg)
-	s.appendTranscript(map[string]any{
+	row := map[string]any{
 		"type":               "user",
 		"uuid":               newUUID(),
 		"sessionId":          s.opt.sessionID,
@@ -804,12 +992,110 @@ func (s *shim) emitToolResult(toolUseID, content string, isError bool) {
 		"timestamp":          time.Now().UTC().Format(time.RFC3339Nano),
 		"message":            msg["message"],
 		"parent_tool_use_id": nil,
-	})
+	}
+	if structured != nil {
+		row["tool_use_result"] = structured
+	}
+	s.appendTranscript(row)
+}
+
+func (s *shim) onServerRequest(id json.RawMessage, method string, params json.RawMessage) {
+	var p struct {
+		ItemID  string  `json:"itemId"`
+		Command string  `json:"command"`
+		Cwd     string  `json:"cwd"`
+		Reason  *string `json:"reason"`
+	}
+	_ = json.Unmarshal(params, &p)
+	reason := ""
+	if p.Reason != nil {
+		reason = *p.Reason
+	}
+	requestID := "codex-perm-" + newUUID()
+	switch method {
+	case "item/commandExecution/requestApproval":
+		s.permMu.Lock()
+		s.permPending[requestID] = append(json.RawMessage(nil), id...)
+		s.permMu.Unlock()
+		s.emit(map[string]any{
+			"type":       "control_request",
+			"request_id": requestID,
+			"request": map[string]any{
+				"subtype":                "can_use_tool",
+				"tool_name":              "Bash",
+				"display_name":           "Bash",
+				"description":            reason,
+				"input":                  map[string]any{"command": p.Command, "cwd": p.Cwd, "description": reason},
+				"tool_use_id":            p.ItemID,
+				"permission_suggestions": []any{},
+			},
+		})
+	case "item/fileChange/requestApproval":
+		s.permMu.Lock()
+		s.permPending[requestID] = append(json.RawMessage(nil), id...)
+		s.permMu.Unlock()
+		s.emit(map[string]any{
+			"type":       "control_request",
+			"request_id": requestID,
+			"request": map[string]any{
+				"subtype":                "can_use_tool",
+				"tool_name":              "Edit",
+				"display_name":           "文件修改",
+				"description":            reason,
+				"input":                  map[string]any{"item_id": p.ItemID, "reason": reason},
+				"tool_use_id":            p.ItemID,
+				"permission_suggestions": []any{},
+			},
+		})
+	default:
+		_ = s.client.RespondError(id, -32601, "unsupported request method: "+method)
+	}
+}
+
+func (s *shim) handleControlResponse(line string) {
+	var frame struct {
+		Response struct {
+			RequestID string `json:"request_id"`
+			Response  struct {
+				Behavior string `json:"behavior"`
+				Message  string `json:"message"`
+			} `json:"response"`
+		} `json:"response"`
+	}
+	if json.Unmarshal([]byte(line), &frame) != nil {
+		return
+	}
+	s.permMu.Lock()
+	codexID, ok := s.permPending[frame.Response.RequestID]
+	if ok {
+		delete(s.permPending, frame.Response.RequestID)
+	}
+	s.permMu.Unlock()
+	if !ok {
+		return
+	}
+	decision := "decline"
+	if frame.Response.Response.Behavior == "allow" {
+		decision = "accept"
+	}
+	_ = s.client.Respond(codexID, map[string]any{"decision": decision})
+}
+
+// cancelPendingApprovals 在本轮结束时把仍未决定的审批全部回成 cancel。
+func (s *shim) cancelPendingApprovals() {
+	s.permMu.Lock()
+	pending := s.permPending
+	s.permPending = map[string]json.RawMessage{}
+	s.permMu.Unlock()
+	for _, id := range pending {
+		_ = s.client.Respond(id, map[string]any{"decision": "cancel"})
+	}
 }
 
 func (s *shim) onTurnCompleted(status string, durationMs int, turnErr *struct {
 	Message string `json:"message"`
 }) {
+	s.cancelPendingApprovals()
 	s.mu.Lock()
 	s.activeTurn = ""
 	if durationMs == 0 && !s.turnStarted.IsZero() {
@@ -911,4 +1197,51 @@ func newUUID() string {
 		hex.EncodeToString(b[8:10]),
 		hex.EncodeToString(b[10:16]),
 	)
+}
+
+// approvalPolicyFor / sandbox*For 把 claude 侧收到的权限档位折算到 Codex 的两根轴。
+// 档位来源：manager 传 --permission-mode <claude 原生值>，切档时也是原生值。
+func approvalPolicyFor(mode string) string {
+	switch mode {
+	case "acceptEdits", "auto":
+		return "on-request"
+	case "bypassPermissions":
+		return "never"
+	case "dontAsk", "plan":
+		return "never"
+	default: // default / 空
+		return "untrusted"
+	}
+}
+
+func sandboxModeFor(mode string) string {
+	switch mode {
+	case "bypassPermissions":
+		return "danger-full-access"
+	case "dontAsk", "plan":
+		return "read-only"
+	default:
+		return "workspace-write"
+	}
+}
+
+func sandboxPolicyFor(mode, cwd string) map[string]any {
+	switch mode {
+	case "bypassPermissions":
+		return map[string]any{"type": "dangerFullAccess"}
+	case "dontAsk", "plan":
+		return map[string]any{"type": "readOnly", "networkAccess": false}
+	default:
+		roots := []string{}
+		if cwd != "" {
+			roots = append(roots, cwd)
+		}
+		return map[string]any{
+			"type":                "workspaceWrite",
+			"writableRoots":       roots,
+			"networkAccess":       false,
+			"excludeTmpdirEnvVar": false,
+			"excludeSlashTmp":     false,
+		}
+	}
 }

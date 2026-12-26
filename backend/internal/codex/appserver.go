@@ -42,8 +42,10 @@ type Client struct {
 	closed    chan struct{}
 	readDone  chan struct{}
 
-	// onNotification 处理服务端主动推送（M0 只留接口，上层后续接）。
+	// onNotification 处理服务端主动推送。
 	onNotification func(method string, params json.RawMessage)
+	// onRequest 处理服务端发起的请求（审批等）；未设置时统一回 unsupported。
+	onRequest func(id json.RawMessage, method string, params json.RawMessage)
 }
 
 type response struct {
@@ -89,6 +91,25 @@ func NewClient(bin, home string) *Client {
 // SetNotificationHandler 注册服务端通知回调。必须在 Start 之前调用。
 func (c *Client) SetNotificationHandler(fn func(method string, params json.RawMessage)) {
 	c.onNotification = fn
+}
+
+// SetRequestHandler 注册服务端请求回调。回调在独立 goroutine 里执行；调用方
+// 必须用 Respond / RespondError 回包，否则对端会一直等。
+func (c *Client) SetRequestHandler(fn func(id json.RawMessage, method string, params json.RawMessage)) {
+	c.onRequest = fn
+}
+
+// Respond 回复一条服务端请求。
+func (c *Client) Respond(id json.RawMessage, result any) error {
+	return c.writeLine(map[string]any{"id": id, "result": result})
+}
+
+// RespondError 以错误回复一条服务端请求。
+func (c *Client) RespondError(id json.RawMessage, code int, message string) error {
+	return c.writeLine(map[string]any{
+		"id":    id,
+		"error": map[string]any{"code": code, "message": message},
+	})
 }
 
 // Start 启动进程并完成 initialize / initialized 握手。
@@ -264,12 +285,15 @@ func (c *Client) handleLine(line []byte) {
 	}
 	if msg.Method != "" {
 		if len(msg.ID) > 0 && string(msg.ID) != "null" {
-			// 服务端发起的请求（审批等）：M0 还没有订阅者，明确回 unsupported，
-			// 不让对端干等。
-			c.writeRaw(map[string]any{
-				"id":    msg.ID,
-				"error": map[string]any{"code": -32601, "message": "unsupported by codex-ui M0"},
-			})
+			// 服务端发起的请求（审批等）：有订阅者就交给它异步回包，没有就明确
+			// 回 unsupported，不让对端干等。不能在这里同步跑回调——会卡住读循环。
+			if c.onRequest != nil {
+				id := append(json.RawMessage(nil), msg.ID...)
+				params := append(json.RawMessage(nil), msg.Params...)
+				go c.onRequest(id, msg.Method, params)
+				return
+			}
+			_ = c.RespondError(msg.ID, -32601, "unsupported request method")
 			return
 		}
 		if c.onNotification != nil {

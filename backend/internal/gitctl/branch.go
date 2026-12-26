@@ -113,11 +113,14 @@ func CreateBranch(ctx context.Context, cwd, name, fromRef string, checkoutBranch
 		return err
 	}
 	if checkoutBranch {
-		args := []string{"checkout"}
+		// 用 `switch` 而不是 `checkout`：老的 Git（Debian 12 自带的 2.39）里
+		// `checkout` 不认 `--end-of-options`，会把它当成 pathspec 报
+		// 「Cannot update paths and switch to branch」；`switch` 在 2.39 上就支持。
+		args := []string{"switch"}
 		if strings.HasPrefix(start, "refs/remotes/") {
 			args = append(args, "--track")
 		}
-		args = append(args, "-b", name, "--end-of-options", start)
+		args = append(args, "-c", name, "--end-of-options", start)
 		_, err = run(ctx, root, args...)
 		return err
 	}
@@ -160,7 +163,8 @@ func CheckoutRemoteBranch(ctx context.Context, cwd, remoteRef string) (string, e
 		}
 		return name, nil
 	}
-	if _, err := run(ctx, root, "checkout", "--track", "-b", name, "--end-of-options", verified); err != nil {
+	// 同 CreateBranch：`switch` 兼容老 Git 的 `--end-of-options`，`checkout` 不认。
+	if _, err := run(ctx, root, "switch", "--track", "-c", name, "--end-of-options", verified); err != nil {
 		return "", err
 	}
 	return name, nil

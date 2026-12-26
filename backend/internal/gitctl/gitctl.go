@@ -527,7 +527,9 @@ func Checkout(ctx context.Context, cwd, branch string) error {
 	if !found {
 		return fmt.Errorf("git: 没有名为 %q 的本地分支", branch)
 	}
-	_, err = run(ctx, root, "checkout", "--end-of-options", branch)
+	// `switch` 在 Git 2.39（Debian 12）上就认 `--end-of-options`；`checkout` 要到
+	// 更新的版本才支持，老版本会把它当成 pathspec 报错（见 docs/pitfalls/sidebar-terminal.md）。
+	_, err = run(ctx, root, "switch", "--end-of-options", branch)
 	return err
 }
 
