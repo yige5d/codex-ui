@@ -309,3 +309,39 @@ func TestLocalSlashCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestParseUserContentInlineDocument(t *testing.T) {
+	s := &shim{home: t.TempDir()}
+	raw := json.RawMessage(`[{"type":"document","name":"spec.pdf","source":{"type":"base64","media_type":"application/pdf","data":"JVBERi0xLjQK"}}]`)
+	input, transcript, text := s.parseUserContent(raw)
+	if len(input) != 1 {
+		t.Fatalf("input = %#v, want one text block", input)
+	}
+	block, _ := input[0].(map[string]any)
+	body, _ := block["text"].(string)
+	if !strings.Contains(body, "已保存到") || !strings.Contains(body, "spec.pdf") || !strings.Contains(body, "application/pdf") {
+		t.Fatalf("路径提示不完整: %q", body)
+	}
+	// 找到提示里的路径（「已保存到 <path>；」）并确认真的落盘且扩展名为 .pdf
+	i := strings.Index(body, "已保存到 ")
+	if i < 0 {
+		t.Fatalf("提示里没有保存路径: %q", body)
+	}
+	rest := body[i+len("已保存到 "):]
+	if j := strings.Index(rest, "；"); j >= 0 {
+		rest = rest[:j]
+	}
+	saved := strings.TrimSpace(rest)
+	if !filepath.IsAbs(saved) || !strings.HasSuffix(saved, ".pdf") {
+		t.Fatalf("保存路径异常: %q", saved)
+	}
+	if st, err := os.Stat(saved); err != nil || st.Size() == 0 {
+		t.Fatalf("PDF 未落盘: %v", err)
+	}
+	if text != "[附件]" {
+		t.Fatalf("text = %q", text)
+	}
+	if _, ok := transcript.([]map[string]any); !ok {
+		t.Fatalf("transcript 应保留原始内容块: %#v", transcript)
+	}
+}

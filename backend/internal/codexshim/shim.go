@@ -987,6 +987,25 @@ func (s *shim) parseUserContent(raw json.RawMessage) (input []any, transcript an
 				parts = append(parts, "[图片]")
 			}
 		case "document":
+			// Codex 的 UserInput 没有原生文档类型。内联 document 块（附件没有落盘路径时
+			// claude 侧才会发这种形态）把字节写到 uploads 后给一条路径引用，让模型用
+			// Read/bash 按需读取，而不是只看到一个无信息的占位符。
+			src, _ := b["source"].(map[string]any)
+			if src != nil {
+				if data, _ := src["data"].(string); data != "" {
+					mediaType := fmt.Sprint(src["media_type"])
+					if file := s.saveInlineImage(data, mediaType); file != "" {
+						name, _ := b["name"].(string)
+						if name == "" {
+							name = filepath.Base(file)
+						}
+						note := fmt.Sprintf("[附件 %q (%s) 已保存到 %s；如需内容请用工具读取该路径。]", name, mediaType, file)
+						input = append(input, map[string]any{"type": "text", "text": note, "text_elements": []any{}})
+						parts = append(parts, "[附件]")
+						continue
+					}
+				}
+			}
 			parts = append(parts, "[附件]")
 		}
 	}
@@ -1017,6 +1036,12 @@ func (s *shim) saveInlineImage(b64, mediaType string) string {
 		ext = ".gif"
 	case "image/webp":
 		ext = ".webp"
+	case "application/pdf":
+		ext = ".pdf"
+	case "text/plain":
+		ext = ".txt"
+	case "application/json":
+		ext = ".json"
 	}
 	data, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil || len(data) == 0 {
