@@ -13,10 +13,8 @@ import { binaryTokenText } from "./usage";
 /**
  * CLI `--effort` 接受的档位（见 claude --help）。
  *
- * 没有「协议」选项：claude CLI 只会说 Anthropic Messages，请求体、路径与鉴权
- * 都不是可切换的。任何原生 API 不是 Anthropic Messages 的服务，要接进来只能靠
- * 服务商自己提供 Anthropic 兼容端点（`/anthropic` 之类）或用户自架中转——
- * 那个事实写在预设目录的筛选里，不写成一个假装能选的下拉。
+ * 对话协议不在这里：逐提供商的 API 协议由 `ProviderForm.wireApi` 决定
+ * （responses / chat，见 `normalizeWireAPI`）。
  */
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 

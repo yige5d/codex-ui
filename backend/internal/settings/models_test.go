@@ -511,7 +511,8 @@ func TestEnvEmptyWhenNothingSelected(t *testing.T) {
 
 func TestVerifyModel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/messages" {
+		// 未设置 wire_api 时默认走 Responses API。
+		if r.URL.Path != "/v1/responses" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -800,8 +801,8 @@ func TestProbeAuthVerdictNeedsAllRejected(t *testing.T) {
 	// 子路径 401、主机根 404：结论是「不知道列表在哪」，不是「密钥无效」。
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/anthropic/v1/messages":
-			// 对话请求：凭据其实是对的（base 带 /anthropic，CLI 就是拼这里）。
+		case "/anthropic/v1/responses":
+			// 对话请求：凭据其实是对的（base 带 /anthropic，默认 Responses 就拼这里）。
 			w.Header().Set("content-type", "application/json")
 			_, _ = w.Write([]byte(`{"id":"msg_1","type":"message"}`))
 		case "/anthropic/v1/models":
@@ -847,7 +848,7 @@ func TestProbeNetFailureStopsEarly(t *testing.T) {
 	if res.OK || !strings.Contains(res.Detail, "请求失败") {
 		t.Fatalf("应报网络失败: %+v", res)
 	}
-	if strings.Contains(res.Detail, "/v1/messages") {
+	if strings.Contains(res.Detail, "/v1/responses") {
 		t.Fatalf("不该退到对话探测: %q", res.Detail)
 	}
 	if elapsed > 5*time.Second {

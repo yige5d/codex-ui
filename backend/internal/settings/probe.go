@@ -65,10 +65,10 @@ type ProbeResult struct {
 // stripVersionSuffix 去掉尾部的 `/v1`。
 //
 // 两个用途共用一个规则，因为它们必须一致：
-//   - **列表**：Anthropic 的列表是 `{root}/v1/models`，base 若已带 `/v1` 会拼成
+//   - **列表**：模型列表是 `{root}/v1/models`，base 若已带 `/v1` 会拼成
 //     `/v1/v1/models`；
-//   - **对话**：claude 在 `ANTHROPIC_BASE_URL` 后面自己拼 `/v1/messages`，同样怕
-//     `/v1/v1/messages`。
+//   - **对话**：按提供商的 wire_api 拼 `/v1/responses` 或 `/v1/chat/completions`，
+//     同样怕 `/v1/v1/...`。
 //
 // 曾经只有对话剥、列表对 anthropic 不剥，于是「列表拉得到、对话 404」或反过来，
 // 取决于用户填的地址带不带 `/v1`。协议归一之后没有理由再分叉。
@@ -80,10 +80,10 @@ func stripVersionSuffix(base string) string {
 	return strings.TrimRight(base, "/")
 }
 
-// ChatBaseURL 返回**对话**用的基础地址（注入 ANTHROPIC_BASE_URL）。
+// ChatBaseURL 返回**对话**用的基础地址（注入 ANTHROPIC_BASE_URL / Codex 提供商配置）。
 //
-// claude CLI 只会说 Anthropic Messages：它在 baseURL 后面自己拼 `/v1/messages`，
-// 所以这里必须去掉用户可能带上的那层 `/v1`。
+// 对话请求在它后面按 wire_api 拼 `/v1/responses`（默认）或 `/v1/chat/completions`，
+// 所以这里必须去掉用户可能带上的那层 `/v1`。列表规则见 ListBaseURL。
 func (p Provider) ChatBaseURL() string {
 	return stripVersionSuffix(p.Root())
 }
@@ -98,7 +98,7 @@ func (p Provider) ListBaseURL() string {
 
 // imageBasePrefixes 返回 OpenAI 兼容图片接口的候选前缀（不带 /generations 或 /edits）。
 //
-// 提供商填的是 Anthropic 兼容对话地址（例如 `https://host/anthropic` 或
+// 提供商填的是对话端点地址（例如 `https://host/anthropic` 或
 // `https://host/v1`），而图片端点通常在同一主机的 `/v1/images`（网关报错里写的
 // 就是 `/v1/images/generations`）；少数网关把接口放在前缀版本号后面
 // （`/api/paas/v4/images/...`）。所以顺序是：
@@ -191,7 +191,7 @@ func (p Provider) Root() string {
 // Probe 检查「地址 + 凭据」是否可用。
 //
 // 先问模型列表（不计费，按候选路径依次试，见 listingCandidates）；拿不到时，
-// 用第一个已添加模型发一次 max_tokens=1 的对话请求。401/403 视为鉴权失败直接返回。
+// 用第一个已添加模型按提供商的 wire_api 发一次最小对话请求。401/403 视为鉴权失败直接返回。
 func Probe(ctx context.Context, p Provider) ProbeResult {
 	res := ProbeResult{Endpoint: p.Root()}
 	if !strings.HasPrefix(res.Endpoint, "http://") && !strings.HasPrefix(res.Endpoint, "https://") {
@@ -244,13 +244,9 @@ func Probe(ctx context.Context, p Provider) ProbeResult {
 	if model == "" {
 		model = "claude-sonnet-4-5"
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"model":      model,
-		"max_tokens": 1,
-		"messages":   []map[string]any{{"role": "user", "content": "ping"}},
-	})
-	status, body, _, err := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+"/v1/messages", p, payload)
-	res.Method = "POST /v1/messages"
+	path, method, payload := conversationProbeRequest(p, model)
+	status, body, _, err := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+path, p, payload)
+	res.Method = method
 	res.Status = status
 	res.LatencyMs = time.Since(start).Milliseconds()
 	switch {
@@ -266,9 +262,35 @@ func Probe(ctx context.Context, p Provider) ProbeResult {
 	return res
 }
 
+// conversationProbeRequest 按提供商的 wire_api 生成最小对话请求的路径、方法描述与请求体。
+//
+// 对话由 Codex 按提供商的 wire_api 发请求（默认 responses，可选 chat）：
+//   - chat：`POST {base}/v1/chat/completions`，最小 Chat Completions 请求；
+//   - responses（或空）：`POST {base}/v1/responses`，最小 Responses 请求。
+//
+// 路径里固定带 `/v1`，调用方必须用 ChatBaseURL()（已剥掉尾部 `/v1`）。
+// 两套请求都必须保持最小、非流式，只用于确认地址、凭据与模型名可用。
+func conversationProbeRequest(p Provider, model string) (path, method string, payload []byte) {
+	if strings.EqualFold(strings.TrimSpace(p.WireAPI), WireAPIChat) {
+		payload, _ = json.Marshal(map[string]any{
+			"model":      model,
+			"messages":   []map[string]any{{"role": "user", "content": "ping"}},
+			"max_tokens": 1,
+		})
+		return "/v1/chat/completions", "POST /v1/chat/completions", payload
+	}
+	payload, _ = json.Marshal(map[string]any{
+		"model":             model,
+		"input":             "ping",
+		"max_output_tokens": 16,
+	})
+	return "/v1/responses", "POST /v1/responses", payload
+}
+
 // VerifyModel 用指定模型名发一次最小请求，确认「地址 + 凭据 + 模型名」可用。
 func VerifyModel(ctx context.Context, p Provider, model string) ProbeResult {
-	res := ProbeResult{Endpoint: p.Root(), Method: "POST /v1/messages"}
+	path, method, payload := conversationProbeRequest(p, model)
+	res := ProbeResult{Endpoint: p.Root(), Method: method}
 	if !strings.HasPrefix(res.Endpoint, "http://") && !strings.HasPrefix(res.Endpoint, "https://") {
 		res.Detail = "地址必须以 http:// 或 https:// 开头"
 		return res
@@ -278,16 +300,11 @@ func VerifyModel(ctx context.Context, p Provider, model string) ProbeResult {
 		return res
 	}
 
-	payload, _ := json.Marshal(map[string]any{
-		"model":      model,
-		"max_tokens": 1,
-		"messages":   []map[string]any{{"role": "user", "content": "ping"}},
-	})
 	start := time.Now()
 	// 与 Probe / FetchModels 同一条路：配了代理就要走代理（直连会让「探测可用、
 	// 验证失败」或把请求绕过代理发出去）。
 	client := proxyClient()
-	status, body, _, err := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+"/v1/messages", p, payload)
+	status, body, _, err := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+path, p, payload)
 	res.Status = status
 	res.LatencyMs = time.Since(start).Milliseconds()
 	switch {
@@ -300,7 +317,7 @@ func VerifyModel(ctx context.Context, p Provider, model string) ProbeResult {
 		// 与 Probe / FetchModels 同一条诊断：认证方式选错时换个头再试一次，
 		// 结论带回给界面，避免「测试连接说要用 Bearer、这里却说密钥无效」。
 		if alt, header, ok := p.switchAuth(); ok {
-			if s2, _, _, e2 := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+"/v1/messages", alt, payload); e2 == nil && s2 >= 200 && s2 < 300 {
+			if s2, _, _, e2 := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+path, alt, payload); e2 == nil && s2 >= 200 && s2 < 300 {
 				res.OK = true
 				res.Status = s2
 				res.AuthSwitchedTo = header
@@ -357,7 +374,7 @@ func sendRequest(c *http.Client, req *http.Request, limit int64) (int, []byte, b
 	return resp.StatusCode, b, false, nil
 }
 
-// doAuth 按 Anthropic Messages 的规则发请求（列表、测试连接与模型验证共用）。
+// doAuth 按提供商的认证方式发请求（列表、测试连接与模型验证共用）。
 //
 // 只发配置的那一种头：同一把密钥同时塞进 x-api-key 与 Authorization 会让
 // 「认证方式」这个选择失去意义，也与对话路径不一致——对话按 Auth 只注入一个

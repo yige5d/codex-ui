@@ -695,6 +695,24 @@ describe("模型页凭证输入框的自动填充", () => {
     });
   });
 
+  describe("页面说明", () => {
+    it("说明按所选 API 协议请求端点，不再写死 Anthropic Messages", async () => {
+      await act(async () => {
+        render(<ModelsSettings />);
+      });
+      const text = document.body.textContent ?? "";
+      expect(text).toContain("默认 Responses API");
+      expect(text).toContain("填写端点根地址");
+      expect(text).not.toContain("Anthropic Messages");
+      expect(text).not.toContain("Anthropic 兼容");
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "高级设置（认证方式）" }));
+      });
+      expect(document.body.textContent).toContain("按端点要求选择：x-api-key 或 Authorization: Bearer");
+    });
+  });
+
   // 右侧那圈空白：右内边距给在**滚动容器自己**身上，不能留在外层
   // `SETTINGS_PANE_FLEX`（否则滚动条停在离面板右沿 16/32px 处，看着像多画了一条）。
   it("右内边距长在滚动容器上，滚动条贴着面板右沿", async () => {

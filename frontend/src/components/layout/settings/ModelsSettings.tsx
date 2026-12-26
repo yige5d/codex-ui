@@ -146,8 +146,8 @@ export function ModelsSettings({
         <div className="mx-auto max-w-2xl space-y-4">
           <p className="text-[11px] leading-relaxed text-muted">
             {t(
-              "添加提供商，拉取或手动添加模型；每个模型可以声明推理强度与图片支持。对话固定走 Anthropic Messages，所以端点必须是 Anthropic 兼容的。",
-              "Add providers, then fetch or add models manually; each model can declare reasoning efforts and image support. Chat always uses Anthropic Messages, so the endpoint must be Anthropic-compatible.",
+              "添加提供商，拉取或手动添加模型；每个模型可以声明推理强度与图片支持。对话由 Codex 按提供商选择的 API 协议请求端点（默认 Responses API，可选 Chat Completions；端点需兼容所选协议），模型列表来自 /v1/models 或自定义路径。",
+              "Add providers, then fetch or add models manually; each model can declare reasoning efforts and image support. Chat is sent by Codex using each provider's selected API protocol (Responses API by default, Chat Completions optional; the endpoint must be compatible with the selected protocol). The model list comes from /v1/models or a custom path.",
             )}
           </p>
 
@@ -590,7 +590,7 @@ function ProviderCard({
             className="mt-0.5 w-full rounded-lg border border-line-strong bg-canvas px-2 py-1.5 font-mono text-[11.5px] outline-none focus:border-brand/60"
           />
           <p className="mt-1 text-[10px] leading-relaxed text-faint">
-            {t("必须是 Anthropic 兼容端点；填不填结尾的 /v1 都可以。", "Must be an Anthropic-compatible endpoint; the trailing /v1 is optional.")}
+            {t("填写端点根地址（填不填结尾的 /v1 都可以）；对话按所选 API 协议请求。", "Enter the endpoint root URL (the trailing /v1 is optional); chat requests follow the selected API protocol.")}
           </p>
         </label>
 
@@ -674,8 +674,8 @@ function ProviderCard({
               />
               <p className="mt-1 text-[10px] leading-relaxed text-faint">
                 {t(
-                  "同一把密钥放进哪个请求头：官方 Anthropic 端点认 x-api-key，多数中转（DeepSeek / Z.AI / Kimi 等）认 Bearer。",
-                  "Which header carries the key: the official Anthropic endpoint reads x-api-key, most relays (DeepSeek / Z.AI / Kimi …) read Bearer.",
+                  "按端点要求选择：x-api-key 或 Authorization: Bearer。",
+                  "Choose what the endpoint expects: x-api-key or Authorization: Bearer.",
                 )}
               </p>
             </div>
