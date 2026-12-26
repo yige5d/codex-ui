@@ -5,6 +5,7 @@ import (
 	"codexui/backend/internal/conversation"
 	"codexui/backend/internal/history"
 	"codexui/backend/internal/timeline"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -550,6 +551,15 @@ func (s *Server) handleDeleteConversation(w http.ResponseWriter, r *http.Request
 	s.terminals.CloseConversation(id)
 	if rec, ok := s.d.Conversations.Get(id); ok {
 		s.cleanupWorktreeOnArchive(id, rec)
+	}
+	// Codex 侧对应的 Thread（rollout 与映射文件）一起清掉；失败不阻塞删除，
+	// 免得一条 Codex 侧的失败让用户删不掉本地对话。
+	if s.d.Codex != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		if err := s.d.Codex.DeleteThreadForSession(ctx, id); err != nil {
+			s.log.Printf("删除 Codex Thread（对话 %s）失败: %v", id, err)
+		}
+		cancel()
 	}
 	// 没有转录（空对话）不是错误：那种对话本来就只有一条元数据。
 	if err := history.DeleteTranscript(s.d.HistoryDir, id); err != nil && !errors.Is(err, history.ErrTranscriptNotFound) {

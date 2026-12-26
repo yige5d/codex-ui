@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -157,6 +158,41 @@ func (s *Service) ensure(ctx context.Context) error {
 	s.started = true
 	s.lastErr = nil
 	return nil
+}
+
+// DeleteThreadForSession 删除某个对话对应的 Codex Thread：先按 shim 落的映射
+// 文件找到 thread id，在共享 app-server 上调 thread/delete（会清掉 Codex 的
+// rollout 记录），最后删映射文件。失败只返回错误，调用方按「记日志不阻塞删除」处理。
+func (s *Service) DeleteThreadForSession(ctx context.Context, sessionID string) error {
+	if sessionID == "" || s.home == "" {
+		return nil
+	}
+	mapPath := filepath.Join(s.home, "codexui", "threads", sessionID+".json")
+	b, err := os.ReadFile(mapPath)
+	if err != nil {
+		return nil
+	}
+	var v struct {
+		ThreadID string `json:"thread_id"`
+	}
+	_ = json.Unmarshal(b, &v)
+	_ = os.Remove(mapPath)
+	if v.ThreadID == "" {
+		return nil
+	}
+	if err := s.ensure(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	client := s.client
+	s.mu.Unlock()
+	if client == nil {
+		return nil
+	}
+	dctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	_, err = client.Request(dctx, "thread/delete", map[string]any{"threadId": v.ThreadID})
+	return err
 }
 
 // Close 停止底层 app-server。
