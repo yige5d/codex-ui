@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,8 +132,14 @@ type shim struct {
 
 	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
 	permMu      sync.Mutex
-	permPending map[string]json.RawMessage
+	permPending map[string]pendingPerm
 	emitted     map[string]bool
+}
+
+type pendingPerm struct {
+	codexID json.RawMessage
+	// kind 为 "mcp" 时回包里 decision 换成 MCP elicitation 的 action。
+	kind string
 }
 
 type tokenUsage struct {
@@ -196,7 +203,7 @@ func Run(args []string) int {
 		bin:         codexBin(codexHome()),
 		agentBuf:    map[string]*strings.Builder{},
 		reasonBuf:   map[string]*strings.Builder{},
-		permPending: map[string]json.RawMessage{},
+		permPending: map[string]pendingPerm{},
 		emitted:     map[string]bool{},
 	}
 	// 把 claude 侧拿到的凭据转给 app-server 子进程（config.toml 的 env_key）。
@@ -224,8 +231,14 @@ func (s *shim) run() error {
 	s.client.SetRequestHandler(s.onServerRequest)
 	// 界面上选中的提供商 / 模型（settings.Env 注入的 ANTHROPIC_*）→ Codex 的
 	// `-c` 覆盖：Codex 用 OpenAI Responses 协议，base_url 要带 /v1，密钥走 Bearer。
+	// 同一批覆盖里把 `.claude.json` 里注册的 MCP 服务也翻成 mcp_servers.*。
+	var extraArgs []string
 	if args, used := s.applyUIProvider(); used {
-		s.client.SetAppServerArgs(args...)
+		extraArgs = append(extraArgs, args...)
+	}
+	extraArgs = append(extraArgs, s.applyMCPConfig()...)
+	if len(extraArgs) > 0 {
+		s.client.SetAppServerArgs(extraArgs...)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -749,6 +762,23 @@ func (s *shim) onItemStarted(raw json.RawMessage) {
 		})
 	case "fileChange":
 		s.emitToolUseStart(item.ID, fileChangeBlocks(item.ID, item.Changes))
+	case "mcpToolCall":
+		var mc struct {
+			Server    string          `json:"server"`
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		_ = json.Unmarshal(raw, &mc)
+		input := mc.Arguments
+		if len(input) == 0 || string(input) == "null" {
+			input = json.RawMessage(`{}`)
+		}
+		s.emitToolUseStart(item.ID, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    item.ID,
+			"name":  "mcp__" + mc.Server + "__" + mc.Tool,
+			"input": input,
+		}})
 	}
 }
 
@@ -864,6 +894,38 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 			"input": map[string]any{"command": cmd},
 		}})
 		s.emitToolResult(id, output, status != "completed", nil)
+	case "mcpToolCall":
+		status, _ := item["status"].(string)
+		var mc struct {
+			Server    string          `json:"server"`
+			Tool      string          `json:"tool"`
+			Arguments json.RawMessage `json:"arguments"`
+			Result    json.RawMessage `json:"result"`
+			Error     json.RawMessage `json:"error"`
+		}
+		if b, err := json.Marshal(item); err == nil {
+			_ = json.Unmarshal(b, &mc)
+		}
+		input := mc.Arguments
+		if len(input) == 0 || string(input) == "null" {
+			input = json.RawMessage(`{}`)
+		}
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  "mcp__" + mc.Server + "__" + mc.Tool,
+			"input": input,
+		}})
+		out := string(mc.Result)
+		isErr := status != "completed"
+		if len(mc.Error) > 0 && string(mc.Error) != "null" {
+			out = string(mc.Error)
+			isErr = true
+		}
+		if out == "" || out == "null" {
+			out = "(无输出)"
+		}
+		s.emitToolResult(id, out, isErr, nil)
 	case "fileChange":
 		status, _ := item["status"].(string)
 		var changes []itemDiff
@@ -1035,7 +1097,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 	switch method {
 	case "item/commandExecution/requestApproval":
 		s.permMu.Lock()
-		s.permPending[requestID] = append(json.RawMessage(nil), id...)
+		s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...)}
 		s.permMu.Unlock()
 		s.emit(map[string]any{
 			"type":       "control_request",
@@ -1052,7 +1114,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		})
 	case "item/fileChange/requestApproval":
 		s.permMu.Lock()
-		s.permPending[requestID] = append(json.RawMessage(nil), id...)
+		s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...)}
 		s.permMu.Unlock()
 		s.emit(map[string]any{
 			"type":       "control_request",
@@ -1067,9 +1129,62 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 				"permission_suggestions": []any{},
 			},
 		})
+	case "mcpServer/elicitation/request":
+		s.onMCPElicitation(id, params)
 	default:
 		_ = s.client.RespondError(id, -32601, "unsupported request method: "+method)
 	}
+}
+
+// onMCPElicitation 处理 Codex 的 MCP 工具审批（mcp_tool_call）与其它 elicitation。
+// 审批型转成 claude 的 can_use_tool 卡片；其余 elicitation 当前没有对应 UI，明确拒绝。
+func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
+	var p struct {
+		ServerName string          `json:"serverName"`
+		Message    string          `json:"message"`
+		Mode       string          `json:"mode"`
+		Meta       json.RawMessage `json:"_meta"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		_ = s.client.RespondError(id, -32602, "bad elicitation params")
+		return
+	}
+	var meta struct {
+		Kind       string          `json:"codex_approval_kind"`
+		ToolName   string          `json:"tool_name"`
+		ToolDesc   string          `json:"tool_description"`
+		ToolParams json.RawMessage `json:"tool_params"`
+	}
+	if len(p.Meta) > 0 {
+		_ = json.Unmarshal(p.Meta, &meta)
+	}
+	if meta.Kind != "mcp_tool_call" {
+		// 非审批类 elicitation（需要用户填表 / 打开链接）：没有对应界面，直接拒绝。
+		_ = s.client.Respond(id, map[string]any{"action": "decline"})
+		return
+	}
+	requestID := "codex-perm-" + newUUID()
+	s.permMu.Lock()
+	s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...), kind: "mcp"}
+	s.permMu.Unlock()
+	input := meta.ToolParams
+	if len(input) == 0 || string(input) == "null" {
+		input = json.RawMessage(`{}`)
+	}
+	toolName := meta.ToolName
+	s.emit(map[string]any{
+		"type":       "control_request",
+		"request_id": requestID,
+		"request": map[string]any{
+			"subtype":                "can_use_tool",
+			"tool_name":              "mcp__" + p.ServerName + "__" + toolName,
+			"display_name":           toolName,
+			"description":            p.Message,
+			"input":                  input,
+			"tool_use_id":            "",
+			"permission_suggestions": []any{},
+		},
+	})
 }
 
 func (s *shim) handleControlResponse(line string) {
@@ -1086,7 +1201,7 @@ func (s *shim) handleControlResponse(line string) {
 		return
 	}
 	s.permMu.Lock()
-	codexID, ok := s.permPending[frame.Response.RequestID]
+	perm, ok := s.permPending[frame.Response.RequestID]
 	if ok {
 		delete(s.permPending, frame.Response.RequestID)
 	}
@@ -1094,21 +1209,34 @@ func (s *shim) handleControlResponse(line string) {
 	if !ok {
 		return
 	}
+	allow := frame.Response.Response.Behavior == "allow"
+	if perm.kind == "mcp" {
+		action := "decline"
+		if allow {
+			action = "accept"
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"action": action, "content": map[string]any{}})
+		return
+	}
 	decision := "decline"
-	if frame.Response.Response.Behavior == "allow" {
+	if allow {
 		decision = "accept"
 	}
-	_ = s.client.Respond(codexID, map[string]any{"decision": decision})
+	_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 }
 
 // cancelPendingApprovals 在本轮结束时把仍未决定的审批全部回成 cancel。
 func (s *shim) cancelPendingApprovals() {
 	s.permMu.Lock()
 	pending := s.permPending
-	s.permPending = map[string]json.RawMessage{}
+	s.permPending = map[string]pendingPerm{}
 	s.permMu.Unlock()
-	for _, id := range pending {
-		_ = s.client.Respond(id, map[string]any{"decision": "cancel"})
+	for _, perm := range pending {
+		if perm.kind == "mcp" {
+			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel"})
+			continue
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"decision": "cancel"})
 	}
 }
 
@@ -1305,4 +1433,100 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 		args = append(args, "-c", `model_providers.ui.env_key="CODEXUI_PROVIDER_KEY"`)
 	}
 	return args, true
+}
+
+// applyMCPConfig 把用户级 `.claude.json` 里的 mcpServers 翻成 Codex 的
+// `mcp_servers.<name>` 配置覆盖。网关维护的内置服务（codexui / codexui-web /
+// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
+func (s *shim) applyMCPConfig() []string {
+	home := os.Getenv("HOME")
+	if home == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		MCPServers map[string]struct {
+			Command string            `json:"command"`
+			Args    []string          `json:"args"`
+			Env     map[string]string `json:"env"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if json.Unmarshal(b, &cfg) != nil || len(cfg.MCPServers) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(cfg.MCPServers))
+	for name := range cfg.MCPServers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var args []string
+	for _, name := range names {
+		if !validMCPName(name) {
+			continue
+		}
+		srv := cfg.MCPServers[name]
+		prefix := "mcp_servers." + name + "."
+		if srv.Command != "" {
+			args = append(args, "-c", prefix+"command="+tomlString(srv.Command))
+			argList := make([]string, 0, len(srv.Args))
+			for _, a := range srv.Args {
+				argList = append(argList, tomlString(a))
+			}
+			args = append(args, "-c", prefix+"args=["+strings.Join(argList, ",")+"]")
+			if len(srv.Env) > 0 {
+				args = append(args, "-c", prefix+"env="+tomlTable(srv.Env))
+			}
+			// 内置服务启动很快；给 20s 余量，避免默认值下 NAS 冷启动误判失败。
+			args = append(args, "-c", prefix+"startup_timeout_sec=20")
+			continue
+		}
+		if srv.URL != "" {
+			args = append(args, "-c", prefix+"url="+tomlString(srv.URL))
+			if len(srv.Headers) > 0 {
+				args = append(args, "-c", prefix+"http_headers="+tomlTable(srv.Headers))
+			}
+		}
+	}
+	return args
+}
+
+// validMCPName 只放行能直接作为 TOML bare key 用的名字，其余跳过（-c 的点分路径
+// 不支持转义引号的键）。
+func validMCPName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func tomlString(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return `""`
+	}
+	return string(b)
+}
+
+func tomlTable(m map[string]string) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+tomlString(m[k]))
+	}
+	return "{" + strings.Join(parts, ",") + "}"
 }
