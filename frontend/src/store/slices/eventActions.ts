@@ -90,7 +90,7 @@ export function createEventActions(set: StoreSet, get: () => AppState): Pick<App
       switch (ev.kind) {
         case "claude.update": {
           // 系统通道推来的「有新版」信号。推送只带版本号，完整状态照旧走
-          // /api/claude/status（已安装列表、生效版本、安装进度都在那里），
+          // /api/codex/runtime/status（已安装列表、生效版本、安装进度都在那里），
           // 免得两处各维护一份解析。
           void get().loadClaudeStatus();
           return;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiFetch = vi.fn(async (path: string) => {
-  if (path === "/api/claude/status") {
+  if (path === "/api/codex/runtime/status") {
     return {
       platform: "linux-x64",
       dir: "/data/claude/versions",
@@ -35,7 +35,7 @@ describe("claude 更新推送（系统通道）", () => {
       data: { active: "2.1.325", latest: "2.1.326" },
     });
 
-    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/claude/status"));
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/codex/runtime/status"));
     await vi.waitFor(() => expect(useAppStore.getState().claude?.latest).toBe("2.1.326"));
     expect(useAppStore.getState().claude?.update_available).toBe(true);
   });

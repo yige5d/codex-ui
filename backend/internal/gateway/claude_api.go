@@ -11,7 +11,7 @@ import (
 	"codexui/backend/internal/claudebin"
 )
 
-// ClaudeDeployer 是网关对「claude 版本管理」子域的依赖。
+// ClaudeDeployer 是网关对「Codex 二进制版本管理」子域的依赖（历史命名保留）。
 //
 // 抽成接口有两个原因：网关单测不该去连 npm registry；以及安装是后台任务，
 // 网关只负责触发与查询，不持有任务状态。
@@ -84,7 +84,7 @@ type installClaudeReq struct {
 	Source  string `json:"source"`
 }
 
-// handleClaudeInstall 触发后台安装，立即返回；进度靠 /api/claude/status 轮询。
+// handleClaudeInstall 触发后台安装，立即返回；进度靠 /api/codex/runtime/status 轮询。
 func (s *Server) handleClaudeInstall(w http.ResponseWriter, r *http.Request) {
 	if !s.requireDeploy(w) {
 		return

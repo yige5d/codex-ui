@@ -403,7 +403,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		c.close()
 	}()
 
-	// 系统通道没有会话快照：连上即可用，首次状态由前端启动时的 /api/claude/status 拉。
+	// 系统通道没有会话快照：连上即可用，首次状态由前端启动时的 /api/codex/runtime/status 拉。
 	if sess == nil {
 		msgReader := &wsframe.Reader{}
 		for {

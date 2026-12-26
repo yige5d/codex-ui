@@ -532,7 +532,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
 
     loadClaudeStatus: async () => {
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/status");
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/status");
         set({ claude: st, claudeError: null });
         // /api/info 里的安装状态是启动时算的：装完/切版本后要同步，
         // 否则「未安装」弹窗和侧栏更新标记会一直停在旧值。
@@ -556,7 +556,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     checkClaudeUpdate: async () => {
       set({ claudeError: null });
       try {
-        const res = await apiFetch<ClaudeCheck>("/api/claude/check", { method: "POST" });
+        const res = await apiFetch<ClaudeCheck>("/api/codex/runtime/check", { method: "POST" });
         await get().loadClaudeStatus();
         return res;
       } catch (e) {
@@ -568,7 +568,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     installClaude: async (version, source) => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/install", {
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/install", {
           method: "POST",
           body: JSON.stringify({ version, source: source ?? "" }),
         });
@@ -583,7 +583,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
         const tick = async () => {
           runtimeBoxes.claudePollTimer = null;
           try {
-            const st = await apiFetch<ClaudeStatus>("/api/claude/status");
+            const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/status");
             set({ claude: st });
             const phase = st.job?.phase;
             if (phase === "done" || phase === "error" || phase === "cancelled") {
@@ -604,7 +604,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     cancelClaudeInstall: async () => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/cancel", { method: "POST" });
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/cancel", { method: "POST" });
         set({ claude: st });
         return true;
       } catch (e) {
@@ -616,7 +616,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     clearClaudeJob: async () => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/job/clear", { method: "POST" });
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/job/clear", { method: "POST" });
         set({ claude: st });
         return true;
       } catch (e) {
@@ -628,7 +628,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     deleteClaudeVersion: async (version) => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>(`/api/claude/version?version=${encodeURIComponent(version)}`, {
+        const st = await apiFetch<ClaudeStatus>(`/api/codex/runtime/version?version=${encodeURIComponent(version)}`, {
           method: "DELETE",
         });
         set({ claude: st });
@@ -642,7 +642,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     setClaudeActive: async (version) => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/active", {
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/active", {
           method: "POST",
           body: JSON.stringify({ version }),
         });
@@ -658,7 +658,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
     setClaudeSource: async (source) => {
       set({ claudeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/claude/source", {
+        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/source", {
           method: "POST",
           body: JSON.stringify({ source }),
         });

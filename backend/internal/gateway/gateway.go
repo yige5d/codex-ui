@@ -195,7 +195,7 @@ type Server struct {
 	// 后者甚至不需要猜对密码。见 authz.LoginLimiter。
 	logins *authz.LoginLimiter
 	// notifiedMu/notifiedLatest 记录已推送过的最新版本号，避免每小时把同一条
-	// 「有更新」重复推给所有标签页（每次推送前端都会再拉一次 /api/claude/status）。
+	// 「有更新」重复推给所有标签页（每次推送前端都会再拉一次 /api/codex/runtime/status）。
 	notifiedMu     sync.Mutex
 	notifiedLatest string
 
@@ -665,6 +665,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/search", s.authed(s.handleGetSearch))
 	s.mux.HandleFunc("POST /api/search/config", s.authed(s.handleSaveSearch))
 	s.mux.HandleFunc("POST /api/search/test", s.authed(s.handleTestSearch))
+	// Codex 二进制版本管理（部署页）。不能用 /api/codex/status：那是 app-server 状态。
+	s.mux.HandleFunc("GET /api/codex/runtime/status", s.authed(s.handleClaudeStatus))
+	s.mux.HandleFunc("POST /api/codex/runtime/check", s.authed(s.handleClaudeCheck))
+	s.mux.HandleFunc("POST /api/codex/runtime/install", s.authed(s.handleClaudeInstall))
+	s.mux.HandleFunc("POST /api/codex/runtime/cancel", s.authed(s.handleClaudeCancel))
+	s.mux.HandleFunc("POST /api/codex/runtime/job/clear", s.authed(s.handleClaudeJobClear))
+	s.mux.HandleFunc("DELETE /api/codex/runtime/version", s.authed(s.handleClaudeDelete))
+	s.mux.HandleFunc("POST /api/codex/runtime/active", s.authed(s.handleClaudeActive))
+	s.mux.HandleFunc("POST /api/codex/runtime/source", s.authed(s.handleClaudeSource))
+	// Deprecated 兼容别名：旧缓存前端与脚本仍可能调用 /api/claude/*，指向同一组 handler。
 	s.mux.HandleFunc("GET /api/claude/status", s.authed(s.handleClaudeStatus))
 	s.mux.HandleFunc("POST /api/claude/check", s.authed(s.handleClaudeCheck))
 	s.mux.HandleFunc("POST /api/claude/install", s.authed(s.handleClaudeInstall))

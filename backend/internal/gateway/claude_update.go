@@ -222,7 +222,7 @@ func (s *Server) BroadcastSessionAttention(id string, pending int) {
 	s.d.Hub.Broadcast(systemTopic, WireEvent{Kind: "session.attention", Data: data})
 }
 
-// 推送只带版本号，前端收到后照旧调 /api/claude/status 拿完整快照：状态里还有
+// 推送只带版本号，前端收到后照旧调 /api/codex/runtime/status 拿完整快照：状态里还有
 // 已安装列表、生效版本与安装进度，重复实现一份解析只会两边不一致。
 //
 // 同一个最新版本只推一次：每小时检查都推一遍的话，每个标签页每小时都会多发一次

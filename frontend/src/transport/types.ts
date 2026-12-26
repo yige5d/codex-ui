@@ -1483,7 +1483,7 @@ export interface LostConversation {
   deleted?: boolean;
 }
 
-/** 一个已安装的 claude 版本（/api/claude/status）。 */
+/** 一个已安装的 claude 版本（/api/codex/runtime/status）。 */
 export interface ClaudeVersion {
   version: string;
   path: string;
@@ -1525,7 +1525,7 @@ export interface ClaudeStatus {
   job: ClaudeJob | null;
 }
 
-/** /api/claude/check 的返回。 */
+/** /api/codex/runtime/check 的返回。 */
 export interface ClaudeCheck {
   source: string;
   latest: string;

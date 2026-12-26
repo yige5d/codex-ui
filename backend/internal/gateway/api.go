@@ -24,7 +24,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 // handleInfo 返回前端启动所需的环境信息。
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	// 前端第一屏要判断「有没有装 claude」，这里顺手带一份精简状态，
-	// 免得再发一次 /api/claude/status 才能决定弹不弹安装提示。
+	// 免得再发一次 /api/codex/runtime/status 才能决定弹不弹安装提示。
 	//
 	// 未装配部署管理时**不带这两个字段**：前端据此区分"确实没装"与"这套部署不
 	// 走托管安装"，否则会误弹一个装不了东西的安装提示。

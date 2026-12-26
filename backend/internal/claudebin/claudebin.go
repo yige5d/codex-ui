@@ -90,7 +90,7 @@ type Version struct {
 	InUse int `json:"in_use"`
 }
 
-// Job 是一次安装任务的状态快照；前端轮询 /api/claude/status 拿它画进度条。
+// Job 是一次安装任务的状态快照；前端轮询 /api/codex/runtime/status 拿它画进度条。
 type Job struct {
 	Version    string    `json:"version"`
 	Source     string    `json:"source"`

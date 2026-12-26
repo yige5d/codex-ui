@@ -26,7 +26,7 @@ vi.mock("../lib/runtime", async (importOriginal) => {
       calls.push(path);
       if (path.startsWith("/api/sessions")) return { sessions: [] };
       if (path.startsWith("/api/conversations")) return { conversations: [] };
-      if (path.startsWith("/api/claude/status")) return { installed: [], active: "", versions: [] };
+      if (path.startsWith("/api/codex/runtime/status")) return { installed: [], active: "", versions: [] };
       return {};
     }),
   };
@@ -143,7 +143,7 @@ describe("收到信号就去拉（conversations.changed / claude.update）", () 
   // 「有更新」标记永远不出现（要等用户自己打开部署页才会拉一次）。
   it("claude.update 拉一次部署状态", async () => {
     useAppStore.getState().applyEvent("", { kind: "claude.update", data: { latest: "2.1.326" } });
-    await vi.waitFor(() => expect(calls.some((p) => p.startsWith("/api/claude/status"))).toBe(true));
+    await vi.waitFor(() => expect(calls.some((p) => p.startsWith("/api/codex/runtime/status"))).toBe(true));
   });
 
   // 设备 A 加了提供商，设备 B（没刷新）进模型页要能看见。设置原来只在 bootstrap 里

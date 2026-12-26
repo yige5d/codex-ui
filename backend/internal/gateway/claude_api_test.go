@@ -106,20 +106,45 @@ func authedRequest(method, path, body string) *http.Request {
 func TestClaudeRoutesRequireToken(t *testing.T) {
 	srv := withDeploy(t, &fakeDeploy{})
 	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/claude/status"},
-		{http.MethodPost, "/api/claude/check"},
-		{http.MethodPost, "/api/claude/install"},
-		{http.MethodPost, "/api/claude/cancel"},
-		{http.MethodPost, "/api/claude/job/clear"},
-		{http.MethodDelete, "/api/claude/version"},
-		{http.MethodPost, "/api/claude/active"},
-		{http.MethodPost, "/api/claude/source"},
+		{http.MethodGet, "/api/codex/runtime/status"},
+		{http.MethodPost, "/api/codex/runtime/check"},
+		{http.MethodPost, "/api/codex/runtime/install"},
+		{http.MethodPost, "/api/codex/runtime/cancel"},
+		{http.MethodPost, "/api/codex/runtime/job/clear"},
+		{http.MethodDelete, "/api/codex/runtime/version"},
+		{http.MethodPost, "/api/codex/runtime/active"},
+		{http.MethodPost, "/api/codex/runtime/source"},
 	} {
 		rec := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(rec, httptest.NewRequest(route.method, route.path, nil))
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s %s 无 token 应 401，实际 %d", route.method, route.path, rec.Code)
 		}
+	}
+}
+
+// Deprecated /api/claude/* 兼容别名仍指向同一组 handler（旧缓存前端/脚本）。
+func TestClaudeRoutesAliasStillWorks(t *testing.T) {
+	f := &fakeDeploy{status: claudebin.Status{Active: "2.1.325"}}
+	srv := withDeploy(t, f)
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/claude/status", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("旧别名 GET /api/claude/status 应 200，实际 %d", rec.Code)
+	}
+	var got claudebin.Status
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("解析: %v", err)
+	}
+	if got.Active != "2.1.325" {
+		t.Fatalf("旧别名返回状态不符: %+v", got)
+	}
+
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/active", `{"version":"2.1.311"}`))
+	if rec.Code != http.StatusOK || len(f.activated) != 1 || f.activated[0] != "2.1.311" {
+		t.Fatalf("旧别名 POST /api/claude/active 未生效: code=%d activated=%v", rec.Code, f.activated)
 	}
 }
 
@@ -137,7 +162,7 @@ func TestClaudeStatusShape(t *testing.T) {
 	srv.d.Manager.(*fakeMgr).using = map[string][]string{"/data/claude/versions/2.1.325/claude": {"sess-1"}}
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/claude/status", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/codex/runtime/status", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
 	}
@@ -159,7 +184,7 @@ func TestClaudeInstallPassesVersionAndSource(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/install", `{"version":"2.1.325","source":"official"}`))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/install", `{"version":"2.1.325","source":"official"}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
 	}
@@ -173,14 +198,14 @@ func TestClaudeInstallConflictAndBadRequest(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/install", `{"version":"2.1.325"}`))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/install", `{"version":"2.1.325"}`))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("已有任务应 409，实际 %d", rec.Code)
 	}
 
 	f.installErr = nil
 	rec = httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/install", `{}`))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/install", `{}`))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("空版本号应 400，实际 %d", rec.Code)
 	}
@@ -191,7 +216,7 @@ func TestClaudeCancel(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/cancel", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/cancel", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("取消失败: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -205,7 +230,7 @@ func TestClaudeJobClear(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/job/clear", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/job/clear", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("清除失败: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -221,7 +246,7 @@ func TestClaudeJobClearRejectsRunning(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/job/clear", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/job/clear", ""))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("进行中的任务应 409，实际 %d", rec.Code)
 	}
@@ -235,7 +260,7 @@ func TestClaudeDeleteVersion(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/claude/version?version=2.1.324", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/codex/runtime/version?version=2.1.324", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("删除失败: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -260,7 +285,7 @@ func TestClaudeDeleteVersionStopsSessionsFirst(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/claude/version?version=2.1.324", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/codex/runtime/version?version=2.1.324", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("删除失败: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -283,7 +308,7 @@ func TestClaudeDeleteActiveDoesNotStopSessions(t *testing.T) {
 	mgr.using = map[string][]string{"/data/versions/2.1.324/claude": {"sess-a"}}
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/claude/version?version=2.1.324", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/codex/runtime/version?version=2.1.324", ""))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("生效版本应 409，实际 %d: %s", rec.Code, rec.Body.String())
 	}
@@ -302,13 +327,13 @@ func TestClaudeDeleteVersionActiveOrMissing(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/claude/version?version=2.1.325", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/codex/runtime/version?version=2.1.325", ""))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("生效版本应 409，实际 %d", rec.Code)
 	}
 
 	rec = httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/claude/version?version=9.9.9", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodDelete, "/api/codex/runtime/version?version=9.9.9", ""))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("未安装版本应 404，实际 %d", rec.Code)
 	}
@@ -319,13 +344,13 @@ func TestClaudeActivateAndSource(t *testing.T) {
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/active", `{"version":"2.1.311"}`))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/active", `{"version":"2.1.311"}`))
 	if rec.Code != http.StatusOK || len(f.activated) != 1 || f.activated[0] != "2.1.311" {
 		t.Fatalf("切换版本未生效: code=%d activated=%v", rec.Code, f.activated)
 	}
 
 	rec = httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/claude/source", `{"source":"official"}`))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/source", `{"source":"official"}`))
 	if rec.Code != http.StatusOK || len(f.sources) != 1 || f.sources[0] != "official" {
 		t.Fatalf("切换源未生效: code=%d sources=%v", rec.Code, f.sources)
 	}
@@ -334,7 +359,7 @@ func TestClaudeActivateAndSource(t *testing.T) {
 func TestClaudeDeployDisabledReturns503(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/claude/status", ""))
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/codex/runtime/status", ""))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("未装配部署管理应 503，实际 %d", rec.Code)
 	}

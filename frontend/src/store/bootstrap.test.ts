@@ -48,7 +48,7 @@ vi.mock("../lib/runtime", async (importOriginal) => {
         if (conversationsError) throw conversationsError;
         return { conversations };
       }
-      if (path === "/api/claude/status") return { installed: ["2.1.337"], active: "2.1.337" };
+      if (path === "/api/codex/runtime/status") return { installed: ["2.1.337"], active: "2.1.337" };
       if (path === "/api/sandbox") return { available: true };
       return {};
     }),
