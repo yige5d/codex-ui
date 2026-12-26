@@ -6,7 +6,8 @@
 //
 // 三种接入形态（见 lib/mcpConnectors）在界面上是同一张卡片，差别只在展开后要不要
 // 填一个凭据：
-//   - OAuth：点「连接」→ 新窗口打开授权页 → 回来之后自动查状态；
+//   - OAuth：点「连接」→ 新窗口打开授权页 → 自动回调或（Codex loopback）粘贴完整
+//     回调链接 → 完成授权并刷新状态；
 //   - Header：展开就是一个凭据输入框 + 一句「去哪拿」；
 //   - 已装的条目给「断开授权」「移除」。
 //
@@ -90,6 +91,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
   const save = useMcpStore((s) => s.save);
   const remove = useMcpStore((s) => s.remove);
   const startAuth = useMcpStore((s) => s.startAuth);
+  const submitAuth = useMcpStore((s) => s.submitAuth);
   const logout = useMcpStore((s) => s.logout);
   const loadRuntime = useMcpStore((s) => s.loadRuntime);
   const setError = useMcpStore((s) => s.setError);
@@ -107,6 +109,14 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
   // 已经算好、但**没能自动打开**的授权地址（WebView 拦了 window.open）。
   // 非空时界面上多一条可点的链接，用户自己点那一下就是真手势。
   const [manualAuthUrl, setManualAuthUrl] = useState("");
+  // Codex 的 `mcp login --no-browser` 会监听 NAS 本机 127.0.0.1 等回调，远程浏览器
+  // 授权后被跳到用户自己机器的 127.0.0.1（打不开，但地址栏里的完整链接是有效的）。
+  // 所以每次发起授权后都展示粘贴框，让用户把地址栏链接贴回来完成换 token。
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteValue, setPasteValue] = useState("");
+  const [submittingAuth, setSubmittingAuth] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
+  const [authNoticeWarn, setAuthNoticeWarn] = useState(false);
   // 本行的授权失败原因：与 store 的 `error`（页面顶部那条）是同一个值，这里只是
   // 把它显示在**用户眼睛底下**——这一组在页面下方，顶上的错误条他看不到。
   const [authError, setAuthError] = useState("");
@@ -167,7 +177,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
       window.clearInterval(timer);
       window.clearTimeout(stop);
     };
-  }, [authing, activeId, loadRuntime]);
+  }, [authing, pasteOpen, activeId, loadRuntime]);
 
   const statusText = () => {
     if (saved?.disabled) return t("已停用", "Disabled");
@@ -217,22 +227,12 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
       win?.close();
       return;
     }
-    if (res.callback_port) {
-      // 不该出现（我们一直带 redirectUri）。真出现说明 CLI 没接受我们给的地址，
-      // 转去自己监听了 localhost —— 而 NAS 上那个地址浏览器根本到不了。
-      // **把那一轮作废**：CLI 那边还挂着一个等 localhost 的授权，不清掉的话
-      // 下一次「连接」可能撞上它（"a sign-in is already in progress"）。
-      win?.close();
-      fail(
-        t(
-          `Codex 没有接受 ${res.redirect_uri ?? "回调地址"}，而是改去监听 localhost（浏览器到不了 NAS 的这个地址）。已取消这一轮，请检查反代的 X-Forwarded-Proto / Host。`,
-          `Codex rejected ${res.redirect_uri ?? "our callback URL"} and fell back to a localhost listener the browser cannot reach on a NAS. That attempt has been cancelled — check X-Forwarded-Proto / Host on the reverse proxy.`,
-        ),
-      );
-      if (activeId) await logout(activeId, connector.name);
-      return;
-    }
+    // Codex 当前固定走 loopback + 手动粘贴回调：`callback_port` 非零不再是失败信号。
     authPending.current = true;
+    setPasteOpen(true);
+    setPasteValue("");
+    setAuthNotice("");
+    setAuthNoticeWarn(false);
     // 占下的那张 about:blank 可能已经被用户关掉，也可能压根没开出来（WebView），
     // 也可能导航被拦 —— 三种都退回「渲染一条可点的链接」，不再赌第二次 window.open。
     if (win && !win.closed && navigateAuthWindow(win, res.auth_url)) {
@@ -242,6 +242,50 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
       win?.close();
       setManualAuthUrl(res.auth_url);
     }
+  };
+
+  /** 把地址栏里复制的完整回调链接提交给后端 / CLI。 */
+  const submitCallback = async () => {
+    const callbackUrl = pasteValue.trim();
+    if (!callbackUrl) {
+      fail(t("请先粘贴完整的回调链接", "Paste the full callback URL first"));
+      return;
+    }
+    if (submittingAuth || authing === connector.name) return;
+    setAuthError("");
+    setError(null);
+    setAuthNotice("");
+    setAuthNoticeWarn(false);
+    setSubmittingAuth(true);
+    const res = await submitAuth(connector.name, callbackUrl);
+    setSubmittingAuth(false);
+    if (!res.ok) {
+      const msg =
+        res.error ||
+        useMcpStore.getState().error ||
+        t("授权没有完成，请重新发起。", "Authorization did not complete. Start again.");
+      fail(msg);
+      return;
+    }
+    authPending.current = false;
+    setPasteOpen(false);
+    setPasteValue("");
+    if (res.note) {
+      setAuthNotice(res.note);
+      setAuthNoticeWarn(true);
+    } else {
+      setAuthNotice(t("授权已完成。", "Authorization complete."));
+      setAuthNoticeWarn(false);
+    }
+    if (activeId) await loadRuntime(activeId);
+  };
+
+  /** 取消这一轮的手动粘贴（本地收起；未完成的 CLI 登录进程会等超时或下一次发起时被替换）。 */
+  const cancelAuth = () => {
+    authPending.current = false;
+    setPasteOpen(false);
+    setPasteValue("");
+    setAuthError("");
   };
 
   /**
@@ -256,6 +300,10 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
   const startAuthFlow = () => {
     setManualAuthUrl("");
     setAuthError("");
+    setAuthNotice("");
+    setAuthNoticeWarn(false);
+    setPasteOpen(false);
+    setPasteValue("");
     setError(null);
     if (!activeId) {
       fail(t("先打开一条对话，授权请求要发给那个 Codex 进程", "Open a conversation first — authorization runs inside that Codex process"));
@@ -332,6 +380,46 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
           <a href={manualAuthUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline underline-offset-2">
             {t("打开授权页", "Open authorization page")}
           </a>
+        </p>
+      )}
+
+      {pasteOpen && connector.auth.kind === "oauth" && (
+        <div className="mt-2 rounded-lg border border-line bg-panel/50 p-2">
+          <p className="text-[11px] leading-relaxed text-muted">
+            {t(
+              "授权后如果浏览器跳到 127.0.0.1 打不开，这是正常现象：请复制地址栏里的完整链接，粘贴到这里完成授权。",
+              "If the browser ends up at 127.0.0.1 and cannot connect, that is expected: copy the full URL from the address bar and paste it here to finish authorization.",
+            )}
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <input
+              className={`${inputClass} min-w-0 flex-1 font-mono text-[11px]`}
+              aria-label={t("回调链接", "Callback URL")}
+              value={pasteValue}
+              onChange={(e) => setPasteValue(e.target.value)}
+              placeholder="http://127.0.0.1:.../callback/...?code=...&state=..."
+              autoComplete="off"
+              spellCheck={false}
+              disabled={submittingAuth || authing === connector.name}
+            />
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={submittingAuth || !pasteValue.trim() || authing === connector.name}
+              onClick={() => void submitCallback()}
+            >
+              {submittingAuth || authing === connector.name ? t("提交中…", "Submitting…") : t("完成授权", "Complete authorization")}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={submittingAuth} onClick={cancelAuth}>
+              {t("取消", "Cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {authNotice && (
+        <p className={`mt-1.5 break-words text-[10.5px] leading-relaxed ${authNoticeWarn ? "text-warn" : "text-muted"}`}>
+          {authNotice}
         </p>
       )}
 

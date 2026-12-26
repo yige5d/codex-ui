@@ -54,6 +54,11 @@ interface McpState {
   loadRuntime: (sessionId: string) => Promise<void>;
   /** 发起一次 OAuth 授权，返回要打开的地址（失败时返回 null 并写 error）。 */
   startAuth: (sessionId: string, scope: McpScope, name: string, origin: string) => Promise<McpAuthStart | null>;
+  /**
+   * 提交用户从浏览器地址栏复制回来的完整回调链接（`mcp_oauth_callback_url`）。
+   * 成功返回 note（重连失败之类的降级提示）；失败写 error 并返回原因。
+   */
+  submitAuth: (name: string, callbackUrl: string) => Promise<{ ok: boolean; note?: string; error?: string }>;
   /** 清除某个服务的授权（登出）。 */
   logout: (sessionId: string, name: string) => Promise<boolean>;
   setError: (msg: string | null) => void;
@@ -194,6 +199,23 @@ export const useMcpStore = create<McpState>((set, get) => ({
     } catch (e) {
       set({ error: errText(e), authing: null });
       return null;
+    }
+  },
+
+  submitAuth: async (name, callbackUrl) => {
+    set({ authing: name, error: null });
+    try {
+      const res = await apiFetch<{ ok?: boolean; note?: string }>("/api/mcp/auth/callback", {
+        method: "POST",
+        body: JSON.stringify({ callback_url: callbackUrl }),
+        cache: "no-store",
+      });
+      set({ authing: null });
+      return { ok: res?.ok === true, note: res?.note };
+    } catch (e) {
+      const msg = errText(e);
+      set({ error: msg, authing: null });
+      return { ok: false, error: msg };
     }
   },
 

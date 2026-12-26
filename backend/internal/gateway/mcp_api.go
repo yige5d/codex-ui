@@ -380,6 +380,11 @@ func (s *Server) handleMcpAuth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	if strings.TrimSpace(auth.State) == "" {
+		// pending 表靠 state 关联回调；没有 state 就无法把回调送回这条会话。
+		writeErr(w, "MCP 授权响应缺少 state，无法关联回调，请重新发起", http.StatusBadGateway)
+		return
+	}
 	// 记下这次授权：回调落在哪台设备上都无所谓，state 会把我们带回这条会话。
 	s.mcpAuth.put(auth.State, mcpPendingAuth{ID: sess.ID, Name: srv.Name})
 	writeJSON(w, map[string]any{
@@ -387,6 +392,7 @@ func (s *Server) handleMcpAuth(w http.ResponseWriter, r *http.Request) {
 		"callback_port":   auth.CallbackPort,
 		"redirect_scheme": auth.RedirectScheme,
 		"redirect_uri":    redirect,
+		"state":           auth.State,
 	})
 }
 

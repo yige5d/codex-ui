@@ -222,13 +222,15 @@ export interface McpAuthStart {
   /** 要交给浏览器打开的授权页。 */
   auth_url: string;
   /**
-   * 非零表示 claude 自己监听了本机这个端口等回调（我们没给 redirectUri）。
-   * NAS 上这条用不了：localhost 指的是 NAS，浏览器在另一台机器。
+   * 非零表示 CLI 自己监听了本机这个端口等回调。Codex 默认走 loopback，
+   * 远程浏览器打不开 127.0.0.1 时由面板提示粘贴完整回调链接。
    */
   callback_port?: number;
   redirect_scheme?: string;
   /** 发起时用的回调地址（展示与排错用）。 */
   redirect_uri?: string;
+  /** CLI 生成的 OAuth state（网关按它反查待完成的授权）。 */
+  state?: string;
 }
 
 /** 会话视角的 MCP 服务状态（`mcp_status` 的权威答案）。 */

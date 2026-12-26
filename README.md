@@ -138,8 +138,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 文件补丁流（`patchUpdated`）尚未实时渲染（完成时一次给出）；工具输出过长时会被 Codex 截断。
 - `/context` 只能报总占用（Codex 不提供按系统提示 / 工具 / 技能的归因）；`/usage` 不含费用与额度；
   内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；音频附件未映射）。
-- 非审批类 MCP elicitation（表单 / 链接）、MCP OAuth 登录流程与远程 MCP 连接器未映射；
-  MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
+- 非审批类 MCP elicitation（表单 / 链接）未映射；MCP OAuth 采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），官方连接器的授权/登出走 `codex mcp login/logout` 子进程；MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
 - Codex 原生 Thread 列表 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
   分叉已映射到 `thread/fork`，但 Codex 只支持整条 thread 或按 turnId 截断，
   「从某条回复分叉」目前会复制整条 thread 上下文。

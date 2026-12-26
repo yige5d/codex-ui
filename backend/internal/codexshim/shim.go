@@ -157,6 +157,10 @@ type shim struct {
 	permMu      sync.Mutex
 	permPending map[string]pendingPerm
 	emitted     map[string]bool
+
+	// MCP OAuth 登录子进程（按服务名保存；见 mcp_login.go）。
+	mcpMu     sync.Mutex
+	mcpLogins map[string]*mcpLogin
 }
 
 type pendingPerm struct {
@@ -254,6 +258,7 @@ func Run(args []string) int {
 		fmt.Fprintln(os.Stderr, "codex-shim: 找不到 codex 二进制（设置 CODEXUI_CODEX_BIN 或安装到 CODEXUI_CODEX_VERSIONS）")
 		return 1
 	}
+	defer sh.closeMCPLogins()
 	if err := sh.run(); err != nil {
 		fmt.Fprintln(os.Stderr, "codex-shim:", err)
 		return 1
@@ -272,6 +277,7 @@ func (s *shim) run() error {
 	if args, used := s.applyUIProvider(); used {
 		extraArgs = append(extraArgs, args...)
 	}
+	extraArgs = append(extraArgs, "-c", mcpCredentialStoreArg)
 	extraArgs = append(extraArgs, s.applyMCPConfig()...)
 	if len(extraArgs) > 0 {
 		s.client.SetAppServerArgs(extraArgs...)
@@ -497,10 +503,11 @@ type claudeFrame struct {
 	UUID      string `json:"uuid"`
 	Priority  string `json:"priority"`
 	Request   struct {
-		Subtype    string `json:"subtype"`
-		Mode       string `json:"mode"`
-		Model      string `json:"model"`
-		ServerName string `json:"serverName"`
+		Subtype     string `json:"subtype"`
+		Mode        string `json:"mode"`
+		Model       string `json:"model"`
+		ServerName  string `json:"serverName"`
+		CallbackURL string `json:"callbackUrl"`
 	} `json:"request"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
@@ -526,7 +533,7 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 			if sub == "" {
 				sub = f.Subtype
 			}
-			s.handleControl(f.RequestID, sub, f.Request.Mode, f.Request.Model, f.Request.ServerName, init, &initialized)
+			s.handleControl(f.RequestID, sub, f.Request.Mode, f.Request.Model, f.Request.ServerName, f.Request.CallbackURL, init, &initialized)
 		case "control_response":
 			s.handleControlResponse(line)
 		case "user":
@@ -540,7 +547,7 @@ func (s *shim) readStdin(init codex.InitializeResponse) error {
 	return nil
 }
 
-func (s *shim) handleControl(requestID, subtype, mode, model, serverName string, init codex.InitializeResponse, initialized *bool) {
+func (s *shim) handleControl(requestID, subtype, mode, model, serverName, callbackURL string, init codex.InitializeResponse, initialized *bool) {
 	switch subtype {
 	case "initialize":
 		if !*initialized {
@@ -631,11 +638,34 @@ func (s *shim) handleControl(requestID, subtype, mode, model, serverName string,
 			}
 			s.emitControlResponse(requestID, map[string]any{})
 		}()
-	case "mcp_authenticate", "mcp_oauth_callback_url", "mcp_clear_auth":
-		// Codex 的 mcpServer/oauth/login 使用本机回调地址，NAS 远程浏览器接不到；
-		// 面板里的授权/登出流程暂时无法完成，明确告知原因而不是回 unsupported。
-		s.emitControlError(requestID, "unsupported_request",
-			"Codex 暂不支持在面板内完成 MCP OAuth 授权/登出；请先在服务器端用 codex CLI 完成授权，再刷新状态")
+	case "mcp_authenticate":
+		// 走 `codex mcp login --no-browser`：它监听 127.0.0.1 随机端口等回调，
+		// 远程浏览器够不到，但会打印授权 URL 并从 stdin 接受粘贴回来的完整回调 URL。
+		// 异步执行，避免网络元数据发现卡住 stdin 读循环。
+		go func() {
+			authURL, state, err := s.startMCPLogin(serverName)
+			if err != nil {
+				s.emitControlError(requestID, "mcp_auth_failed", err.Error())
+				return
+			}
+			s.emitControlResponse(requestID, map[string]any{"authUrl": authURL, "state": state})
+		}()
+	case "mcp_oauth_callback_url":
+		go func() {
+			if err := s.submitMCPCallback(serverName, callbackURL); err != nil {
+				s.emitControlError(requestID, "mcp_auth_callback_failed", err.Error())
+				return
+			}
+			s.emitControlResponse(requestID, map[string]any{})
+		}()
+	case "mcp_clear_auth":
+		go func() {
+			if err := s.clearMCPAuth(serverName); err != nil {
+				s.emitControlError(requestID, "mcp_clear_auth_failed", err.Error())
+				return
+			}
+			s.emitControlResponse(requestID, map[string]any{})
+		}()
 	default:
 		s.emitControlError(requestID, "unsupported_request", "unsupported control request subtype")
 	}

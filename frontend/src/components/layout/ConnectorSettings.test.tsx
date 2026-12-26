@@ -179,6 +179,71 @@ describe("ConnectorRow 的授权页打开", () => {
   });
 });
 
+describe("ConnectorRow 的手动粘贴回调", () => {
+  // Codex 的 mcp login 默认监听 127.0.0.1，远程浏览器授权后跳到的 localhost 打不开；
+  // 但地址栏里的完整链接是有效的，所以发起授权后始终展示粘贴框（即便新窗口导航成功）。
+  it("发起授权后显示粘贴输入；提交回调成功刷新状态并收起输入", async () => {
+    const win = fakeWindow();
+    vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
+    const callbackUrl = "http://127.0.0.1:38259/callback/id?code=abc&state=st-1";
+    apiFetch.mockImplementation((path: string) => {
+      if (path === "/api/mcp/auth") return Promise.resolve({ auth_url: AUTH_URL, state: "st-1" });
+      if (path === "/api/mcp/auth/callback") return Promise.resolve({ ok: true, note: "授权已完成，但重连失败：boom" });
+      if (path.startsWith("/api/mcp/status")) return Promise.resolve({ servers: [] });
+      return Promise.resolve({ user: [], project: [], project_root: "", user_path: "", project_path: "" });
+    });
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "安装" }));
+    await waitFor(() => expect(win.location.replace).toHaveBeenCalledWith(AUTH_URL));
+    const input = await screen.findByLabelText("回调链接");
+    expect(input).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: callbackUrl } });
+    fireEvent.click(screen.getByRole("button", { name: "完成授权" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/mcp/auth/callback",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    const call = apiFetch.mock.calls.find(([path]) => path === "/api/mcp/auth/callback");
+    expect(JSON.parse((call?.[1] as { body: string }).body)).toEqual({ callback_url: callbackUrl });
+    expect(await screen.findByText("授权已完成，但重连失败：boom")).toBeInTheDocument();
+    expect(screen.queryByLabelText("回调链接")).toBeNull();
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp/status?id=s1", undefined));
+  });
+
+  it("回调提交失败时在本行显示原因，输入框保留以便重试", async () => {
+    vi.spyOn(window, "open").mockReturnValue(fakeWindow() as unknown as Window);
+    apiFetch.mockImplementation((path: string) => {
+      if (path === "/api/mcp/auth") return Promise.resolve({ auth_url: AUTH_URL });
+      if (path === "/api/mcp/auth/callback") return Promise.reject(new Error("这次授权已过期或无法识别"));
+      return Promise.resolve({ user: [], project: [], project_root: "", user_path: "", project_path: "" });
+    });
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "安装" }));
+    const input = await screen.findByLabelText("回调链接");
+    fireEvent.change(input, { target: { value: "http://127.0.0.1:1/cb?code=x&state=y" } });
+    fireEvent.click(screen.getByRole("button", { name: "完成授权" }));
+
+    expect(await screen.findByText(/这次授权已过期或无法识别/)).toBeInTheDocument();
+    expect(screen.getByLabelText("回调链接")).toBeInTheDocument();
+  });
+
+  it("取消粘贴会收起输入框", async () => {
+    vi.spyOn(window, "open").mockReturnValue(fakeWindow() as unknown as Window);
+    setup();
+
+    fireEvent.click(screen.getByRole("button", { name: "安装" }));
+    expect(await screen.findByLabelText("回调链接")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("回调链接")).toBeNull();
+  });
+});
+
 describe("ConnectorRow 的展开/收起", () => {
   // 未添加的 Header 卡只有「配置」这一颗按钮，它自己必须是开关：只写
   // `setOpen(true)` 的话展开之后界面上再没有任何一颗能把它收起来。
