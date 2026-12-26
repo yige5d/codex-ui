@@ -142,6 +142,7 @@ type shim struct {
 	finalText     string
 	turnStarted   time.Time
 	lastUsage     tokenUsage
+	threadTotal   tokenUsage
 	lastUsageTot  int
 	usageSeq      int
 	contextWindow int
@@ -643,6 +644,12 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 				s.handleGoalCommand(strings.TrimSpace(cmd[len("/goal"):]), uuid)
 				return
 			}
+			// `/context` / `/usage`：Codex 没有对应的本地命令输出，用已收到的
+			// tokenUsage 自己拼一段可读摘要（不发给模型，也不写进用户气泡）。
+			if cmd == "/context" || cmd == "/usage" {
+				s.emitLocalInfo(cmd, uuid)
+				return
+			}
 		}
 	}
 	s.appendTranscript(map[string]any{
@@ -793,6 +800,115 @@ func (s *shim) handleGoalCommand(arg, uuid string) {
 			fail("设置目标", err)
 		}
 	}
+}
+
+// formatTokensShort 把 token 数折成简短可读形式（如 1.2M / 34.5K）。
+func formatTokensShort(n int) string {
+	if n >= 1_000_000 {
+		v := float64(n) / 1_000_000
+		if v >= 10 {
+			return fmt.Sprintf("%.0fM", v)
+		}
+		return fmt.Sprintf("%.1fM", v)
+	}
+	if n >= 1000 {
+		v := float64(n) / 1000
+		if v >= 100 {
+			return fmt.Sprintf("%.0fK", v)
+		}
+		return fmt.Sprintf("%.1fK", v)
+	}
+	return strconv.Itoa(n)
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// buildLocalInfo 生成 `/context` 与 `/usage` 的本地摘要文本（纯函数，便于单测）。
+func buildLocalInfo(cmd, model string, last, total tokenUsage, contextWindow int) string {
+	if model == "" {
+		model = "codex"
+	}
+	lastInput, cacheRead, cacheCreate, output := claudeUsageFields(last)
+	inSide := lastInput + cacheRead + cacheCreate
+	if cmd == "/context" {
+		var b strings.Builder
+		b.WriteString("**上下文占用（Codex）**\n\n")
+		b.WriteString("- 模型：" + model + "\n")
+		if contextWindow > 0 {
+			pct := 0.0
+			if inSide > 0 {
+				pct = float64(inSide) * 100 / float64(contextWindow)
+			}
+			b.WriteString("- 上下文窗口：" + formatTokensShort(contextWindow) + " tokens\n")
+			if inSide > 0 {
+				b.WriteString(fmt.Sprintf("- 最近一次请求输入：%s tokens（%.1f%%），剩余约 %s\n",
+					formatTokensShort(inSide), pct, formatTokensShort(maxInt(contextWindow-inSide, 0))))
+			} else {
+				b.WriteString("- 最近一次请求输入：尚无\n")
+			}
+		} else if inSide > 0 {
+			b.WriteString("- 最近一次请求输入：" + formatTokensShort(inSide) + " tokens\n")
+		} else {
+			b.WriteString("- 尚无已结算请求的用量数据，先发一条消息再查看。\n")
+		}
+		if inSide > 0 {
+			b.WriteString("- 明细：新输入 " + formatTokensShort(lastInput) + " · 缓存读取 " + formatTokensShort(cacheRead) + " · 缓存写入 " + formatTokensShort(cacheCreate) + " · 输出 " + formatTokensShort(output) + "\n")
+			if last.ReasoningTokens > 0 {
+				b.WriteString("- 其中推理输出：" + formatTokensShort(last.ReasoningTokens) + " tokens\n")
+			}
+			b.WriteString("\n> Codex 不提供按系统提示 / 工具 / 技能拆分的上下文归因，以上为总占用。")
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
+	var b strings.Builder
+	b.WriteString("**会话用量（Codex）**\n\n")
+	b.WriteString("- 模型：" + model + "\n")
+	if total.TotalTokens == 0 && last.TotalTokens == 0 {
+		b.WriteString("- 尚无已结算请求的用量数据。\n")
+		return strings.TrimRight(b.String(), "\n")
+	}
+	tin, tcache, twrite, tout := claudeUsageFields(total)
+	b.WriteString("- 累计总 tokens：" + formatTokensShort(total.TotalTokens) + "\n")
+	b.WriteString("- 累计输入：" + formatTokensShort(tin+tcache+twrite) + "（缓存读取 " + formatTokensShort(tcache) + "）\n")
+	b.WriteString("- 累计输出：" + formatTokensShort(tout) + "（含推理 " + formatTokensShort(total.ReasoningTokens) + "）\n")
+	if last.TotalTokens > 0 {
+		lin, lcache, lwrite, lout := claudeUsageFields(last)
+		b.WriteString("- 最近一次请求：" + formatTokensShort(lin+lcache+lwrite) + " 输入 / " + formatTokensShort(lout) + " 输出\n")
+	}
+	b.WriteString("\n> Codex 不提供费用与额度信息；费用取决于你的提供商标价。")
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// emitLocalInfo 把 `/context` / `/usage` 的摘要作为一条本地 assistant 消息发出去，
+// 并补一条 result 让界面结束「进行中」状态。这类消息不进模型请求；写进转录后
+// 刷新仍能看到同一段摘要。
+func (s *shim) emitLocalInfo(cmd, uuid string) {
+	if uuid == "" {
+		uuid = newUUID()
+	}
+	s.mu.Lock()
+	last := s.lastUsage
+	total := s.threadTotal
+	cw := s.contextWindow
+	model := s.model
+	s.mu.Unlock()
+	text := buildLocalInfo(cmd, model, last, total, cw)
+	s.emitAssistantBlocks("local-"+strings.TrimPrefix(cmd, "/")+"-"+uuid[:minInt(len(uuid), 8)], []any{
+		map[string]any{"type": "text", "text": text},
+	})
+	s.emitResult("success", false, "", 0)
 }
 
 // parseUserContent 把 claude 用户消息的 content 拆成 Codex 的 input 条目：
@@ -988,6 +1104,7 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 	case "thread/tokenUsage/updated":
 		s.mu.Lock()
 		s.lastUsage = p.TokenUsage.Last
+		s.threadTotal = p.TokenUsage.Total
 		if p.TokenUsage.ModelContextWindow > 0 {
 			s.contextWindow = p.TokenUsage.ModelContextWindow
 		}

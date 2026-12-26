@@ -252,3 +252,36 @@ func TestClaudeUsageFields(t *testing.T) {
 		t.Fatalf("input 应夹到 0，实际 %d", input)
 	}
 }
+
+func TestFormatTokensShort(t *testing.T) {
+	cases := map[int]string{
+		0: "0", 999: "999", 1000: "1.0K", 34500: "34.5K", 120000: "120K",
+		1000000: "1.0M", 12500000: "12M",
+	}
+	for n, want := range cases {
+		if got := formatTokensShort(n); got != want {
+			t.Errorf("formatTokensShort(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestBuildLocalInfoContextAndUsage(t *testing.T) {
+	last := tokenUsage{InputTokens: 40000, CachedInputTokens: 30000, OutputTokens: 500, ReasoningTokens: 120, TotalTokens: 40500}
+	total := tokenUsage{InputTokens: 120000, CachedInputTokens: 90000, OutputTokens: 2000, ReasoningTokens: 600, TotalTokens: 122000}
+	ctx := buildLocalInfo("/context", "m1", last, total, 200000)
+	for _, want := range []string{"m1", "200K tokens", "40.0K tokens", "20.0%", "160K", "缓存读取 30.0K", "推理输出：120 tokens", "不提供按系统提示"} {
+		if !strings.Contains(ctx, want) {
+			t.Errorf("/context 缺少 %q:\n%s", want, ctx)
+		}
+	}
+	usage := buildLocalInfo("/usage", "m1", last, total, 200000)
+	for _, want := range []string{"122K", "120K", "缓存读取 90.0K", "2.0K", "最近一次请求：40.0K 输入 / 500 输出", "不提供费用与额度"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("/usage 缺少 %q:\n%s", want, usage)
+		}
+	}
+	empty := buildLocalInfo("/context", "", tokenUsage{}, tokenUsage{}, 0)
+	if !strings.Contains(empty, "尚无已结算请求") {
+		t.Errorf("空用量应解释原因:\n%s", empty)
+	}
+}
