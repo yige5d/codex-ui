@@ -613,6 +613,11 @@ func (s *shim) handleControl(requestID, subtype, mode, model, serverName string,
 			}
 			s.emitControlResponse(requestID, map[string]any{})
 		}()
+	case "mcp_authenticate", "mcp_oauth_callback_url", "mcp_clear_auth":
+		// Codex 的 mcpServer/oauth/login 使用本机回调地址，NAS 远程浏览器接不到；
+		// 面板里的授权/登出流程暂时无法完成，明确告知原因而不是回 unsupported。
+		s.emitControlError(requestID, "unsupported_request",
+			"Codex 暂不支持在面板内完成 MCP OAuth 授权/登出；请先在服务器端用 codex CLI 完成授权，再刷新状态")
 	default:
 		s.emitControlError(requestID, "unsupported_request", "unsupported control request subtype")
 	}
