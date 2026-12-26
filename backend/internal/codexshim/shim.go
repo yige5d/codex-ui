@@ -582,6 +582,19 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	if transcriptContent == nil {
 		transcriptContent = text
 	}
+	// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
+	// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
+	if priority == "" && len(input) == 1 {
+		if t, ok := transcriptContent.(string); ok && strings.TrimSpace(t) == "/compact" {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
+				s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
+				s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
+			}
+			return
+		}
+	}
 	s.appendTranscript(map[string]any{
 		"type":               "user",
 		"uuid":               uuid,
@@ -1019,6 +1032,9 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 			out = "(无输出)"
 		}
 		s.emitToolResult(id, out, isErr, nil)
+	case "contextCompaction":
+		// Codex 手动 / 自动压缩的条目 → claude 的 compact_boundary 提示。
+		s.emit(map[string]any{"type": "system", "subtype": "compact_boundary", "content": "上下文已压缩"})
 	case "fileChange":
 		status, _ := item["status"].(string)
 		var changes []itemDiff
