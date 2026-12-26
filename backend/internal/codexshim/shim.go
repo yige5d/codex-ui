@@ -1029,8 +1029,9 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 			Last               tokenUsage `json:"last"`
 			ModelContextWindow int        `json:"modelContextWindow"`
 		} `json:"tokenUsage"`
-		Message string `json:"message"`
-		Error   struct {
+		Message    string `json:"message"`
+		ThreadName string `json:"threadName"`
+		Error      struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
@@ -1099,6 +1100,15 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 			s.emit(map[string]any{
 				"type": "system", "subtype": "tool_progress_note",
 				"tool_use_id": p.ItemID, "content": p.Message,
+			})
+		}
+	case "thread/name/updated":
+		// Codex 给线程改名（例如服务端自动命名）→ claude 的 session_title_changed，
+		// 网关据此更新 conversations.json 的标题；空名字不覆盖现有标题。
+		if strings.TrimSpace(p.ThreadName) != "" {
+			s.emit(map[string]any{
+				"type": "system", "subtype": "session_title_changed",
+				"session_id": s.opt.sessionID, "title": strings.TrimSpace(p.ThreadName),
 			})
 		}
 	case "thread/tokenUsage/updated":

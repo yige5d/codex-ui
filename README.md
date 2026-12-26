@@ -43,8 +43,12 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   「设置 → 通用 → 默认权限」都可选这两轴。
 - **协议映射**：除文本 / 思考 / 命令 / 文件改动 / MCP 工具外，还映射了模型提问
   （`item/tool/requestUserInput` → 提问卡片）、额外权限申请、旧版审批协议、原生 webSearch
-  与 plan 条目；`/compact` 转 `thread/compact/start`；同一提供商内切换模型会作为下一轮
-  `turn/start` 的 override 生效，无需重启会话。
+  与 plan 条目；`/compact` 转 `thread/compact/start`、`/goal` 转 `thread/goal/*`，
+  `/context` / `/usage` 用 Codex 的 tokenUsage 在本地生成摘要；同一提供商内切换模型会
+  作为下一轮 `turn/start` 的 override 生效，无需重启会话。
+- **实时输出与用量**：命令执行输出增量（`item/commandExecution/outputDelta`）与 MCP 进度
+  实时更新到工具卡片；Codex 每次请求的 tokenUsage 折成 claude 的 usage 帧与只带 usage 的
+  转录行，实时与刷新后的会话用量/上下文占用由 host 投影正确重建（含 `modelContextWindow`）。
 - **Codex 版本**：「设置 → 部署」按版本从 npm 平台包（`@openai/codex@<版本>-<平台>`）下载
   `bin/codex` 到 `$CODEXUI_DATA_DIR/codex/versions/<版本>/`，校验 sha512、试运行后启用。
 
@@ -130,8 +134,8 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）与定时任务 / BOT 投递尚未逐项用 Codex 会话回归。
 - 审批只支持「允许 / 拒绝」：Codex 的 `acceptForSession`（本会话始终允许）、网络策略修订
   与拒绝理由回传未映射；审批回包不能替换输入，所以界面不再提供「编辑后运行」。
-- 工具输出 / 补丁 / MCP 进度的流式增量尚未实时渲染（完成时一次给出）；工具输出过长时会被 Codex 截断。
-- `/context`、`/usage`、`/goal` 斜杠命令未映射（`/compact` 已映射到 `thread/compact/start`）；
+- 文件补丁流（`patchUpdated`）尚未实时渲染（完成时一次给出）；工具输出过长时会被 Codex 截断。
+- `/context` 只能报总占用（Codex 不提供按系统提示 / 工具 / 技能的归因）；`/usage` 不含费用与额度；
   PDF / 文档 / 音频附件目前只保留占位文本（图片走 `localImage` 已支持）。
 - 非审批类 MCP elicitation（表单 / 链接）、MCP OAuth 登录流程与远程 MCP 连接器未映射；
   MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
