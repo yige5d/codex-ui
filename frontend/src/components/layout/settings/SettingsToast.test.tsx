@@ -23,7 +23,7 @@ function Pane({ saving, savingLabel }: { saving: boolean; savingLabel?: string }
       <button type="button" onClick={() => toast.saved()}>
         标记已保存
       </button>
-      <button type="button" onClick={() => toast.saved("已保存并重启 Claude")}>
+      <button type="button" onClick={() => toast.saved("已保存并重启会话")}>
         标记已保存并重启
       </button>
     </>
@@ -79,12 +79,12 @@ describe("设置弹窗内的保存回执", () => {
   });
 
   // 加速页保存会顺带重开会话，只说「已保存」会漏掉那件事。
-  it("两句话都可以换文案（加速页要说清顺带重启了 Claude）", () => {
+  it("两句话都可以换文案（加速页要说清顺带重启了会话）", () => {
     const h = harness({ saving: false, savingLabel: "保存并重启中…" });
     h.set({ saving: true });
     expect(screen.getByRole("status")).toHaveTextContent("保存并重启中…");
     h.click("标记已保存并重启");
-    expect(screen.getByRole("status")).toHaveTextContent("已保存并重启 Claude");
+    expect(screen.getByRole("status")).toHaveTextContent("已保存并重启会话");
   });
 
   // 失败时没有 `saved()`：那句「保存中…」不会自己变成「已保存」，必须收掉，

@@ -15,7 +15,7 @@ import { SettingsPage } from "./Section";
  * 「设置 → 目录」：飞牛授权给本应用的目录。
  *
  * 只有三件事——看列表、添加（走飞牛授权）、撤销。**不打开目录、不标目录徽章、不写说明**：
- * 这一页回答的只有一个问题「claude 现在能碰哪些目录」。
+ * 这一页回答的只有一个问题「Codex 现在能碰哪些目录」。
  *
  * 列表宽度跟着面板走（`w-full` + 路径 `truncate`）：NAS 上的路径很长，
  * 定死宽度会把删除按钮挤出屏幕；完整路径放 `title`。
@@ -125,8 +125,8 @@ export function DirsSettings() {
     const ok = await askConfirm({
       title: t("撤销目录授权", "Revoke folder access"),
       message: t(
-        `撤销后 claude 将无法再访问 ${path}，已打开的会话需要重新授权。`,
-        `Claude will lose access to ${path}; open sessions need to be authorized again.`,
+        `撤销后 Codex 将无法再访问 ${path}，已打开的会话需要重新授权。`,
+        `Codex will lose access to ${path}; open sessions need to be authorized again.`,
       ),
       danger: true,
       confirmText: t("撤销", "Revoke"),
@@ -138,8 +138,8 @@ export function DirsSettings() {
     <SettingsPage
       title={t("已授权目录", "Authorized folders")}
       desc={t(
-        "claude 只能在这些目录里读写文件与执行命令；不在列表里的路径会被拒绝。",
-        "Claude may only read, write and run commands inside these folders; anything else is refused.",
+        "Codex 只能在这些目录里读写文件与执行命令；不在列表里的路径会被拒绝。",
+        "Codex may only read, write and run commands inside these folders; anything else is refused.",
       )}
       status={
         <>

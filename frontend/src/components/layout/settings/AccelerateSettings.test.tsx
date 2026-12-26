@@ -4,7 +4,7 @@ import { AccelerateSettings } from "./AccelerateSettings";
 import { SystemDialogs } from "../../common/SystemDialogs";
 import { useAppStore } from "../../../store/useAppStore";
 
-// 「设置 → 加速」两项都是 claude 子进程的**启动环境变量**（HTTP 代理与
+// 「设置 → 加速」两项都是 Codex 子进程的**启动环境变量**（HTTP 代理与
 // npm_config_registry），所以保存走同一条「确认 → 重开全部会话」的路。
 describe("设置 → 加速", () => {
   const applyProxy = vi.fn(async () => ({ ok: true }));
@@ -53,7 +53,7 @@ describe("设置 → 加速", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      screen.getByRole("button", { name: "保存并重启 Claude" }).click();
+      screen.getByRole("button", { name: "保存并重启会话" }).click();
     });
     expect(applyProxy).toHaveBeenCalledWith("http://127.0.0.1:7890", "https://mirrors.cloud.tencent.com/npm");
     expect(screen.queryByText("保存加速设置")).toBeNull();
@@ -75,7 +75,7 @@ describe("设置 → 加速", () => {
       screen.getByRole("option", { name: "华为云镜像" }).click();
     });
     await act(async () => {
-      screen.getByRole("button", { name: "保存并重启 Claude" }).click();
+      screen.getByRole("button", { name: "保存并重启会话" }).click();
     });
     expect(await screen.findByText("保存加速设置")).toBeInTheDocument();
     await act(async () => {
@@ -99,7 +99,7 @@ describe("设置 → 加速", () => {
       screen.getByRole("option", { name: "不指定（跟随 npm 配置）" }).click();
     });
     await act(async () => {
-      screen.getByRole("button", { name: "保存并重启 Claude" }).click();
+      screen.getByRole("button", { name: "保存并重启会话" }).click();
     });
     await act(async () => {
       screen.getByText("继续").click();
@@ -111,7 +111,7 @@ describe("设置 → 加速", () => {
   // 没有改动时按钮不可点：这一页保存的代价是重开所有会话，白点一次就白断一轮。
   it("没有改动时保存按钮禁用", () => {
     render(<AccelerateSettings />);
-    expect(screen.getByRole("button", { name: "保存并重启 Claude" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "保存并重启会话" })).toBeDisabled();
   });
 
   // 私有 registry 手改进来的值时，下拉要能显示它，而不是空白。

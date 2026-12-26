@@ -1,10 +1,10 @@
-// 「设置 → 技能」：claude 的 SKILL.md 管理。
+// 「设置 → 技能」：Codex 的 SKILL.md 管理。
 //
-// 只做文件层面：个人技能（claude home 下，所有会话可见）与项目技能
-// （仓库里的 .claude/skills，随提交共享）。claude.ai 同步来的技能只读列出；
-// 插件技能与 bundled 技能的开关不在这里，归 `claude plugin` 与 settings.json。
+// 只做文件层面：个人技能（$CODEXUI_CODEX_HOME/skills 下，所有会话可见）与项目技能
+// （仓库里的 .codex/skills，随提交共享）。
+// 插件技能与 bundled 技能的开关不在这里，归 Codex 自身的配置管理。
 //
-// 改完不需要重启会话：claude 会监听这几个目录，当前会话内即生效。
+// 改完不需要重启会话：Codex 会监听这几个目录，当前会话内即生效。
 
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
@@ -20,7 +20,7 @@ import { PageShell } from "./FeaturePage";
 import { SETTINGS_PANE_FLEX } from "./settings/SettingsSurface";
 import { SkillImportDialog } from "./SkillImportDialog";
 
-/** 新建技能时的骨架：description 是 claude 判断「何时自动加载」的唯一依据。 */
+/** 新建技能时的骨架：description 是 Codex 判断「何时自动加载」的唯一依据。 */
 const TEMPLATE = `---
 description: 说明这个技能做什么、什么时候该用它。
 ---
@@ -70,7 +70,7 @@ export function SkillsSettings({
   const workspaces = useAppStore((s) => s.workspaces);
   const options = workspaceOptions(workspaces);
 
-  // 项目技能长在 <工作区>/.claude/skills 上，写哪个工作区由这里选：
+  // 项目技能长在 <工作区>/.codex/skills 上，写哪个工作区由这里选：
   // 默认取当前对话所属的工作区，用户选过之后就不再被上层 cwd 覆盖。
   // cwd 只是默认值——多工作区下「把技能建到另一个仓库」是常态。
   const [target, setTarget] = useState(() => initialTarget(cwd, workspaces));
@@ -205,7 +205,7 @@ export function SkillsSettings({
               >
                 <IconWrench size={13} className={active ? "mt-0.5 shrink-0 text-brand" : "mt-0.5 shrink-0 text-faint"} />
                 <span className="min-w-0 flex-1">
-                  {/* 只列技能名：description 是给 claude 判断「何时自动加载」用的，
+                  {/* 只列技能名：description 是给 Codex 判断「何时自动加载」用的，
                       在左栏列出来会把列表撑成一面文字墙——三四个技能就占满一屏。
                       正文里的 frontmatter 仍然完整可见。 */}
                   <span className="block truncate font-mono text-[11.5px]" title={item.description || item.name}>
@@ -342,8 +342,6 @@ export function SkillsSettings({
           <div className="dsh-scroll shrink-0 pb-4 md:w-[218px] md:overflow-y-auto md:border-r md:border-line md:pr-3">
             {group(t("个人", "Personal"), t("所有会话可见，存在数据目录里", "All sessions, stored in the data dir"), data.personal, "personal")}
             {group(t("项目", "Project"), t("跟着仓库走，可提交共享", "Shipped with the repo, commit to share"), data.project, "project")}
-            {data.synced.length > 0 &&
-              group(t("claude.ai 同步", "Synced from claude.ai"), t("只读，在 claude.ai 上改", "Read-only, edit on claude.ai"), data.synced, "synced")}
           </div>
 
           <div className="flex min-w-0 flex-col md:min-h-0 md:flex-1">
@@ -381,9 +379,9 @@ export function SkillsSettings({
                   )}
                 </div>
                 {createScope === "project" && (
-                  <p className="mt-1 truncate font-mono text-[10.5px] text-faint" title={target ? `${target}/.claude/skills` : ""}>
+                  <p className="mt-1 truncate font-mono text-[10.5px] text-faint" title={target ? `${target}/.codex/skills` : ""}>
                     {target
-                      ? t(`写入 ${target}/.claude/skills`, `Writes to ${target}/.claude/skills`)
+                      ? t(`写入 ${target}/.codex/skills`, `Writes to ${target}/.codex/skills`)
                       : t("先选一个工作区，才能建项目技能", "Pick a workspace first to create project skills")}
                   </p>
                 )}

@@ -11,15 +11,15 @@ import { Section, SETTINGS_INPUT, SettingRow, SettingRows, SettingsPage } from "
 import { useSettingsSaveToast } from "./SettingsToast";
 
 /**
- * 「设置 → 加速」：让 claude 的出站全部走国内可达的通道。
+ * 「设置 → 加速」：让 Codex 的出站全部走国内可达的通道。
  *
- * 两项都是 claude 子进程的**启动环境变量**，改完必须重开进程才生效
+ * 两项都是 Codex 子进程的**启动环境变量**，改完必须重开进程才生效
  * （`POST /api/settings/proxy`，与命令沙箱同一条路）：
  *   - 代理：`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` 等，也顺带作用于右侧栏 git 拉取
  *     与面板自己的请求（见后端 `settings.SetProxySource` 的装配）；
- *   - npm 镜像源：`npm_config_registry`，让 claude 里跑的 npm / npx 拉包也有加速。
+ *   - npm 镜像源：`npm_config_registry`，让 Codex 里跑的 npm / npx 拉包也有加速。
  *
- * 与「设置 → 部署」的下载源**不是同一个东西**：那边只管 claude 二进制从哪下载。
+ * 与「设置 → 部署」的下载源**不是同一个东西**：那边只管 Codex 二进制从哪下载。
  */
 export function AccelerateSettings() {
   const t = useT();
@@ -54,8 +54,8 @@ export function AccelerateSettings() {
       const ok = await askConfirm({
         title: t("保存加速设置", "Save acceleration settings"),
         message: t(
-          `代理与 npm 镜像都是进程启动参数，保存后需要重启 ${sessions.length} 个 claude 会话才能生效；对话记录会保留并自动恢复。继续？`,
-          `The proxy and the npm mirror are process startup settings, so saving restarts ${sessions.length} claude session(s); conversations are kept and resumed. Continue?`,
+          `代理与 npm 镜像都是进程启动参数，保存后需要重启 ${sessions.length} 个 Codex 会话才能生效；对话记录会保留并自动恢复。继续？`,
+          `The proxy and the npm mirror are process startup settings, so saving restarts ${sessions.length} Codex session(s); conversations are kept and resumed. Continue?`,
         ),
         confirmText: t("继续", "Continue"),
       });
@@ -63,7 +63,7 @@ export function AccelerateSettings() {
     }
     setLocalError(null);
     const result = await applyProxy(url.trim(), mirror);
-    if (result.ok) saveToast.saved(t("已保存并重启 Claude", "Saved and restarted Claude"));
+    if (result.ok) saveToast.saved(t("已保存并重启会话", "Saved and restarted session"));
     else if (result.warning) setLocalError(result.warning);
   };
 
@@ -71,8 +71,8 @@ export function AccelerateSettings() {
     <SettingsPage
       title={t("加速", "Acceleration")}
       desc={t(
-        "为 claude 子进程、右侧栏的 git 拉取以及面板自己的请求设置 HTTP / HTTPS 代理，并指定 claude 里 npm / npx 使用的镜像源。两者都是进程启动参数，改完需要重开会话。",
-        "Set an HTTP / HTTPS proxy for the claude subprocess, the sidebar's git pull and the panel's own requests, and pick the npm mirror used by npm / npx inside claude. Both are process startup settings, so sessions must be reopened.",
+        "为 Codex 子进程、右侧栏的 git 拉取以及面板自己的请求设置 HTTP / HTTPS 代理，并指定 Codex 里 npm / npx 使用的镜像源。两者都是进程启动参数，改完需要重开会话。",
+        "Set an HTTP / HTTPS proxy for the Codex subprocess, the sidebar's git pull and the panel's own requests, and pick the npm mirror used by npm / npx inside Codex. Both are process startup settings, so sessions must be reopened.",
       )}
     >
       <Section title={t("网络代理", "Network proxy")}>
@@ -97,7 +97,7 @@ export function AccelerateSettings() {
         {issue && (
           <p className="rounded-lg bg-danger/[0.07] px-3 py-2 text-[11px] leading-relaxed text-danger">
             {issue === "scheme"
-              ? t("不支持 SOCKS 代理：claude 只认 HTTP 代理，填 SOCKS 地址会直接报 UnsupportedProxyProtocol。请改用代理客户端提供的 HTTP 端口，例如 http://127.0.0.1:7890。", "SOCKS proxies are not supported: claude only speaks HTTP proxies and fails with UnsupportedProxyProtocol. Use the HTTP port your proxy client exposes, e.g. http://127.0.0.1:7890.")
+              ? t("不支持 SOCKS 代理：Codex 只认 HTTP 代理，填 SOCKS 地址会直接报 UnsupportedProxyProtocol。请改用代理客户端提供的 HTTP 端口，例如 http://127.0.0.1:7890。", "SOCKS proxies are not supported: Codex only speaks HTTP proxies and fails with UnsupportedProxyProtocol. Use the HTTP port your proxy client exposes, e.g. http://127.0.0.1:7890.")
               : t("代理地址无效：需要带协议与主机，例如 http://127.0.0.1:7890。", "Invalid proxy URL: include the scheme and host, e.g. http://127.0.0.1:7890.")}
           </p>
         )}
@@ -108,8 +108,8 @@ export function AccelerateSettings() {
           <SettingRow
             title={t("镜像源", "Mirror")}
             desc={t(
-              "作为 npm_config_registry 注入 claude 的启动环境：claude 里跑的 npm / npx（比如用 npx 拉起的 MCP 服务器）都走它。",
-              "Injected as npm_config_registry into claude's startup environment, so npm / npx inside claude (e.g. MCP servers spawned with npx) use it.",
+              "作为 npm_config_registry 注入 Codex 的启动环境：Codex 里跑的 npm / npx（比如用 npx 拉起的 MCP 服务器）都走它。",
+              "Injected as npm_config_registry into Codex's startup environment, so npm / npx inside Codex (e.g. MCP servers spawned with npx) use it.",
             )}
           >
             <Select
@@ -137,7 +137,7 @@ export function AccelerateSettings() {
           className="ml-auto flex items-center gap-1.5 rounded-[10px] bg-brand px-4 py-2 text-[12px] font-medium text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <IconCheck size={14} />
-          {t("保存并重启 Claude", "Save & restart Claude")}
+          {t("保存并重启会话", "Save & restart session")}
         </button>
       </div>
       {localError && (

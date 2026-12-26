@@ -19,16 +19,16 @@ const importFromPaths = vi.fn();
 
 const DATA: SkillsPayload = {
   personal: [
-    { name: "summarize", scope: "personal", description: "Summarize the diff", path: "/data/claude/.claude/skills/summarize/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 120, read_only: false },
+    { name: "summarize", scope: "personal", description: "Summarize the diff", path: "/data/codex/skills/summarize/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 120, read_only: false },
   ],
   project: [
-    { name: "deploy", scope: "project", description: "Deploy to prod", path: "/work/.claude/skills/deploy/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 90, read_only: false },
+    { name: "deploy", scope: "project", description: "Deploy to prod", path: "/work/.codex/skills/deploy/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 90, read_only: false },
   ],
   synced: [
-    { name: "pdf", scope: "synced", description: "Anthropic built-in", path: "/data/claude/.claude/skills/synced/pdf/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 80, read_only: true },
+    { name: "pdf", scope: "synced", description: "Anthropic built-in", path: "/data/codex/skills/synced/pdf/SKILL.md", updated: "2026-11-16T10:00:00Z", size: 80, read_only: true },
   ],
   project_root: "/work",
-  personal_root: "/data/claude/.claude/skills",
+  personal_root: "/data/codex/skills",
 };
 
 function doc(over: Partial<SkillDoc> = {}): SkillDoc {
@@ -36,7 +36,7 @@ function doc(over: Partial<SkillDoc> = {}): SkillDoc {
     name: "summarize",
     scope: "personal",
     description: "Summarize the diff",
-    path: "/data/claude/.claude/skills/summarize/SKILL.md",
+    path: "/data/codex/skills/summarize/SKILL.md",
     updated: "2026-11-16T10:00:00Z",
     size: 120,
     read_only: false,
@@ -85,11 +85,12 @@ beforeEach(() => {
 });
 
 describe("SkillsSettings", () => {
-  it("按来源列出技能并显示命令名", () => {
+  it("按来源列出技能并显示命令名，不再展示 claude.ai 同步分组", () => {
     render(<SkillsSettings cwd="/work" />);
     expect(screen.getByText("summarize")).toBeTruthy();
     expect(screen.getByText("deploy")).toBeTruthy();
-    expect(screen.getByText("pdf")).toBeTruthy();
+    expect(screen.queryByText("pdf")).toBeNull();
+    expect(screen.queryByText("claude.ai 同步")).toBeNull();
     expect(load).toHaveBeenCalledWith("/work");
   });
 
@@ -151,14 +152,10 @@ describe("SkillsSettings", () => {
   });
 
   it("只读来源不给删除按钮", async () => {
-    read.mockImplementation(async () => {
-      const d = doc({ scope: "synced", name: "pdf", read_only: true });
-      useSkillsStore.setState({ doc: d });
-      return d;
-    });
+    const d = doc({ scope: "personal", name: "readonly", read_only: true });
+    useSkillsStore.setState({ doc: d });
     render(<SkillsSettings cwd="/work" />);
-    fireEvent.click(screen.getByText("pdf"));
-    await waitFor(() => expect(screen.getByText("/pdf")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("/readonly")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
     expect(screen.getByText("该来源只读")).toBeTruthy();
   });
@@ -178,7 +175,7 @@ describe("SkillsSettings", () => {
     fireEvent.click(screen.getByRole("option", { name: "项目" }));
     fireEvent.click(screen.getByRole("button", { name: "目标工作区" }));
     fireEvent.click(screen.getByRole("option", { name: /other/ }));
-    expect(screen.getByText(/写入 \/data\/other\/\.claude\/skills/)).toBeTruthy();
+    expect(screen.getByText(/写入 \/data\/other\/\.codex\/skills/)).toBeTruthy();
     // 目标换到别的工作区，列表跟着重新加载。
     await waitFor(() => expect(load).toHaveBeenCalledWith("/data/other"));
 
@@ -226,7 +223,7 @@ describe("SkillsSettings", () => {
     expect(screen.queryByText("未保存")).toBeNull();
   });
 
-  // 左栏只列技能名：description 是给 claude 判断何时加载用的，铺在列表里
+  // 左栏只列技能名：description 是给 Codex 判断何时加载用的，铺在列表里
   // 三四个技能就占满一屏，反而看不到别的技能。
   it("左栏只显示技能名，不铺 description", () => {
     render(<SkillsSettings cwd="/work" />);
