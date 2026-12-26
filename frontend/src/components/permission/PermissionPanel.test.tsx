@@ -225,8 +225,8 @@ describe("PermissionPanel", () => {
     ];
     render(<PermissionPanel perm={perm({ permission_suggestions: suggestions })} onReply={onReply} />);
     expect(screen.queryByText(/始终允许/)).toBeNull();
-    // 只剩「允许 / 编辑后运行 / 拒绝」，没有第三颗带规则的按钮。
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["允许", "编辑后运行", "拒绝"]);
+    // 只剩「允许 / 拒绝」，没有第三颗带规则的按钮。
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["允许", "拒绝"]);
     fireEvent.click(screen.getByText("允许"));
     // 回包里**不带** updatedPermissions：规则不会被写回设置。
     expect(onReply).toHaveBeenCalledWith({ allow: true });
@@ -247,25 +247,10 @@ describe("PermissionPanel", () => {
     });
   });
 
-  it("编辑后运行：改过的 JSON 作为 updatedInput 上报", () => {
-    const onReply = vi.fn();
-    render(<PermissionPanel perm={perm()} onReply={onReply} />);
-    fireEvent.click(screen.getByText("编辑后运行"));
-    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
-    fireEvent.change(textarea, { target: { value: '{"command":"rm -rf ./build"}' } });
-    fireEvent.click(screen.getByText("执行修改后的输入"));
-    expect(onReply).toHaveBeenCalledWith({ allow: true, updatedInput: { command: "rm -rf ./build" } });
-  });
-
-  it("编辑后运行：非法 JSON 不提交并提示", () => {
-    const onReply = vi.fn();
-    render(<PermissionPanel perm={perm()} onReply={onReply} />);
-    fireEvent.click(screen.getByText("编辑后运行"));
-    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
-    fireEvent.change(textarea, { target: { value: "{oops" } });
-    fireEvent.click(screen.getByText("执行修改后的输入"));
-    expect(onReply).not.toHaveBeenCalled();
-    expect(screen.getByText(/JSON/)).toBeInTheDocument();
+  // Codex 的审批回包不能替换输入，所以卡片上不再提供「编辑后运行」。
+  it("审批卡不提供编辑后运行", () => {
+    render(<PermissionPanel perm={perm()} onReply={() => {}} />);
+    expect(screen.queryByText("编辑后运行")).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { PermissionPayload, PermissionSuggestion } from "../../transport/types";
 import { useLocale, useT } from "../../lib/i18n";
 import { IconAlert, IconShield, IconSubagent } from "../common/Icons";
@@ -31,7 +31,8 @@ interface Props {
  * 需要判断的按钮。想少弹审批的路径是权限档位 / 沙箱 / 设置里的 Bash 前缀豁免，
  * 那些都是显式配置，比在审批卡上顺手点一下更可预期。
  *
- * 本项目相对 TUI 的增强点是「把命令编辑后再放行」（`updatedInput`），那一条保留。
+ * **没有「编辑后运行」**：Codex app-server 的审批回包只能 allow/deny，不能替换命令或
+ * 文件改动；摆一个改了却跑原命令的按钮就是骗人。
  *
  * **正文不再按工具名分支**：入参怎么摊由 `lib/toolInput.describeToolInput` 按**形状**
  * 决定（命令 → 命令区、`file_path` → 文件行、`old_string`/`content` → diff……）。
@@ -41,9 +42,6 @@ interface Props {
 export function PermissionPanel({ perm, onReply }: Props) {
   const t = useT();
   const locale = useLocale();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(() => safePretty(perm.input));
-  const [editError, setEditError] = useState<string | null>(null);
 
   // 子代理里的工具调用会带 agent_id：标出归属，并允许跳到那个子代理的对话。
   const agentId = perm.agent_id;
@@ -73,18 +71,6 @@ export function PermissionPanel({ perm, onReply }: Props) {
   const allowOnce = () => onReply({ allow: true });
   const switchMode = () => onReply({ allow: true, updatedPermissions: setMode });
   const deny = () => onReply({ allow: false, message: t("用户拒绝", "User denied") });
-
-  const allowEdited = () => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(draft);
-    } catch (e) {
-      setEditError(e instanceof Error ? e.message : t("JSON 解析失败", "Invalid JSON"));
-      return;
-    }
-    setEditError(null);
-    onReply({ allow: true, updatedInput: parsed });
-  };
 
   return (
     <div
@@ -136,25 +122,6 @@ export function PermissionPanel({ perm, onReply }: Props) {
         )}
 
         <InputBody parts={parts} />
-
-        {editing && (
-          <div className="mx-3.5 mt-2">
-            <textarea
-              className="h-32 w-full rounded-xl border border-amber-300 bg-canvas p-2.5 font-mono text-[11px] outline-none dark:border-amber-800 dark:text-ink"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            {editError && <p className="mt-1 text-[11px] text-danger">{editError}</p>}
-            <div className="mt-1.5 flex gap-2">
-              <button type="button" onClick={allowEdited} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11.5px] font-medium text-white hover:bg-emerald-700">
-                {t("执行修改后的输入", "Run edited input")}
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-[11.5px] text-muted hover:bg-black/5">
-                {t("取消编辑", "Cancel editing")}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 底栏 `shrink-0`：正文再长也不许把它压扁（见外层 `max-h` 的注释）。 */}
@@ -175,15 +142,6 @@ export function PermissionPanel({ perm, onReply }: Props) {
             {t("切到", "Switch to")} {setMode.mode} {t("模式", "mode")}
           </button>
         )}
-        {!editing && (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="rounded-lg px-3 py-1.5 text-[11.5px] text-muted ring-1 ring-line-strong hover:bg-canvas hover:text-ink"
-          >
-            {t("编辑后运行", "Edit then run")}
-          </button>
-        )}
         <button
           type="button"
           onClick={deny}
@@ -194,12 +152,4 @@ export function PermissionPanel({ perm, onReply }: Props) {
       </div>
     </div>
   );
-}
-
-function safePretty(v: unknown): string {
-  try {
-    return JSON.stringify(v, null, 2) ?? "";
-  } catch {
-    return String(v);
-  }
 }

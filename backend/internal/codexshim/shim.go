@@ -1068,6 +1068,78 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 			out = string(b)
 		}
 		s.emitToolResult(id, out, false, nil)
+	case "plan":
+		// Codex 的 plan 条目（计划模式里写的方案）→ 一条助手 Markdown 消息；
+		// 它不是最终答案，不写进 finalText，避免 result 重复同一段正文。
+		if text, _ := item["text"].(string); strings.TrimSpace(text) != "" {
+			s.emitAssistantBlocks(id, []any{map[string]any{"type": "text", "text": text}})
+		}
+	case "dynamicToolCall":
+		tool, _ := item["tool"].(string)
+		if tool == "" {
+			tool = "dynamicToolCall"
+		}
+		args, _ := json.Marshal(item["arguments"])
+		input := map[string]any{}
+		if len(args) > 0 && string(args) != "null" {
+			_ = json.Unmarshal(args, &input)
+		}
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  tool,
+			"input": input,
+		}})
+		out := "(无输出)"
+		if b, err := json.Marshal(item); err == nil {
+			out = string(b)
+		}
+		s.emitToolResult(id, out, item["success"] == false, nil)
+	case "collabAgentToolCall":
+		// Codex 子代理协作调用：没有对应 Claude 的 Agent 卡片，先用通用工具卡展示
+		// 工具名、prompt 与状态，至少不会在过程中完全不可见。
+		tool, _ := item["tool"].(string)
+		if tool == "" {
+			tool = "collabAgentToolCall"
+		}
+		input := map[string]any{}
+		if prompt, ok := item["prompt"].(string); ok && prompt != "" {
+			input["prompt"] = prompt
+		}
+		for _, k := range []string{"model", "receiverThreadIds"} {
+			if v, ok := item[k]; ok && v != nil {
+				input[k] = v
+			}
+		}
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  "collab:" + tool,
+			"input": input,
+		}})
+		out := "(无输出)"
+		if b, err := json.Marshal(item); err == nil {
+			out = string(b)
+		}
+		status, _ := item["status"].(string)
+		s.emitToolResult(id, out, status == "failed" || status == "interrupted", nil)
+	case "imageGeneration":
+		prompt, _ := item["revisedPrompt"].(string)
+		input := map[string]any{"prompt": prompt}
+		if saved, ok := item["savedPath"].(string); ok && saved != "" {
+			input["output_path"] = saved
+		}
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  "ImageGeneration",
+			"input": input,
+		}})
+		out := "(无输出)"
+		if b, err := json.Marshal(item); err == nil {
+			out = string(b)
+		}
+		s.emitToolResult(id, out, item["failure"] != nil, nil)
 	case "fileChange":
 		status, _ := item["status"].(string)
 		var changes []itemDiff
