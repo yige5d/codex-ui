@@ -73,7 +73,6 @@ import {
   IconPencil,
   IconPin,
   IconPlay,
-  IconPlugin,
   IconPlus,
   IconRetry,
   IconSearch,
@@ -377,7 +376,6 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
   // 每一项都能从「更多」里取消固定，取消后同时从展开态与收起态消失。
   const featureEntries: FeatureEntry[] = [
     { key: "models", label: t("模型", "Models"), icon: (size) => <IconSpark size={size} />, onClick: () => onOpenFeature("models") },
-    { key: "plugins", label: t("插件", "Plugins"), icon: (size) => <IconPlugin size={size} />, onClick: () => onOpenFeature("plugins") },
     { key: "mcp", label: "MCP", icon: (size) => <IconGlobe size={size} />, onClick: () => onOpenFeature("mcp") },
     { key: "bots", label: "BOT", icon: (size) => <IconBot size={size} />, onClick: () => onOpenFeature("bots") },
     { key: "skills", label: t("技能中心", "Skills"), icon: (size) => <IconWrench size={size} />, onClick: () => onOpenFeature("skills") },
