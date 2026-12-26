@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -152,8 +153,19 @@ type shim struct {
 
 type pendingPerm struct {
 	codexID json.RawMessage
-	// kind 为 "mcp" 时回包里 decision 换成 MCP elicitation 的 action。
+	// kind 取值：""（命令/文件审批）、"mcp"（MCP 工具审批 elicitation）、
+	// "ask"（模型提问 requestUserInput）、"permissions"（额外权限申请）、
+	// "legacy_exec" / "legacy_patch"（旧版 ReviewDecision 审批）。
+	// 回包形状随 kind 不同而不同（见 handleControlResponse）。
 	kind string
+	// originalInput 是发给前端的 can_use_tool input，用于发现「编辑后运行」。
+	// Codex 的审批回包不支持替换输入：用户改了内容就拒绝而不是照旧执行。
+	originalInput json.RawMessage
+	// askIDs 仅在 kind=="ask" 时使用：claude 的 answers 以问题原文为键，
+	// Codex 的 answers 以 question id 为键。
+	askIDs map[string]string
+	// permissions 仅在 kind=="permissions" 时使用：批准时原样授予申请的那份权限。
+	permissions json.RawMessage
 }
 
 type tokenUsage struct {
@@ -546,27 +558,22 @@ func (s *shim) handleControl(requestID, subtype, mode, model string, init codex.
 		}
 		s.emitControlResponse(requestID, map[string]any{})
 	case "set_permission_mode":
+		s.mu.Lock()
 		s.opt.permissionMode = mode
+		s.mu.Unlock()
 		s.emitControlResponse(requestID, map[string]any{})
 		s.emit(map[string]any{"type": "system", "subtype": "status", "permissionMode": mode})
-		// Codex 的权限是 Approval Policy × Sandbox Mode 两轴：立刻更新线程设置，
-		// 下一次工具判定起按新档位走（下一轮 turn/start 还会再带一次覆盖）。
-		go func(threadID string, approval string, policy map[string]any) {
-			if threadID == "" {
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_, _ = s.client.Request(ctx, "thread/settings/update", map[string]any{
-				"threadId":       threadID,
-				"approvalPolicy": approval,
-				"sandboxPolicy":  policy,
-			})
-		}(s.threadID, approvalPolicyFor(mode), sandboxPolicyFor(mode, s.opt.cwd))
+		// Codex 的权限是 Approval Policy × Sandbox Mode 两轴：下一轮 turn/start 会把
+		// 新档位作为 override 带下去（app-server 的当前协议没有「改线程设置」的独立请求，
+		// 旧代码调用的 thread/settings/update 在 0.180 不存在，只会在后台报错）。
+		// 本轮已在进行时无法中途改已启动工具的判定，等下一轮生效。
 	case "set_model":
+		// 加热切换模型：Codex 的 model 是 turn/start 的 override，下一轮消息带上即可。
+		// 跨提供商/推理档位仍由 manager 重开进程（新 shim 带新的 provider 环境）。
 		if model != "" {
 			s.mu.Lock()
 			s.opt.model = model
+			s.model = model
 			s.mu.Unlock()
 		}
 		s.emitControlResponse(requestID, map[string]any{})
@@ -639,6 +646,11 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	}
 	if e := strings.TrimSpace(s.opt.effort); e != "" && e != "default" && e != "none" {
 		turnParams["effort"] = e
+	}
+	// 模型逐轮 override：设置页切模型（同一提供商内）只发 set_model 控制请求，
+	// 不重开进程；这里把当前选中的模型带给 Codex，否则线程会一直用启动时的旧模型。
+	if m := strings.TrimSpace(s.opt.model); m != "" && (s.uiProvider || strings.Contains(m, "/")) {
+		turnParams["model"] = m
 	}
 	raw, err := s.client.Request(ctx, "turn/start", turnParams)
 	if err != nil {
@@ -851,6 +863,7 @@ func (s *shim) onItemStarted(raw json.RawMessage) {
 		Type    string     `json:"type"`
 		ID      string     `json:"id"`
 		Command string     `json:"command"`
+		Query   string     `json:"query"`
 		Changes []itemDiff `json:"changes"`
 	}
 	if json.Unmarshal(raw, &item) != nil {
@@ -866,6 +879,13 @@ func (s *shim) onItemStarted(raw json.RawMessage) {
 				"input": map[string]any{"command": item.Command},
 			},
 		})
+	case "webSearch":
+		s.emitToolUseStart(item.ID, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    item.ID,
+			"name":  "WebSearch",
+			"input": map[string]any{"query": item.Query},
+		}})
 	case "fileChange":
 		s.emitToolUseStart(item.ID, fileChangeBlocks(item.ID, item.Changes))
 	case "mcpToolCall":
@@ -1035,6 +1055,19 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 	case "contextCompaction":
 		// Codex 手动 / 自动压缩的条目 → claude 的 compact_boundary 提示。
 		s.emit(map[string]any{"type": "system", "subtype": "compact_boundary", "content": "上下文已压缩"})
+	case "webSearch":
+		query, _ := item["query"].(string)
+		s.emitToolUseStart(id, []any{map[string]any{
+			"type":  "tool_use",
+			"id":    id,
+			"name":  "WebSearch",
+			"input": map[string]any{"query": query},
+		}})
+		out := "(无结果)"
+		if b, err := json.Marshal(item); err == nil {
+			out = string(b)
+		}
+		s.emitToolResult(id, out, false, nil)
 	case "fileChange":
 		status, _ := item["status"].(string)
 		var changes []itemDiff
@@ -1190,54 +1223,187 @@ func (s *shim) emitToolResult(toolUseID, content string, isError bool, structure
 	s.appendTranscript(row)
 }
 
+type codexUserInputQuestion struct {
+	ID       string `json:"id"`
+	Header   string `json:"header"`
+	Question string `json:"question"`
+	Options  []struct {
+		Label       string `json:"label"`
+		Description string `json:"description"`
+	} `json:"options"`
+}
+
+// claudeQuestionsFromCodex 把 Codex request_user_input 的题目转成 claude
+// AskUserQuestion 的 input.questions，并返回「问题原文 → Codex question id」映射
+// （claude 的 answers 以问题原文为键，Codex 要的是 id）。重复问题文本只取第一条。
+func claudeQuestionsFromCodex(questions []codexUserInputQuestion) ([]map[string]any, map[string]string) {
+	out := make([]map[string]any, 0, len(questions))
+	askIDs := map[string]string{}
+	for _, q := range questions {
+		opts := make([]map[string]any, 0, len(q.Options))
+		for _, o := range q.Options {
+			opts = append(opts, map[string]any{"label": o.Label, "description": o.Description})
+		}
+		out = append(out, map[string]any{
+			"question":    q.Question,
+			"header":      q.Header,
+			"multiSelect": false,
+			"options":     opts,
+		})
+		if _, ok := askIDs[q.Question]; !ok {
+			askIDs[q.Question] = q.ID
+		}
+	}
+	return out, askIDs
+}
+
+// codexAnswersFromClaude 把 AskUserQuestion 回包的 updatedInput（answers 以问题
+// 原文为键）折成 Codex 的 `{answers: {id: {answers: [..]}}}`。
+func codexAnswersFromClaude(askIDs map[string]string, updatedInput json.RawMessage) map[string]any {
+	answers := map[string]any{}
+	if len(updatedInput) == 0 {
+		return answers
+	}
+	var ui struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	if json.Unmarshal(updatedInput, &ui) != nil {
+		return answers
+	}
+	for question, id := range askIDs {
+		raw, ok := ui.Answers[question]
+		if !ok {
+			continue
+		}
+		if vals := answerValues(raw); len(vals) > 0 {
+			answers[id] = map[string]any{"answers": vals}
+		}
+	}
+	return answers
+}
+
+func cloneRaw(raw json.RawMessage) json.RawMessage {
+	return append(json.RawMessage(nil), raw...)
+}
+
+func ptrString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// emitApproval 把一条 Codex 审批/提问转成 claude 的 can_use_tool 控制请求，
+// 并记下待回包项。originalInput 用于发现「编辑后运行」——Codex 审批回包不能
+// 替换输入，内容被改过就拒绝而不是照旧执行。
+func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displayName, description string, input any, toolUseID string) {
+	if b, err := json.Marshal(input); err == nil {
+		perm.originalInput = b
+	}
+	s.permMu.Lock()
+	s.permPending[requestID] = perm
+	s.permMu.Unlock()
+	s.emit(map[string]any{
+		"type":       "control_request",
+		"request_id": requestID,
+		"request": map[string]any{
+			"subtype":                "can_use_tool",
+			"tool_name":              toolName,
+			"display_name":           displayName,
+			"description":            description,
+			"input":                  input,
+			"tool_use_id":            toolUseID,
+			"permission_suggestions": []any{},
+		},
+	})
+}
+
 func (s *shim) onServerRequest(id json.RawMessage, method string, params json.RawMessage) {
-	var p struct {
-		ItemID  string  `json:"itemId"`
-		Command string  `json:"command"`
-		Cwd     string  `json:"cwd"`
-		Reason  *string `json:"reason"`
-	}
-	_ = json.Unmarshal(params, &p)
-	reason := ""
-	if p.Reason != nil {
-		reason = *p.Reason
-	}
 	requestID := "codex-perm-" + newUUID()
 	switch method {
 	case "item/commandExecution/requestApproval":
-		s.permMu.Lock()
-		s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...)}
-		s.permMu.Unlock()
-		s.emit(map[string]any{
-			"type":       "control_request",
-			"request_id": requestID,
-			"request": map[string]any{
-				"subtype":                "can_use_tool",
-				"tool_name":              "Bash",
-				"display_name":           "Bash",
-				"description":            reason,
-				"input":                  map[string]any{"command": p.Command, "cwd": p.Cwd, "description": reason},
-				"tool_use_id":            p.ItemID,
-				"permission_suggestions": []any{},
-			},
-		})
+		var p struct {
+			ItemID  string  `json:"itemId"`
+			Command *string `json:"command"`
+			Cwd     string  `json:"cwd"`
+			Reason  *string `json:"reason"`
+		}
+		_ = json.Unmarshal(params, &p)
+		reason := ptrString(p.Reason)
+		cmd := ""
+		if p.Command != nil {
+			cmd = *p.Command
+		}
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id)}, "Bash", "Bash", reason,
+			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.ItemID)
 	case "item/fileChange/requestApproval":
-		s.permMu.Lock()
-		s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...)}
-		s.permMu.Unlock()
-		s.emit(map[string]any{
-			"type":       "control_request",
-			"request_id": requestID,
-			"request": map[string]any{
-				"subtype":                "can_use_tool",
-				"tool_name":              "Edit",
-				"display_name":           "文件修改",
-				"description":            reason,
-				"input":                  map[string]any{"item_id": p.ItemID, "reason": reason},
-				"tool_use_id":            p.ItemID,
-				"permission_suggestions": []any{},
-			},
-		})
+		var p struct {
+			ItemID    string  `json:"itemId"`
+			Reason    *string `json:"reason"`
+			GrantRoot *string `json:"grantRoot"`
+		}
+		_ = json.Unmarshal(params, &p)
+		reason := ptrString(p.Reason)
+		input := map[string]any{"item_id": p.ItemID, "reason": reason}
+		if p.GrantRoot != nil && *p.GrantRoot != "" {
+			input["grant_root"] = *p.GrantRoot
+		}
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id)}, "Edit", "文件修改", reason, input, p.ItemID)
+	case "item/tool/requestUserInput":
+		// Codex 的 request_user_input → claude 的 AskUserQuestion。
+		// 答案键两边不同：claude 用问题原文、Codex 用 question id，回包时按 askIDs 折回。
+		var p struct {
+			ItemID    string                   `json:"itemId"`
+			Questions []codexUserInputQuestion `json:"questions"`
+		}
+		_ = json.Unmarshal(params, &p)
+		questions, askIDs := claudeQuestionsFromCodex(p.Questions)
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "ask", askIDs: askIDs},
+			"AskUserQuestion", "提问", "", map[string]any{"questions": questions}, p.ItemID)
+	case "item/permissions/requestApproval":
+		var p struct {
+			ItemID      string          `json:"itemId"`
+			Cwd         string          `json:"cwd"`
+			Reason      *string         `json:"reason"`
+			Permissions json.RawMessage `json:"permissions"`
+		}
+		_ = json.Unmarshal(params, &p)
+		reason := ptrString(p.Reason)
+		var perms any = map[string]any{}
+		if len(p.Permissions) > 0 && string(p.Permissions) != "null" {
+			_ = json.Unmarshal(p.Permissions, &perms)
+		}
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "permissions", permissions: cloneRaw(p.Permissions)},
+			"PermissionRequest", "权限申请", reason,
+			map[string]any{"cwd": p.Cwd, "reason": reason, "permissions": perms}, p.ItemID)
+	case "execCommandApproval":
+		// 旧版 app-server 审批协议（ReviewDecision），新版通常走 item/* 两条；
+		// 仍保留映射，避免老版本 Codex 的审批请求无人应答。
+		var p struct {
+			CallID  string   `json:"callId"`
+			Command []string `json:"command"`
+			Cwd     string   `json:"cwd"`
+			Reason  *string  `json:"reason"`
+		}
+		_ = json.Unmarshal(params, &p)
+		reason := ptrString(p.Reason)
+		cmd := strings.Join(p.Command, " ")
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_exec"}, "Bash", "Bash", reason,
+			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.CallID)
+	case "applyPatchApproval":
+		var p struct {
+			CallID      string          `json:"callId"`
+			FileChanges json.RawMessage `json:"fileChanges"`
+			Reason      *string         `json:"reason"`
+		}
+		_ = json.Unmarshal(params, &p)
+		reason := ptrString(p.Reason)
+		var changes any = map[string]any{}
+		if len(p.FileChanges) > 0 && string(p.FileChanges) != "null" {
+			_ = json.Unmarshal(p.FileChanges, &changes)
+		}
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_patch"}, "Edit", "文件修改", reason,
+			map[string]any{"item_id": p.CallID, "reason": reason, "file_changes": changes}, p.CallID)
 	case "mcpServer/elicitation/request":
 		s.onMCPElicitation(id, params)
 	default:
@@ -1273,27 +1439,54 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 		return
 	}
 	requestID := "codex-perm-" + newUUID()
-	s.permMu.Lock()
-	s.permPending[requestID] = pendingPerm{codexID: append(json.RawMessage(nil), id...), kind: "mcp"}
-	s.permMu.Unlock()
 	input := meta.ToolParams
 	if len(input) == 0 || string(input) == "null" {
 		input = json.RawMessage(`{}`)
 	}
 	toolName := meta.ToolName
-	s.emit(map[string]any{
-		"type":       "control_request",
-		"request_id": requestID,
-		"request": map[string]any{
-			"subtype":                "can_use_tool",
-			"tool_name":              "mcp__" + p.ServerName + "__" + toolName,
-			"display_name":           toolName,
-			"description":            p.Message,
-			"input":                  input,
-			"tool_use_id":            "",
-			"permission_suggestions": []any{},
-		},
-	})
+	s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp"},
+		"mcp__"+p.ServerName+"__"+toolName, toolName, p.Message, input, "")
+}
+
+// answerValues 把 claude AskUserQuestion 的单个答案（字符串或数组）折成 Codex
+// ToolRequestUserInputAnswer.answers 的字符串数组。
+func answerValues(raw json.RawMessage) []string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if strings.TrimSpace(s) == "" {
+			return []string{}
+		}
+		return []string{s}
+	}
+	var arr []any
+	if json.Unmarshal(raw, &arr) == nil {
+		out := make([]string, 0, len(arr))
+		for _, v := range arr {
+			switch x := v.(type) {
+			case string:
+				if x != "" {
+					out = append(out, x)
+				}
+			case float64:
+				out = append(out, strconv.FormatFloat(x, 'f', -1, 64))
+			}
+		}
+		return out
+	}
+	return []string{}
+}
+
+// sameJSON 比较两份 JSON 语义是否相同（键序/空白无关）。用于判断用户有没有在
+// 「编辑后运行」里真的改过输入。
+func sameJSON(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	var av, bv any
+	if json.Unmarshal(a, &av) != nil || json.Unmarshal(b, &bv) != nil {
+		return string(a) == string(b)
+	}
+	return reflect.DeepEqual(av, bv)
 }
 
 func (s *shim) handleControlResponse(line string) {
@@ -1301,8 +1494,9 @@ func (s *shim) handleControlResponse(line string) {
 		Response struct {
 			RequestID string `json:"request_id"`
 			Response  struct {
-				Behavior string `json:"behavior"`
-				Message  string `json:"message"`
+				Behavior     string          `json:"behavior"`
+				Message      string          `json:"message"`
+				UpdatedInput json.RawMessage `json:"updatedInput"`
 			} `json:"response"`
 		} `json:"response"`
 	}
@@ -1318,34 +1512,70 @@ func (s *shim) handleControlResponse(line string) {
 	if !ok {
 		return
 	}
-	allow := frame.Response.Response.Behavior == "allow"
-	if perm.kind == "mcp" {
+	resp := frame.Response.Response
+	allow := resp.Behavior == "allow"
+	// Codex 的审批回包不支持替换输入。「编辑后运行」改了内容就拒绝并明确告知，
+	// 绝不能把原命令照旧执行——那会让用户以为跑的是改过的那条。
+	if allow && perm.kind != "ask" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
+		allow = false
+		s.emit(map[string]any{
+			"type": "system", "subtype": "error",
+			"content": "Codex 不支持修改审批内容后执行，本次调用已取消",
+		})
+	}
+	switch perm.kind {
+	case "mcp":
 		action := "decline"
 		if allow {
 			action = "accept"
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"action": action, "content": map[string]any{}})
-		return
+	case "ask":
+		answers := map[string]any{}
+		if allow {
+			answers = codexAnswersFromClaude(perm.askIDs, resp.UpdatedInput)
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"answers": answers})
+	case "permissions":
+		perms := any(map[string]any{})
+		if allow && len(perm.permissions) > 0 && string(perm.permissions) != "null" {
+			perms = json.RawMessage(cloneRaw(perm.permissions))
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"permissions": perms, "scope": "turn"})
+	case "legacy_exec", "legacy_patch":
+		decision := any(map[string]any{"denied": map[string]any{"rejection": "User denied"}})
+		if allow {
+			decision = "approved"
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
+	default:
+		decision := "decline"
+		if allow {
+			decision = "accept"
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 	}
-	decision := "decline"
-	if allow {
-		decision = "accept"
-	}
-	_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 }
 
-// cancelPendingApprovals 在本轮结束时把仍未决定的审批全部回成 cancel。
+// cancelPendingApprovals 在本轮结束时把仍未决定的审批全部回成取消/中止。
 func (s *shim) cancelPendingApprovals() {
 	s.permMu.Lock()
 	pending := s.permPending
 	s.permPending = map[string]pendingPerm{}
 	s.permMu.Unlock()
 	for _, perm := range pending {
-		if perm.kind == "mcp" {
+		switch perm.kind {
+		case "mcp":
 			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel"})
-			continue
+		case "ask":
+			_ = s.client.Respond(perm.codexID, map[string]any{"answers": map[string]any{}})
+		case "permissions":
+			_ = s.client.Respond(perm.codexID, map[string]any{"permissions": map[string]any{}, "scope": "turn"})
+		case "legacy_exec", "legacy_patch":
+			_ = s.client.Respond(perm.codexID, map[string]any{"decision": "abort"})
+		default:
+			_ = s.client.Respond(perm.codexID, map[string]any{"decision": "cancel"})
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"decision": "cancel"})
 	}
 }
 
