@@ -327,6 +327,9 @@ func (m *Manager) SetAddDirs(fn func() []string) {
 //
 // 每次建会话现调：设置页改完、停用/启用之后，下一次新建就生效（与 SetToolRules
 // 同一理由，都只在装配阶段调用一次）。
+// SetPrepareFork 注册分叉前的准备钩子（Codex 实现用来写 fork 映射；Claude 时代不需要）。
+func (m *Manager) SetPrepareFork(fn func(oldID, newID string, atSeq int) error) { m.prepareFork = fn }
+
 func (m *Manager) SetChatMCPConfig(fn func() string) {
 	m.chatMCPConfig = fn
 }

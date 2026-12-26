@@ -354,3 +354,28 @@ func TestIsAllowSessionReply(t *testing.T) {
 		t.Fatal("其它 updatedPermissions 不应识别为 allowSession")
 	}
 }
+
+func TestLookupThreadMappingForkMarker(t *testing.T) {
+	home := t.TempDir()
+	s := &shim{home: home}
+	if err := os.MkdirAll(filepath.Join(home, "codexui", "threads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(id, body string) {
+		t.Helper()
+		if err := os.WriteFile(s.threadMapFile(id), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("normal", `{"thread_id":"t-normal"}`)
+	write("forked", `{"thread_id":"t-old","fork":true,"fork_from":"normal"}`)
+	if tid, fork := s.lookupThreadMapping("normal"); tid != "t-normal" || fork {
+		t.Fatalf("normal mapping = (%q,%v)", tid, fork)
+	}
+	if tid, fork := s.lookupThreadMapping("forked"); tid != "t-old" || !fork {
+		t.Fatalf("forked mapping = (%q,%v)", tid, fork)
+	}
+	if tid, fork := s.lookupThreadMapping("missing"); tid != "" || fork {
+		t.Fatalf("missing mapping = (%q,%v)", tid, fork)
+	}
+}

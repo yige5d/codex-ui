@@ -298,17 +298,25 @@ func (s *shim) threadMapFile(id string) string {
 }
 
 func (s *shim) lookupThread(id string) string {
+	tid, _ := s.lookupThreadMapping(id)
+	return tid
+}
+
+// lookupThreadMapping 读取会话 → Codex thread 映射。fork=true 的映射是网关分叉对话时
+// 写下的标记（旧会话一半会照着它发 thread/fork，而不是把同一条 thread 接着 resume）。
+func (s *shim) lookupThreadMapping(id string) (string, bool) {
 	b, err := os.ReadFile(s.threadMapFile(id))
 	if err != nil {
-		return ""
+		return "", false
 	}
 	var v struct {
 		ThreadID string `json:"thread_id"`
+		Fork     bool   `json:"fork"`
 	}
 	if json.Unmarshal(b, &v) != nil {
-		return ""
+		return "", false
 	}
-	return v.ThreadID
+	return v.ThreadID, v.Fork
 }
 
 func (s *shim) saveThread(id, tid string) {
@@ -323,9 +331,13 @@ func (s *shim) openThread() error {
 	defer cancel()
 
 	// 上一次会话的 thread id：resume 与 fork 都需要。
-	sourceID := s.lookupThread(s.opt.resumeID)
-	if sourceID == "" && s.opt.resumeID != "" {
-		sourceID = s.lookupThread(s.opt.sessionID)
+	sourceID := ""
+	forkMarker := false
+	if s.opt.resumeID != "" {
+		sourceID, forkMarker = s.lookupThreadMapping(s.opt.resumeID)
+		if sourceID == "" {
+			sourceID, forkMarker = s.lookupThreadMapping(s.opt.sessionID)
+		}
 	}
 
 	if s.opt.resumeID != "" && sourceID != "" {
@@ -339,7 +351,7 @@ func (s *shim) openThread() error {
 			params["model"] = s.model
 			params["modelProvider"] = "ui"
 		}
-		if s.opt.fork {
+		if s.opt.fork || forkMarker {
 			raw, err := s.client.Request(ctx, "thread/fork", params)
 			if err == nil {
 				return s.adoptThread(raw)

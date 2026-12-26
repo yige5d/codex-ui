@@ -3,11 +3,14 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"codexui/backend/internal/atomicfile"
 )
 
 // Service 管理一个常驻 app-server 连接，并对外提供状态快照。
@@ -193,6 +196,41 @@ func (s *Service) DeleteThreadForSession(ctx context.Context, sessionID string) 
 	defer cancel()
 	_, err = client.Request(dctx, "thread/delete", map[string]any{"threadId": v.ThreadID})
 	return err
+}
+
+// PrepareForkThread 为即将分叉出来的新对话写一条「fork」映射：指向旧对话的
+// Codex thread，并标记 fork=true。shim 在 openThread 里看到它就会发 thread/fork
+// （复制出一条独立的 Codex thread），而不是 resume 同一条或另起空 thread。
+//
+// 旧对话没有 Codex 映射（例如 Claude 时代的旧对话）不算错误，返回 nil 让分叉
+// 照常进行（shim 会退化成新建 thread）。
+func (s *Service) PrepareForkThread(oldSessionID, newSessionID string, atSeq int) error {
+	if s.home == "" || oldSessionID == "" || newSessionID == "" || oldSessionID == newSessionID {
+		return nil
+	}
+	dir := filepath.Join(s.home, "codexui", "threads")
+	b, err := os.ReadFile(filepath.Join(dir, oldSessionID+".json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var v struct {
+		ThreadID string `json:"thread_id"`
+	}
+	if json.Unmarshal(b, &v) != nil || v.ThreadID == "" {
+		return nil
+	}
+	// atSeq 是转录物理行号，Codex thread/fork 目前只支持整条 thread 或按 turnId
+	// 截断；没有可靠映射时先整条 fork（至少保留上下文；界面仍按复制的转录展示）。
+	_ = atSeq
+	return atomicfile.WriteJSON(filepath.Join(dir, newSessionID+".json"), map[string]any{
+		"thread_id":   v.ThreadID,
+		"fork":        true,
+		"fork_from":   oldSessionID,
+		"fork_at_seq": atSeq,
+	}, atomicfile.Options{Perm: 0o600, MkdirPerm: 0o700, Prefix: ".thread-"})
 }
 
 // Close 停止底层 app-server。

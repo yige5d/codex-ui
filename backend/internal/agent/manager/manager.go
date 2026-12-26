@@ -106,6 +106,9 @@ type Manager struct {
 	// addDirs 返回要额外授权给模型的目录（`--add-dir`，见 SetAddDirs）。
 	// 为 nil 表示不加。
 	addDirs func() []string
+	// prepareFork 在分叉会话克隆完转录、拉起新进程之前调用（Codex 用它写下
+	// fork 映射，让 shim 对新对话发 thread/fork 而不是起一条空 thread）。
+	prepareFork func(oldID, newID string, atSeq int) error
 	// chatMCPConfig 返回聊天模式的内联 `--mcp-config` JSON（只含内置搜索那一条）。
 	// 装配层接上（见 SetChatMCPConfig）：搜索被停用时返回空串 → 聊天模式零工具。
 	chatMCPConfig func() string
@@ -441,6 +444,12 @@ func (m *Manager) ForkWithModel(oldID, cwd string, ref ModelRef, permissionMode,
 	return m.createOnce("id:"+id, func() (Info, error) {
 		if err := m.cloneForFork(oldID, id, atSeq); err != nil {
 			return Info{}, err
+		}
+		if m.prepareFork != nil {
+			if err := m.prepareFork(oldID, id, atSeq); err != nil {
+				m.cleanupForkTranscript(id)
+				return Info{}, fmt.Errorf("manager: 准备分叉会话: %w", err)
+			}
 		}
 		// resumeID 填新 id：分叉出来的对话就是「这份已复制好的转录」的恢复，
 		// 走与打开旧对话完全相同的路径（不让 CLI 再做一次 fork）。
