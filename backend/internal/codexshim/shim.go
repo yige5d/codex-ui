@@ -146,8 +146,12 @@ type shim struct {
 	lastUsageTot  int
 	usageSeq      int
 	contextWindow int
-	displayName   string
-	uiProvider    bool
+	// contextWindowOverride 是设置页模型元数据声明的窗口（CLAUDE_CODE_MAX_CONTEXT_TOKENS）；
+	// Codex 的 tokenUsage.modelContextWindow 对自定义模型可能回落到内置保守值，
+	// 界面展示与 /context 应优先用用户声明的那个。
+	contextWindowOverride int
+	displayName           string
+	uiProvider            bool
 
 	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
 	permMu      sync.Mutex
@@ -630,31 +634,32 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	if transcriptContent == nil {
 		transcriptContent = text
 	}
+	// 本地斜杠命令必须用 parseUserContent 折出来的纯文本（text）判断：前端发来的
+	// content 通常是 `[{type:"text",text:"/compact"}]` 这种内容块数组，
+	// transcriptContent 是数组而不是字符串——按字符串断言会让命令漏给模型。
 	if priority == "" && len(input) == 1 {
-		if t, ok := transcriptContent.(string); ok {
-			cmd := strings.TrimSpace(t)
-			// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
-			// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
-			if cmd == "/compact" {
-				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-				defer cancel()
-				if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
-					s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
-					s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
-				}
-				return
+		cmd := strings.TrimSpace(text)
+		// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
+		// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
+		if cmd == "/compact" {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
+				s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
+				s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
 			}
-			// `/goal ...`：claude 本地命令 → Codex 的 thread/goal/set|clear|get。
-			if cmd == "/goal" || strings.HasPrefix(cmd, "/goal ") || strings.HasPrefix(cmd, "/goal\n") || strings.HasPrefix(cmd, "/goal\t") {
-				s.handleGoalCommand(strings.TrimSpace(cmd[len("/goal"):]), uuid)
-				return
-			}
-			// `/context` / `/usage`：Codex 没有对应的本地命令输出，用已收到的
-			// tokenUsage 自己拼一段可读摘要（不发给模型，也不写进用户气泡）。
-			if cmd == "/context" || cmd == "/usage" {
-				s.emitLocalInfo(cmd, uuid)
-				return
-			}
+			return
+		}
+		// `/goal ...`：claude 本地命令 → Codex 的 thread/goal/set|clear|get。
+		if cmd == "/goal" || strings.HasPrefix(cmd, "/goal ") || strings.HasPrefix(cmd, "/goal\n") || strings.HasPrefix(cmd, "/goal\t") {
+			s.handleGoalCommand(strings.TrimSpace(cmd[len("/goal"):]), uuid)
+			return
+		}
+		// `/context` / `/usage`：Codex 没有对应的本地命令输出，用已收到的
+		// tokenUsage 自己拼一段可读摘要（不发给模型，也不写进用户气泡）。
+		if cmd == "/context" || cmd == "/usage" {
+			s.emitLocalInfo(cmd, uuid)
+			return
 		}
 	}
 	s.appendTranscript(map[string]any{
@@ -907,6 +912,9 @@ func (s *shim) emitLocalInfo(cmd, uuid string) {
 	last := s.lastUsage
 	total := s.threadTotal
 	cw := s.contextWindow
+	if s.contextWindowOverride > 0 {
+		cw = s.contextWindowOverride
+	}
 	model := s.model
 	s.mu.Unlock()
 	text := buildLocalInfo(cmd, model, last, total, cw)
@@ -2072,6 +2080,9 @@ func (s *shim) emitResult(subtype string, isError bool, text string, durationMs 
 	s.mu.Lock()
 	u := s.lastUsage
 	cw := s.contextWindow
+	if s.contextWindowOverride > 0 {
+		cw = s.contextWindowOverride
+	}
 	model := s.model
 	s.mu.Unlock()
 	input, cacheRead, cacheCreate, output := claudeUsageFields(u)
@@ -2326,6 +2337,9 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	// 自定义模型按默认窗口处理，压缩阈值会算错）。
 	if cw := strings.TrimSpace(os.Getenv("CLAUDE_CODE_MAX_CONTEXT_TOKENS")); cw != "" {
 		args = append(args, "-c", "model_context_window="+cw)
+		if n, err := strconv.Atoi(cw); err == nil && n > 0 {
+			s.contextWindowOverride = n
+		}
 	}
 	return args, true
 }
