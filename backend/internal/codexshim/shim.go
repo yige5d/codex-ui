@@ -174,6 +174,8 @@ type pendingPerm struct {
 	askIDs map[string]string
 	// permissions 仅在 kind=="permissions" 时使用：批准时原样授予申请的那份权限。
 	permissions json.RawMessage
+	// suggestions 非空时代替默认的空 permission_suggestions 发给前端。
+	suggestions []any
 }
 
 type tokenUsage struct {
@@ -1794,6 +1796,23 @@ func codexAnswersFromClaude(askIDs map[string]string, updatedInput json.RawMessa
 	return answers
 }
 
+// allowSessionSuggestions 让审批卡多出「本会话始终允许」按钮；Codex 的
+// command/fileChange 审批支持 acceptForSession / approved_for_session。
+func allowSessionSuggestions() []any {
+	return []any{map[string]any{"type": "allowSession"}}
+}
+
+// isAllowSessionReply 判断回包里的 updatedPermissions 是否是「本会话始终允许」。
+func isAllowSessionReply(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var v struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(raw, &v) == nil && v.Type == "allowSession"
+}
+
 func cloneRaw(raw json.RawMessage) json.RawMessage {
 	return append(json.RawMessage(nil), raw...)
 }
@@ -1815,6 +1834,10 @@ func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displa
 	s.permMu.Lock()
 	s.permPending[requestID] = perm
 	s.permMu.Unlock()
+	suggestions := perm.suggestions
+	if suggestions == nil {
+		suggestions = []any{}
+	}
 	s.emit(map[string]any{
 		"type":       "control_request",
 		"request_id": requestID,
@@ -1825,7 +1848,7 @@ func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displa
 			"description":            description,
 			"input":                  input,
 			"tool_use_id":            toolUseID,
-			"permission_suggestions": []any{},
+			"permission_suggestions": suggestions,
 		},
 	})
 }
@@ -1846,7 +1869,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if p.Command != nil {
 			cmd = *p.Command
 		}
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id)}, "Bash", "Bash", reason,
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), suggestions: allowSessionSuggestions()}, "Bash", "Bash", reason,
 			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.ItemID)
 	case "item/fileChange/requestApproval":
 		var p struct {
@@ -1860,7 +1883,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if p.GrantRoot != nil && *p.GrantRoot != "" {
 			input["grant_root"] = *p.GrantRoot
 		}
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id)}, "Edit", "文件修改", reason, input, p.ItemID)
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), suggestions: allowSessionSuggestions()}, "Edit", "文件修改", reason, input, p.ItemID)
 	case "item/tool/requestUserInput":
 		// Codex 的 request_user_input → claude 的 AskUserQuestion。
 		// 答案键两边不同：claude 用问题原文、Codex 用 question id，回包时按 askIDs 折回。
@@ -1885,7 +1908,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if len(p.Permissions) > 0 && string(p.Permissions) != "null" {
 			_ = json.Unmarshal(p.Permissions, &perms)
 		}
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "permissions", permissions: cloneRaw(p.Permissions)},
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "permissions", permissions: cloneRaw(p.Permissions), suggestions: allowSessionSuggestions()},
 			"PermissionRequest", "权限申请", reason,
 			map[string]any{"cwd": p.Cwd, "reason": reason, "permissions": perms}, p.ItemID)
 	case "execCommandApproval":
@@ -1900,7 +1923,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		_ = json.Unmarshal(params, &p)
 		reason := ptrString(p.Reason)
 		cmd := strings.Join(p.Command, " ")
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_exec"}, "Bash", "Bash", reason,
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_exec", suggestions: allowSessionSuggestions()}, "Bash", "Bash", reason,
 			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.CallID)
 	case "applyPatchApproval":
 		var p struct {
@@ -1914,7 +1937,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if len(p.FileChanges) > 0 && string(p.FileChanges) != "null" {
 			_ = json.Unmarshal(p.FileChanges, &changes)
 		}
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_patch"}, "Edit", "文件修改", reason,
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "legacy_patch", suggestions: allowSessionSuggestions()}, "Edit", "文件修改", reason,
 			map[string]any{"item_id": p.CallID, "reason": reason, "file_changes": changes}, p.CallID)
 	case "mcpServer/elicitation/request":
 		s.onMCPElicitation(id, params)
@@ -2006,9 +2029,10 @@ func (s *shim) handleControlResponse(line string) {
 		Response struct {
 			RequestID string `json:"request_id"`
 			Response  struct {
-				Behavior     string          `json:"behavior"`
-				Message      string          `json:"message"`
-				UpdatedInput json.RawMessage `json:"updatedInput"`
+				Behavior           string          `json:"behavior"`
+				Message            string          `json:"message"`
+				UpdatedInput       json.RawMessage `json:"updatedInput"`
+				UpdatedPermissions json.RawMessage `json:"updatedPermissions"`
 			} `json:"response"`
 		} `json:"response"`
 	}
@@ -2026,6 +2050,7 @@ func (s *shim) handleControlResponse(line string) {
 	}
 	resp := frame.Response.Response
 	allow := resp.Behavior == "allow"
+	forSession := isAllowSessionReply(resp.UpdatedPermissions)
 	// Codex 的审批回包不支持替换输入。「编辑后运行」改了内容就拒绝并明确告知，
 	// 绝不能把原命令照旧执行——那会让用户以为跑的是改过的那条。
 	if allow && perm.kind != "ask" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
@@ -2053,17 +2078,27 @@ func (s *shim) handleControlResponse(line string) {
 		if allow && len(perm.permissions) > 0 && string(perm.permissions) != "null" {
 			perms = json.RawMessage(cloneRaw(perm.permissions))
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"permissions": perms, "scope": "turn"})
+		scope := "turn"
+		if allow && forSession {
+			scope = "session"
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"permissions": perms, "scope": scope})
 	case "legacy_exec", "legacy_patch":
 		decision := any(map[string]any{"denied": map[string]any{"rejection": "User denied"}})
 		if allow {
 			decision = "approved"
+			if forSession {
+				decision = "approved_for_session"
+			}
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 	default:
 		decision := "decline"
 		if allow {
 			decision = "accept"
+			if forSession {
+				decision = "acceptForSession"
+			}
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 	}

@@ -456,6 +456,7 @@ export type PermissionSuggestion =
   | { type: "addRules"; rules?: { toolName: string; ruleContent?: string }[]; behavior?: string; destination?: string }
   | { type: "addDirectories"; directories?: string[]; destination?: string }
   | { type: "setMode"; mode?: string; destination?: string }
+  | { type: "allowSession" }
   | { type: string; [k: string]: unknown };
 
 export interface SessionInfo {

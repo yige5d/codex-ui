@@ -232,6 +232,18 @@ describe("PermissionPanel", () => {
     expect(onReply).toHaveBeenCalledWith({ allow: true });
   });
 
+  it("有 allowSession 建议时显示本会话始终允许", () => {
+    const onReply = vi.fn();
+    render(
+      <PermissionPanel
+        perm={perm({ permission_suggestions: [{ type: "allowSession" }] })}
+        onReply={onReply}
+      />,
+    );
+    fireEvent.click(screen.getByText("本会话始终允许"));
+    expect(onReply).toHaveBeenCalledWith({ allow: true, updatedPermissions: { type: "allowSession" } });
+  });
+
   it("有 setMode 建议时显示切模式", () => {
     const onReply = vi.fn();
     render(

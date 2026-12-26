@@ -345,3 +345,12 @@ func TestParseUserContentInlineDocument(t *testing.T) {
 		t.Fatalf("transcript 应保留原始内容块: %#v", transcript)
 	}
 }
+
+func TestIsAllowSessionReply(t *testing.T) {
+	if !isAllowSessionReply(json.RawMessage(`{"type":"allowSession"}`)) {
+		t.Fatal("allowSession 应被识别")
+	}
+	if isAllowSessionReply(json.RawMessage(`{"type":"setMode","mode":"x"}`)) || isAllowSessionReply(nil) {
+		t.Fatal("其它 updatedPermissions 不应识别为 allowSession")
+	}
+}
