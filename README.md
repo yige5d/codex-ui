@@ -140,8 +140,9 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；音频附件未映射）。
 - 非审批类 MCP elicitation（表单 / 链接）、MCP OAuth 登录流程与远程 MCP 连接器未映射；
   MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
-- Codex 原生 Thread 列表 / 重命名 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
-  分叉（`thread/fork`）未端到端验证。
+- Codex 原生 Thread 列表 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
+  分叉已映射到 `thread/fork`，但 Codex 只支持整条 thread 或按 turnId 截断，
+  「从某条回复分叉」目前会复制整条 thread 上下文。
 - 没有 ChatGPT 登录 / 账户额度 UI（使用 API 端点与密钥）。
 - 部分前端文案 / 图标仍保留 Claude 时期的命名（如 `/api/claude/*` 路由、设置里少量说明）。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
