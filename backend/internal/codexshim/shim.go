@@ -9,12 +9,15 @@ package codexshim
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,6 +26,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"codexui/backend/internal/codex"
 	"codexui/backend/internal/codexpolicy"
@@ -166,6 +170,7 @@ type shim struct {
 type pendingPerm struct {
 	codexID json.RawMessage
 	// kind 取值：""（命令/文件审批）、"mcp"（MCP 工具审批 elicitation）、
+	// "mcp_form"（MCP 标准 form elicitation → AskUserQuestion 卡片）、
 	// "ask"（模型提问 requestUserInput）、"permissions"（额外权限申请）、
 	// "legacy_exec" / "legacy_patch"（旧版 ReviewDecision 审批）。
 	// 回包形状随 kind 不同而不同（见 handleControlResponse）。
@@ -176,6 +181,9 @@ type pendingPerm struct {
 	// askIDs 仅在 kind=="ask" 时使用：claude 的 answers 以问题原文为键，
 	// Codex 的 answers 以 question id 为键。
 	askIDs map[string]string
+	// formMeta 仅在 kind=="mcp_form" 时使用：问题文本 → 表单字段元信息，
+	// 回包时据此把 claude 的 answers 还原成 MCP elicitation 的 content（含类型转换）。
+	formMeta map[string]formFieldMeta
 	// permissions 仅在 kind=="permissions" 时使用：批准时原样授予申请的那份权限。
 	permissions json.RawMessage
 	// suggestions 非空时代替默认的空 permission_suggestions 发给前端。
@@ -1987,14 +1995,18 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 	}
 }
 
-// onMCPElicitation 处理 Codex 的 MCP 工具审批（mcp_tool_call）与其它 elicitation。
-// 审批型转成 claude 的 can_use_tool 卡片；其余 elicitation 当前没有对应 UI，明确拒绝。
+// onMCPElicitation 处理 Codex 的 MCP elicitation：
+//   - `_meta.codex_approval_kind == "mcp_tool_call"` → MCP 工具审批卡片（can_use_tool）；
+//   - `mode == "form"` 且 requestedSchema 是合法对象表单 → AskUserQuestion 表单卡片；
+//   - `url` / `openai/form` / `openaiForm` / 其它 → 没有对应界面，明确拒绝并提示用户。
 func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 	var p struct {
-		ServerName string          `json:"serverName"`
-		Message    string          `json:"message"`
-		Mode       string          `json:"mode"`
-		Meta       json.RawMessage `json:"_meta"`
+		ServerName      string          `json:"serverName"`
+		Message         string          `json:"message"`
+		Mode            string          `json:"mode"`
+		Meta            json.RawMessage `json:"_meta"`
+		RequestedSchema json.RawMessage `json:"requestedSchema"`
+		URL             string          `json:"url"`
 	}
 	if json.Unmarshal(params, &p) != nil {
 		_ = s.client.RespondError(id, -32602, "bad elicitation params")
@@ -2009,19 +2021,712 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 	if len(p.Meta) > 0 {
 		_ = json.Unmarshal(p.Meta, &meta)
 	}
-	if meta.Kind != "mcp_tool_call" {
-		// 非审批类 elicitation（需要用户填表 / 打开链接）：没有对应界面，直接拒绝。
-		_ = s.client.Respond(id, map[string]any{"action": "decline"})
+	if meta.Kind == "mcp_tool_call" {
+		requestID := "codex-perm-" + newUUID()
+		input := meta.ToolParams
+		if len(input) == 0 || string(input) == "null" {
+			input = json.RawMessage(`{}`)
+		}
+		toolName := meta.ToolName
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp"},
+			"mcp__"+p.ServerName+"__"+toolName, toolName, p.Message, input, "")
 		return
 	}
-	requestID := "codex-perm-" + newUUID()
-	input := meta.ToolParams
-	if len(input) == 0 || string(input) == "null" {
-		input = json.RawMessage(`{}`)
+	if p.Mode == "form" {
+		questions, formMeta, err := mcpFormToQuestions(p.RequestedSchema)
+		if err != nil {
+			s.declineElicitation(id, fmt.Sprintf("MCP 服务 %s 的表单请求无法展示，已自动拒绝：%s", p.ServerName, err.Error()))
+			return
+		}
+		requestID := "codex-perm-" + newUUID()
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp_form", formMeta: formMeta},
+			"AskUserQuestion", "提问", p.Message, map[string]any{"questions": questions}, "mcp-form-"+p.ServerName)
+		return
 	}
-	toolName := meta.ToolName
-	s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp"},
-		"mcp__"+p.ServerName+"__"+toolName, toolName, p.Message, input, "")
+	notice := fmt.Sprintf("MCP 服务 %s 的 %s 模式交互请求当前不支持，已自动拒绝", p.ServerName, p.Mode)
+	switch p.Mode {
+	case "url":
+		u := truncateRunes(strings.TrimSpace(p.URL), 500)
+		if u != "" {
+			notice += "（需在浏览器打开的链接：" + u + "）"
+		}
+	case "openai/form", "openaiForm":
+		notice = fmt.Sprintf("MCP 服务 %s 的 %s 表单当前不支持，已自动拒绝", p.ServerName, p.Mode)
+	default:
+		if strings.TrimSpace(p.Mode) == "" {
+			notice = fmt.Sprintf("MCP 服务 %s 的未识别交互请求已自动拒绝", p.ServerName)
+		}
+	}
+	s.declineElicitation(id, notice)
+}
+
+// declineElicitation 以 decline 回包拒绝一条 MCP elicitation，并在界面上说明原因。
+// 回包里的 content 按 Codex schema 必须是 null（不能省成 {}）。
+func (s *shim) declineElicitation(id json.RawMessage, notice string) {
+	if strings.TrimSpace(notice) != "" {
+		s.emit(map[string]any{
+			"type": "system", "subtype": "error",
+			"content": truncateRunes(notice, maxFormNoticeLen),
+		})
+	}
+	_ = s.client.Respond(id, map[string]any{"action": "decline", "content": nil})
+}
+
+const (
+	maxFormFields      = 50
+	maxFormOptions     = 100
+	maxFormTextLen     = 2000
+	maxFormHeaderLen   = 120
+	maxFormLabelLen    = 200
+	maxFormDefaultLen  = 200
+	maxFormNoticeLen   = 1000
+	askSkipZHText      = "（用户跳过此题，按你的最佳判断继续）"
+	askSkipENText      = "(The user skipped this question; proceed with your best judgment)"
+	askNoSelectionText = "(no option selected)"
+)
+
+// formOption 是表单枚举的一个可选项。Label 是展示/回传的 key，Value 是还原回
+// MCP content 时使用的**原始类型值**（数字枚举要回数字，不能回字符串）。
+type formOption struct {
+	Label       string
+	Description string
+	Value       any
+}
+
+// formFieldMeta 记录一个表单字段的还原规则。
+// 问题文本本身不作为字段名（它可能被追问/去重改写），以 Name 为准。
+type formFieldMeta struct {
+	Name       string
+	Kind       string // string / number / integer / boolean / enum / array
+	Required   bool
+	Multi      bool
+	ItemKind   string // Multi 时 items 的类型：string / number / integer / boolean / enum
+	Options    []formOption
+	Min        *float64
+	Max        *float64
+	MinLen     *int
+	MaxLen     *int
+	defaultTxt string
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	if max == 1 {
+		return string(r[:1])
+	}
+	return string(r[:max-1]) + "…"
+}
+
+func rawJSONString(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return ""
+}
+
+func decodeFormObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil, false
+	}
+	return m, true
+}
+
+func decodeFormScalar(raw json.RawMessage) (any, bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return nil, false
+	}
+	switch v.(type) {
+	case string, float64, bool:
+		return v, true
+	}
+	return nil, false
+}
+
+func formScalarString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case json.Number:
+		return x.String()
+	}
+	return ""
+}
+
+func rawOptFloat(raw json.RawMessage) *float64 {
+	if len(raw) == 0 {
+		return nil
+	}
+	var v float64
+	if json.Unmarshal(raw, &v) != nil {
+		return nil
+	}
+	return &v
+}
+
+func rawOptInt(raw json.RawMessage) *int {
+	f := rawOptFloat(raw)
+	if f == nil {
+		return nil
+	}
+	v := int(*f)
+	return &v
+}
+
+func formDefaultHint(raw json.RawMessage) string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	switch x := v.(type) {
+	case string, bool, float64:
+		return truncateRunes(formScalarString(x), maxFormDefaultLen)
+	case []any:
+		parts := make([]string, 0, len(x))
+		for _, e := range x {
+			switch e.(type) {
+			case string, bool, float64:
+				parts = append(parts, formScalarString(e))
+			}
+		}
+		if len(parts) > 0 {
+			return truncateRunes(strings.Join(parts, "、"), maxFormDefaultLen)
+		}
+	}
+	return ""
+}
+
+func finalizeFormOptions(opts []formOption) ([]formOption, bool, error) {
+	if len(opts) == 0 {
+		return nil, true, errors.New("枚举没有可选项")
+	}
+	if len(opts) > maxFormOptions {
+		return nil, true, fmt.Errorf("选项过多（%d > %d）", len(opts), maxFormOptions)
+	}
+	used := map[string]bool{}
+	for i := range opts {
+		label := truncateRunes(opts[i].Label, maxFormLabelLen)
+		if used[label] {
+			for n := 2; ; n++ {
+				suffix := fmt.Sprintf(" #%d", n)
+				limit := maxFormLabelLen - utf8.RuneCountInString(suffix)
+				candidate := truncateRunes(opts[i].Label, limit) + suffix
+				if !used[candidate] {
+					label = candidate
+					break
+				}
+			}
+		}
+		used[label] = true
+		opts[i].Label = label
+		opts[i].Description = truncateRunes(opts[i].Description, maxFormLabelLen)
+	}
+	return opts, true, nil
+}
+
+// formOptionsFromSchema 从 schema 片段里认出枚举选项（enum / const / oneOf / anyOf）。
+// 返回的 bool 表示「schema 里声明了枚举约束」（即使内容非法，也应拒绝而不是当自由文本）。
+func formOptionsFromSchema(m map[string]json.RawMessage) ([]formOption, bool, error) {
+	if raw, ok := m["enum"]; ok {
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) != nil || len(arr) == 0 {
+			return nil, true, errors.New("enum 必须是非空数组")
+		}
+		var names []string
+		if nraw, ok := m["enumNames"]; ok {
+			_ = json.Unmarshal(nraw, &names)
+		}
+		opts := make([]formOption, 0, len(arr))
+		for i, item := range arr {
+			v, ok := decodeFormScalar(item)
+			if !ok {
+				return nil, true, errors.New("enum 含非标量值")
+			}
+			label := formScalarString(v)
+			if strings.TrimSpace(label) == "" {
+				label = "（空）"
+			}
+			opt := formOption{Label: label, Value: v}
+			if i < len(names) && strings.TrimSpace(names[i]) != "" {
+				opt.Description = names[i]
+			}
+			opts = append(opts, opt)
+		}
+		return finalizeFormOptions(opts)
+	}
+	if raw, ok := m["const"]; ok {
+		v, ok := decodeFormScalar(raw)
+		if !ok {
+			return nil, true, errors.New("const 不是标量")
+		}
+		label := formScalarString(v)
+		if strings.TrimSpace(label) == "" {
+			label = "（空）"
+		}
+		return finalizeFormOptions([]formOption{{Label: label, Value: v}})
+	}
+	for _, key := range []string{"oneOf", "anyOf"} {
+		raw, ok := m[key]
+		if !ok {
+			continue
+		}
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) != nil || len(arr) == 0 {
+			return nil, true, fmt.Errorf("%s 必须是非空数组", key)
+		}
+		opts := make([]formOption, 0, len(arr))
+		for _, item := range arr {
+			im, ok := decodeFormObject(item)
+			if !ok {
+				return nil, true, fmt.Errorf("%s 的选项必须是对象", key)
+			}
+			constRaw, hasConst := im["const"]
+			if !hasConst {
+				if eraw, ok := im["enum"]; ok {
+					var earr []json.RawMessage
+					if json.Unmarshal(eraw, &earr) == nil && len(earr) == 1 {
+						constRaw, hasConst = earr[0], true
+					}
+				}
+			}
+			if !hasConst {
+				return nil, true, fmt.Errorf("%s 的选项缺少 const", key)
+			}
+			v, ok := decodeFormScalar(constRaw)
+			if !ok {
+				return nil, true, fmt.Errorf("%s 的 const 不是标量", key)
+			}
+			label := formScalarString(v)
+			if strings.TrimSpace(label) == "" {
+				label = "（空）"
+			}
+			desc := rawJSONString(im["title"])
+			if strings.TrimSpace(desc) == "" {
+				desc = rawJSONString(im["description"])
+			}
+			opts = append(opts, formOption{Label: label, Description: desc, Value: v})
+		}
+		return finalizeFormOptions(opts)
+	}
+	return nil, false, nil
+}
+
+func parseFormProperty(name string, raw json.RawMessage, required bool) (formFieldMeta, error) {
+	m, ok := decodeFormObject(raw)
+	if !ok {
+		return formFieldMeta{}, fmt.Errorf("字段 %s 的 schema 不是对象", name)
+	}
+	f := formFieldMeta{
+		Name:     name,
+		Required: required,
+		Min:      rawOptFloat(m["minimum"]),
+		Max:      rawOptFloat(m["maximum"]),
+		MinLen:   rawOptInt(m["minLength"]),
+		MaxLen:   rawOptInt(m["maxLength"]),
+	}
+	if defRaw, ok := m["default"]; ok {
+		f.defaultTxt = formDefaultHint(defRaw)
+	}
+	typ := rawJSONString(m["type"])
+	if typ == "array" {
+		f.Kind = "array"
+		f.Multi = true
+		f.ItemKind = "string"
+		if itemRaw, ok := m["items"]; ok && len(bytes.TrimSpace(itemRaw)) > 0 && string(bytes.TrimSpace(itemRaw)) != "null" {
+			im, ok := decodeFormObject(itemRaw)
+			if !ok {
+				return formFieldMeta{}, fmt.Errorf("字段 %s 的 items 不是对象", name)
+			}
+			itemOpts, hasOpts, err := formOptionsFromSchema(im)
+			if err != nil {
+				return formFieldMeta{}, fmt.Errorf("字段 %s: %v", name, err)
+			}
+			if hasOpts {
+				f.ItemKind = "enum"
+				f.Options = itemOpts
+				return f, nil
+			}
+			ityp := rawJSONString(im["type"])
+			switch ityp {
+			case "", "string":
+				f.ItemKind = "string"
+			case "number", "integer", "boolean":
+				f.ItemKind = ityp
+			default:
+				return formFieldMeta{}, fmt.Errorf("字段 %s 的数组项类型 %q 不受支持", name, ityp)
+			}
+		}
+		return f, nil
+	}
+	opts, hasOpts, err := formOptionsFromSchema(m)
+	if err != nil {
+		return formFieldMeta{}, fmt.Errorf("字段 %s: %v", name, err)
+	}
+	if hasOpts {
+		f.Kind = "enum"
+		f.Options = opts
+		return f, nil
+	}
+	switch typ {
+	case "boolean":
+		f.Kind = "boolean"
+	case "number", "integer":
+		f.Kind = typ
+	case "", "string":
+		f.Kind = "string"
+	default:
+		return formFieldMeta{}, fmt.Errorf("字段 %s 的类型 %q 不受支持", name, typ)
+	}
+	return f, nil
+}
+
+func uniqueFormQuestion(base, prop string, used map[string]bool) string {
+	candidate := truncateRunes(base, maxFormTextLen)
+	if !used[candidate] {
+		used[candidate] = true
+		return candidate
+	}
+	suffix := "（" + prop + "）"
+	candidate = truncateRunes(base, maxFormTextLen-utf8.RuneCountInString(suffix)) + suffix
+	for n := 2; used[candidate]; n++ {
+		suffix = fmt.Sprintf("（%s #%d）", prop, n)
+		candidate = truncateRunes(base, maxFormTextLen-utf8.RuneCountInString(suffix)) + suffix
+	}
+	used[candidate] = true
+	return candidate
+}
+
+func formQuestionOptions(f formFieldMeta) []map[string]any {
+	out := make([]map[string]any, 0)
+	if f.Kind == "boolean" {
+		return append(out,
+			map[string]any{"label": "是", "description": "true"},
+			map[string]any{"label": "否", "description": "false"},
+		)
+	}
+	if f.Kind == "enum" || (f.Multi && f.ItemKind == "enum") {
+		for _, o := range f.Options {
+			out = append(out, map[string]any{"label": o.Label, "description": o.Description})
+		}
+	}
+	return out
+}
+
+// mcpFormToQuestions 把 MCP 标准 elicitation 的 requestedSchema 转成 claude
+// AskUserQuestion 的 questions，并返回「问题文本 → 字段还原元信息」。
+// 每个字段一题；选项只给枚举/布尔，其余是自由输入（空 options）。
+// schema 非法或超出上限时返回错误，调用方应 decline。
+func mcpFormToQuestions(schemaRaw json.RawMessage) ([]map[string]any, map[string]formFieldMeta, error) {
+	if len(bytes.TrimSpace(schemaRaw)) == 0 || string(bytes.TrimSpace(schemaRaw)) == "null" {
+		return nil, nil, errors.New("缺少 requestedSchema")
+	}
+	m, ok := decodeFormObject(schemaRaw)
+	if !ok {
+		return nil, nil, errors.New("requestedSchema 不是对象")
+	}
+	if typ := rawJSONString(m["type"]); typ != "" && typ != "object" {
+		return nil, nil, fmt.Errorf("requestedSchema 的 type %q 不是 object", typ)
+	}
+	propsRaw, ok := m["properties"]
+	if !ok {
+		return nil, nil, errors.New("requestedSchema 缺少 properties")
+	}
+	props, ok := decodeFormObject(propsRaw)
+	if !ok || len(props) == 0 {
+		return nil, nil, errors.New("requestedSchema.properties 为空")
+	}
+	if len(props) > maxFormFields {
+		return nil, nil, fmt.Errorf("表单字段过多（%d > %d）", len(props), maxFormFields)
+	}
+	required := map[string]bool{}
+	if reqRaw, ok := m["required"]; ok {
+		var names []string
+		if json.Unmarshal(reqRaw, &names) == nil {
+			for _, n := range names {
+				required[n] = true
+			}
+		}
+	}
+	names := make([]string, 0, len(props))
+	for name := range props {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	questions := make([]map[string]any, 0, len(names))
+	meta := make(map[string]formFieldMeta, len(names))
+	used := map[string]bool{}
+	for _, name := range names {
+		propRaw := props[name]
+		pm, _ := decodeFormObject(propRaw)
+		title := strings.TrimSpace(rawJSONString(pm["title"]))
+		desc := strings.TrimSpace(rawJSONString(pm["description"]))
+		f, err := parseFormProperty(name, propRaw, required[name])
+		if err != nil {
+			return nil, nil, err
+		}
+		base := desc
+		if base == "" {
+			base = title
+		}
+		if base == "" {
+			base = name
+		}
+		if base == "" {
+			base = name
+		}
+		if f.defaultTxt != "" {
+			hint := "（默认：" + f.defaultTxt + "）"
+			base = truncateRunes(base, maxFormTextLen-utf8.RuneCountInString(hint)) + hint
+		}
+		question := uniqueFormQuestion(base, name, used)
+		header := title
+		if header == "" {
+			header = name
+		}
+		header = truncateRunes(header, maxFormHeaderLen)
+		questions = append(questions, map[string]any{
+			"question":    question,
+			"header":      header,
+			"multiSelect": f.Multi,
+			"options":     formQuestionOptions(f),
+		})
+		meta[question] = f
+	}
+	return questions, meta, nil
+}
+
+func isFormSkipText(s string) bool {
+	switch strings.TrimSpace(s) {
+	case askSkipZHText, askSkipENText, askNoSelectionText, "(notes only)":
+		return true
+	}
+	return false
+}
+
+func decodeFormAnswer(raw json.RawMessage) ([]string, bool, error) {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return []string{s}, false, nil
+	}
+	var arr []json.RawMessage
+	if json.Unmarshal(raw, &arr) == nil {
+		out := make([]string, 0, len(arr))
+		for _, item := range arr {
+			var str string
+			if json.Unmarshal(item, &str) == nil {
+				out = append(out, str)
+				continue
+			}
+			var num float64
+			if json.Unmarshal(item, &num) == nil && !math.IsNaN(num) && !math.IsInf(num, 0) {
+				out = append(out, strconv.FormatFloat(num, 'f', -1, 64))
+				continue
+			}
+			return nil, true, errors.New("答案数组含非字符串项")
+		}
+		return out, true, nil
+	}
+	return nil, false, errors.New("答案既不是字符串也不是数组")
+}
+
+func convertFormScalar(kind, answer string, f formFieldMeta) (any, error) {
+	switch kind {
+	case "boolean":
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "是", "true", "yes", "y", "1":
+			return true, nil
+		case "否", "false", "no", "n", "0":
+			return false, nil
+		}
+		return nil, fmt.Errorf("不是有效的布尔值：%q", answer)
+	case "enum":
+		for _, o := range f.Options {
+			if o.Label == answer {
+				return o.Value, nil
+			}
+		}
+		for _, o := range f.Options {
+			if formScalarString(o.Value) == answer {
+				return o.Value, nil
+			}
+		}
+		return nil, fmt.Errorf("不是有效选项：%q", answer)
+	case "number", "integer":
+		s := strings.TrimSpace(answer)
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("不是有效数字：%q", answer)
+		}
+		if f.Min != nil && v < *f.Min {
+			return nil, fmt.Errorf("数值 %v 小于最小值 %v", v, *f.Min)
+		}
+		if f.Max != nil && v > *f.Max {
+			return nil, fmt.Errorf("数值 %v 大于最大值 %v", v, *f.Max)
+		}
+		if kind == "integer" {
+			if math.Trunc(v) != v {
+				return nil, fmt.Errorf("不是有效整数：%q", answer)
+			}
+			if v > math.MaxInt64 || v < math.MinInt64 {
+				return nil, fmt.Errorf("整数超出范围：%q", answer)
+			}
+			return int64(v), nil
+		}
+		return v, nil
+	case "string":
+		n := utf8.RuneCountInString(answer)
+		if f.MinLen != nil && n < *f.MinLen {
+			return nil, fmt.Errorf("长度 %d 小于最小长度 %d", n, *f.MinLen)
+		}
+		if f.MaxLen != nil && n > *f.MaxLen {
+			return nil, fmt.Errorf("长度 %d 大于最大长度 %d", n, *f.MaxLen)
+		}
+		return answer, nil
+	}
+	return nil, fmt.Errorf("不支持的类型 %q", kind)
+}
+
+// convertFormAnswer 把一题的 claude 答案还原成字段值。第二个返回值 false 表示
+// 该字段可选且用户跳过（content 里省略这个键）。
+func convertFormAnswer(f formFieldMeta, raw json.RawMessage) (any, bool, error) {
+	vals, isArray, err := decodeFormAnswer(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	if f.Multi {
+		if !isArray {
+			if len(vals) == 0 || isFormSkipText(vals[0]) || strings.TrimSpace(vals[0]) == "" {
+				if f.Required {
+					return nil, false, errors.New("必填的多选字段被跳过")
+				}
+				return nil, false, nil
+			}
+			vals = []string{vals[0]}
+		}
+		out := make([]any, 0, len(vals))
+		for _, v := range vals {
+			s := strings.TrimSpace(v)
+			if s == "" || isFormSkipText(s) {
+				continue
+			}
+			itemKind := f.ItemKind
+			if itemKind == "" {
+				itemKind = "string"
+			}
+			// 多选枚举每个元素都要按 label 还原成原始类型值。
+			itemField := f
+			if itemKind != "enum" {
+				itemField.Min, itemField.Max, itemField.MinLen, itemField.MaxLen = nil, nil, nil, nil
+			}
+			converted, err := convertFormScalar(itemKind, s, itemField)
+			if err != nil {
+				return nil, false, err
+			}
+			out = append(out, converted)
+		}
+		if len(out) == 0 {
+			if f.Required {
+				return nil, false, errors.New("必填的多选字段为空")
+			}
+			return nil, false, nil
+		}
+		return out, true, nil
+	}
+	answer := ""
+	if len(vals) > 0 {
+		answer = vals[0]
+	}
+	trimmed := strings.TrimSpace(answer)
+	if isFormSkipText(trimmed) || trimmed == "" {
+		if !f.Required {
+			return nil, false, nil
+		}
+		// 必填的字符串字段仍按原答案文本发送（占位文本/空串）；
+		// 其它类型没法把占位文本转成合法值，只能拒绝。
+		if f.Kind == "string" {
+			if isFormSkipText(trimmed) {
+				return answer, true, nil
+			}
+			return "", true, nil
+		}
+		return nil, false, errors.New("必填字段被跳过或为空")
+	}
+	if f.Kind == "string" {
+		// 传原文（不 trim）以保持用户输入；minLength/maxLength 校验在 convertFormScalar 里。
+		converted, err := convertFormScalar("string", answer, f)
+		if err != nil {
+			return nil, false, err
+		}
+		return converted, true, nil
+	}
+	converted, err := convertFormScalar(f.Kind, trimmed, f)
+	if err != nil {
+		return nil, false, err
+	}
+	return converted, true, nil
+}
+
+// mcpFormContentFromAnswers 把 AskUserQuestion 回包的 updatedInput 还原成
+// MCP elicitation 的 content（{<属性名>: <类型化值>}）。
+// 可选字段被跳过时省略该键；必填缺失/无法转换返回错误（调用方回 decline）。
+func mcpFormContentFromAnswers(meta map[string]formFieldMeta, updatedInput json.RawMessage) (map[string]any, error) {
+	content := map[string]any{}
+	if len(meta) == 0 {
+		return content, nil
+	}
+	if len(bytes.TrimSpace(updatedInput)) == 0 {
+		return nil, errors.New("缺少 updatedInput")
+	}
+	var ui struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	if err := json.Unmarshal(updatedInput, &ui); err != nil {
+		return nil, fmt.Errorf("解析 updatedInput 失败: %v", err)
+	}
+	questions := make([]string, 0, len(meta))
+	for q := range meta {
+		questions = append(questions, q)
+	}
+	sort.Strings(questions)
+	for _, q := range questions {
+		f := meta[q]
+		raw, ok := ui.Answers[q]
+		if !ok {
+			if f.Required {
+				return nil, fmt.Errorf("缺少必填字段 %s 的回答", f.Name)
+			}
+			continue
+		}
+		val, include, err := convertFormAnswer(f, raw)
+		if err != nil {
+			return nil, fmt.Errorf("字段 %s: %v", f.Name, err)
+		}
+		if include {
+			content[f.Name] = val
+		}
+	}
+	return content, nil
 }
 
 // answerValues 把 claude AskUserQuestion 的单个答案（字符串或数组）折成 Codex
@@ -2094,7 +2799,7 @@ func (s *shim) handleControlResponse(line string) {
 	forSession := isAllowSessionReply(resp.UpdatedPermissions)
 	// Codex 的审批回包不支持替换输入。「编辑后运行」改了内容就拒绝并明确告知，
 	// 绝不能把原命令照旧执行——那会让用户以为跑的是改过的那条。
-	if allow && perm.kind != "ask" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
+	if allow && perm.kind != "ask" && perm.kind != "mcp_form" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
 		allow = false
 		s.emit(map[string]any{
 			"type": "system", "subtype": "error",
@@ -2114,6 +2819,21 @@ func (s *shim) handleControlResponse(line string) {
 			answers = codexAnswersFromClaude(perm.askIDs, resp.UpdatedInput)
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"answers": answers})
+	case "mcp_form":
+		if !allow {
+			_ = s.client.Respond(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			break
+		}
+		content, err := mcpFormContentFromAnswers(perm.formMeta, resp.UpdatedInput)
+		if err != nil {
+			s.emit(map[string]any{
+				"type": "system", "subtype": "error",
+				"content": "MCP 表单答案无法转换，已自动拒绝：" + err.Error(),
+			})
+			_ = s.client.Respond(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			break
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"action": "accept", "content": content})
 	case "permissions":
 		perms := any(map[string]any{})
 		if allow && len(perm.permissions) > 0 && string(perm.permissions) != "null" {
@@ -2157,6 +2877,8 @@ func (s *shim) cancelPendingApprovals() {
 			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel"})
 		case "ask":
 			_ = s.client.Respond(perm.codexID, map[string]any{"answers": map[string]any{}})
+		case "mcp_form":
+			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel", "content": nil})
 		case "permissions":
 			_ = s.client.Respond(perm.codexID, map[string]any{"permissions": map[string]any{}, "scope": "turn"})
 		case "legacy_exec", "legacy_patch":
