@@ -94,9 +94,10 @@ describe("SchedulePage", () => {
   // 必须 stub 几何才走得到那一支，那条用例放在 `common/TimeInput.test.tsx` 里
   // （离被测组件更近，也不会因为这里多一层 Dialog 而绕）。
 
-  // 会话设置（模型 / 推理 / 权限 / 模式）是逐任务的，与 BOT 的默认设置同一个形状：
-  // 定时任务投递时没人看着，这几项必须在建任务时定下来。
-  it("编辑器里能设模型、权限档位与会话模式", () => {
+  // 会话设置（模型 / 推理 / 权限）是逐任务的，与 BOT 的默认设置同一个形状：
+  // 定时任务投递时没人看着，这几项必须在建任务时定下来。会话模式对 Codex 没有
+  // 等价语义（ADR-0003），已不再展示。
+  it("编辑器里能设模型、权限档位，且不再有会话模式下拉", () => {
     useAppStore.setState({
       settings: {
         providers: [
@@ -127,8 +128,7 @@ describe("SchedulePage", () => {
     // 推理等级跟「实际会用哪个模型」走：没显式选模型时也渲染（与 BOT 页同一条）。
     expect(within(dialog).getByRole("button", { name: "推理等级" })).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "权限档位" })).toBeTruthy();
-    // 会话模式是标准 / 极简 / 聊天三档下拉（不再是「极简」一颗开关）。
-    expect(within(dialog).getByRole("button", { name: "会话模式" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "会话模式" })).toBeNull();
   });
 
   // 页头「新建」是主题色按钮（编辑动作都进了弹窗页脚）；旁边那颗「刷新」是兜底

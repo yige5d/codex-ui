@@ -269,25 +269,6 @@ export function BotForm({
             />
           </label>
         )}
-        <label className="block rounded-lg border border-line px-3 py-2">
-          <span className="mb-1 block text-[12px] text-ink">{t("会话模式", "Session mode")}</span>
-          <span className="mb-1.5 block text-[10.5px] text-muted">
-            {t(
-              "极简模式不加载 MCP 与项目指令；聊天模式只有联网搜索、不读写工作区文件。都适合问答类聊天。",
-              "Minimal skips MCP and project instructions; Chat has web search only, with no workspace files. Both suit Q&A chats.",
-            )}
-          </span>
-          <Select
-            value={d.mode ?? ""}
-            ariaLabel={t("会话模式", "Session mode")}
-            options={[
-              { value: "", label: t("标准模式", "Standard") },
-              { value: "minimal", label: t("极简模式", "Minimal") },
-              { value: "chat", label: t("聊天模式", "Chat") },
-            ]}
-            onChange={(v) => setDefaults({ mode: v })}
-          />
-        </label>
 
         {/* 单聊里审批：能发卡片的平台发按钮，钉钉 / 微信以及多选 / 多题提问用文字回复。
             **群聊永远只提醒**，所以这里写的是「单聊」。 */}

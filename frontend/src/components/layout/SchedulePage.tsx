@@ -763,7 +763,7 @@ function Editor({
       {draft.targetKind === "conversation" ? (
         <p className="rounded-xl border border-line bg-panel/40 px-3 py-2 text-[11px] leading-relaxed text-muted">
           {t(
-            "会话设置沿用这条对话自己的（模型、推理等级、权限档位、会话模式），到点只是把内容投进去。",
+            "会话设置沿用这条对话自己的（模型、推理等级、权限档位），到点只是把内容投进去。",
             "This chat keeps its own settings (model, reasoning level, permission, session mode); the task only delivers the instruction.",
           )}
         </p>
@@ -840,19 +840,6 @@ function Editor({
                 })),
               ]}
               onChange={(v) => patchSettings({ permission_mode: v })}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[11px] text-muted">{t("会话模式", "Session mode")}</span>
-            <Select
-              value={s.mode ?? ""}
-              ariaLabel={t("会话模式", "Session mode")}
-              options={[
-                { value: "", label: t("标准模式", "Standard") },
-                { value: "minimal", label: t("极简模式（仅 Bash 与文件读写）", "Minimal (Bash and file tools only)") },
-                { value: "chat", label: t("聊天模式（仅联网搜索）", "Chat (web search only)") },
-              ]}
-              onChange={(v) => patchSettings({ mode: v })}
             />
           </label>
         </div>
