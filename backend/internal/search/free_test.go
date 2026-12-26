@@ -147,7 +147,7 @@ func TestFreeSearchDropsUnrelatedPage(t *testing.T) {
 }
 
 // 反爬之后要冷却：否则同一个已打标的出口 IP 会被每个新会话重新撞一遍
-// （`ccweb mcp-web` 是每会话一个子进程，冷却必须落盘）。
+// （`codexui mcp-web` 是每会话一个子进程，冷却必须落盘）。
 func TestFreeSearchCoolsDownAfterBotWall(t *testing.T) {
 	dir := resetCooldowns(t)
 	var ddgCalls int

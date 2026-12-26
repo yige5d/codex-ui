@@ -47,7 +47,7 @@ func TestSessionEcho(t *testing.T) {
 	}
 	defer s.Close()
 
-	if _, err := s.Write([]byte("printf 'ccweb-pty-ok\\n'\n")); err != nil {
+	if _, err := s.Write([]byte("printf 'codexui-pty-ok\\n'\n")); err != nil {
 		t.Fatalf("写入: %v", err)
 	}
 
@@ -59,7 +59,7 @@ func TestSessionEcho(t *testing.T) {
 			n, err := s.Read(buf)
 			if n > 0 {
 				b.Write(buf[:n])
-				if strings.Contains(b.String(), "ccweb-pty-ok") {
+				if strings.Contains(b.String(), "codexui-pty-ok") {
 					out <- b.String()
 					return
 				}
@@ -73,7 +73,7 @@ func TestSessionEcho(t *testing.T) {
 
 	select {
 	case got := <-out:
-		if !strings.Contains(got, "ccweb-pty-ok") {
+		if !strings.Contains(got, "codexui-pty-ok") {
 			t.Fatalf("输出 = %q", got)
 		}
 	case <-time.After(8 * time.Second):
@@ -140,7 +140,7 @@ func TestShellEnvKeepsUserLocale(t *testing.T) {
 }
 
 func TestAgentEnvScrubsCredentialsAndPinsInteractiveDefaults(t *testing.T) {
-	t.Setenv("CCWEB_DATA_DIR", "/data")
+	t.Setenv("CODEXUI_DATA_DIR", "/data")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-test")
 	t.Setenv("CLAUDE_CODE_FOO", "x")
 	t.Setenv("TRIM_API_TOKEN", "host-secret")
@@ -153,7 +153,7 @@ func TestAgentEnvScrubsCredentialsAndPinsInteractiveDefaults(t *testing.T) {
 			got[k] = v
 		}
 	}
-	for _, key := range []string{"CCWEB_DATA_DIR", "ANTHROPIC_API_KEY", "CLAUDE_CODE_FOO", "TRIM_API_TOKEN"} {
+	for _, key := range []string{"CODEXUI_DATA_DIR", "ANTHROPIC_API_KEY", "CLAUDE_CODE_FOO", "TRIM_API_TOKEN"} {
 		if _, ok := got[key]; ok {
 			t.Fatalf("AgentEnv 不应保留 %s", key)
 		}

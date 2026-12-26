@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/attachstore"
+	"codexui/backend/internal/attachstore"
 )
 
 // serverWithAttachments 造一个带草稿附件存储的测试服务器。
@@ -309,7 +309,7 @@ func TestDraftAttachment未装配时返回503(t *testing.T) {
 }
 
 func TestDraftAttachment索引落在数据目录下(t *testing.T) {
-	// 存储目录由装配层决定（<CCWEB_DATA_DIR>/attachments）；这条测试钉住的是
+	// 存储目录由装配层决定（<CODEXUI_DATA_DIR>/attachments）；这条测试钉住的是
 	// 「HTTP 层不自己算路径」——换目录只改 main.go 一处。
 	dir := t.TempDir()
 	store := attachstore.New(dir, 30*24*time.Hour)

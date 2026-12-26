@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/history"
 )
 
 // forge-bindings.json 结构：

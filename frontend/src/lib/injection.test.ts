@@ -69,7 +69,7 @@ describe("injectRowGroups", () => {
     const groups = injectRowGroups([
       item({ id: "a", injectType: "environment" }),
       item({ id: "b", injectType: "model" }),
-      item({ id: "c", injectType: "mcp_instructions_delta", names: ["ccweb-browser"] }),
+      item({ id: "c", injectType: "mcp_instructions_delta", names: ["codexui-browser"] }),
       item({ id: "d", injectType: "skill_listing", names: ["x", "y"] }),
       item({ id: "e", injectType: "instructions", names: ["/w/AGENTS.md"] }),
       item({ id: "f", injectType: "agent_listing_delta", names: ["claude"] }),

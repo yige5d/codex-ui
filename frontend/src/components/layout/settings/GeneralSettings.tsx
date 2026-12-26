@@ -372,7 +372,7 @@ export function GeneralSettings() {
           <SettingRow
             stacked
             title={t("访问令牌", "Access token")}
-            desc={t("后端启用了 CCWEB_AUTH_TOKEN。令牌只保存在本浏览器。", "The backend requires CCWEB_AUTH_TOKEN. The token is stored only in this browser.")}
+            desc={t("后端启用了 CODEXUI_AUTH_TOKEN。令牌只保存在本浏览器。", "The backend requires CODEXUI_AUTH_TOKEN. The token is stored only in this browser.")}
           >
             <div className="flex gap-2">
               {/* 明文显示：令牌要自己核对粘贴结果，遮成圆点反而没法确认。
@@ -383,7 +383,7 @@ export function GeneralSettings() {
                 value={token}
                 onChange={(e) => setTokenDraft(e.target.value)}
                 className={`min-w-0 flex-1 font-mono ${SETTINGS_INPUT}`}
-                placeholder="CCWEB_AUTH_TOKEN"
+                placeholder="CODEXUI_AUTH_TOKEN"
               />
               <button
                 type="button"

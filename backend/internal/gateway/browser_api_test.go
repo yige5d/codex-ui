@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/mcp"
 )
 
 // 注册出来的配置必须能被 claude 直接跑起来：命令是本二进制的绝对路径、
 // 子命令是 mcp-browser、环境里带运行时目录，且常驻工具表（否则模型只看到一串
-// mcp__ccweb-browser__browser_open 的名字，认不出它是「打开网页」）。
+// mcp__codexui-browser__browser_open 的名字，认不出它是「打开网页」）。
 func TestEnsureBrowserMCPRegistersUserLevelServer(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	withMcp(t, srv)
@@ -40,7 +40,7 @@ func TestEnsureBrowserMCPRegistersUserLevelServer(t *testing.T) {
 	if len(got.Args) != 1 || got.Args[0] != "mcp-browser" {
 		t.Fatalf("args = %v", got.Args)
 	}
-	if got.Env["CCWEB_BROWSER_DIR"] != dir {
+	if got.Env["CODEXUI_BROWSER_DIR"] != dir {
 		t.Fatalf("env = %v", got.Env)
 	}
 
@@ -71,7 +71,7 @@ func TestEnsureBrowserMCPUpdatesChangedEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
-	if got.Env["CCWEB_BROWSER_DIR"] != srv.d.Cfg.BrowserDir {
+	if got.Env["CODEXUI_BROWSER_DIR"] != srv.d.Cfg.BrowserDir {
 		t.Fatalf("env 没跟着改: %v", got.Env)
 	}
 }

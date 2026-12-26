@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/settings"
 )
 
 // handleGetSettings 返回脱敏后的配置（密钥不回传）。
@@ -58,7 +58,7 @@ func (s *Server) applySettings(p settings.Patch) (settings.Public, error) {
 	}
 	// 转录保留期还要同步进 claude 的用户级 settings.json：`--settings` 只作用于我们
 	// 起的进程，用户自己开终端跑 `claude` 的那个看不到它、会退回 CLI 默认的 30 天，
-	// 而 sweep 是**全局**的——它会把 ccweb 的转录一起按 30 天删掉。
+	// 而 sweep 是**全局**的——它会把 codexui 的转录一起按 30 天删掉。
 	// 写失败只影响「终端裸跑的那条路」，不能让面板上的保存失败（见 applyUserRetention）。
 	if p.CleanupPeriodDays != nil {
 		if err := applyUserRetention(s.d.Cfg.ClaudeHome, *p.CleanupPeriodDays); err != nil {

@@ -117,7 +117,7 @@ src/
   lib/browserUrl.ts   右侧栏「浏览器」标签的地址归一化：只放行 http(s)、没写协议时
                       域名补 https / IP 与本机补 http、拒绝本应用同源地址（canFrameUrl）、
                       标签标题取主机名（纯函数；对话里的链接与 iframe src 都过它）
-  lib/browserTools.ts 内置浏览器十个工具（`mcp__ccweb-browser__*`）的入参解析：短名与
+  lib/browserTools.ts 内置浏览器十个工具（`mcp__codexui-browser__*`）的入参解析：短名与
                       工具清单（**与后端 browser_schema.go 一一对应**）、这一步的「目标」
                       （http(s) 链接 / 绝对文件路径 / 相对路径 / ref·selector 文字）、要填要执行的
                       原文、`key=value` 收尾参数、认不出的字段折成「其它参数」（纯函数）
@@ -151,7 +151,7 @@ src/
                        standaloneWebUrl = 当前 origin + baseurl，只在飞牛桌面 iframe 出现）
   lib/keyboardInset.ts 软键盘判定与底部安全区归零：可输入控件聚焦 + 视口矮过阈值 → 在
                        `<html>` 写 `data-keyboard-open`，`styles.css` 借此把
-                       `--ccweb-safe-bottom` 归零（见坑库 ui-motion-settings 规则 10.2）
+                       `--codexui-safe-bottom` 归零（见坑库 ui-motion-settings 规则 10.2）
   lib/mention.ts       输入框 `@` 引用语法：token 检测/格式化/替换/面包屑（纯函数，对齐 DSH grammar）
   lib/selectionQuote.ts 选中正文 → 引用 chip（`> ` 摘要/全文/序列化）+ 用户消息里的引用识别（纯函数）
   lib/composerValue.ts 输入框的混排内容模型：草稿 ↔ block 序列 ↔ 发出去的 prompt（纯函数）。
@@ -208,7 +208,7 @@ src/
                        / openReview.ts 改动卡打开本轮 diff 的 Context（与 ToolOpenFileContext 同形）
                        / DeliveredFilesCard（同一位置的第二张卡：「交付 N 个文件」，Office/图片/PDF
                          没有增删行，与改动卡上下排；数据来自 lib/deliveries，只认模型声明的
-                         mcp__ccweb__present_files，不按扩展名猜）
+                         mcp__codexui__present_files，不按扩展名猜）
                        / MentionMenu（@ 候选菜单）/ useMention（候选拉取、防抖与键盘仲裁）
                        / SelectionQuote（选中正文后浮出的「引用文本」：portal 浮层 + 选区定位，
                          只认 `data-quote-source` 里的选区；引用落到 store 的 quoteRequest）
@@ -274,7 +274,7 @@ src/
 - **不要用 `dangerouslySetInnerHTML`**，白屏兜底页也只能 `textContent`（规则 6）。
 - **用户可见文案走 `useT()`**，不要硬编码单语（规则 7）。
 - **强调色只用语义令牌 `bg-brand` 等陶土色系**，不要写死 slate/blue（规则 8、9）。
-- **移动端屏幕最下沿的横栏都要留底部安全区，统一读 `var(--ccweb-safe-bottom)`**（不要写
+- **移动端屏幕最下沿的横栏都要留底部安全区，统一读 `var(--codexui-safe-bottom)`**（不要写
   `env(safe-area-inset-bottom)`，规则 10）；该变量在两处清零：`md` 以上的右侧栏（规则 10.1）
   与软键盘弹起时全站（`lib/keyboardInset.ts` 写 `data-keyboard-open`，规则 10.2）。
 - **循环动画只有三处、都是「正在干活」的语汇**，`prefers-reduced-motion` 下静止；呼吸灯/pulse 禁止（规则 11）。
@@ -298,13 +298,13 @@ src/
   切回前台/网络恢复、`conversations.changed`。详见
   [conversation-flow](docs/pitfalls/conversation-flow.md)。
 - **`createSession` 只摆草稿态新对话页**（`openNewChatDraft()`：`activeId = null` + 写
-  `ccweb-new-chat` 标记），不 spawn、不生成 id；首条消息才由 `materializeNewChat` 落地。
+  `codexui-new-chat` 标记），不 spawn、不生成 id；首条消息才由 `materializeNewChat` 落地。
   好处：不白占常驻进程槽位、切模型/档位/模式无需 `restartSession`、不会提前写出 `--resume` 失败的幽灵记录。
   零 id 期间选择器只写本地状态（`store.newChatMode` / `newChatPermission` 等），随 `POST /api/session` 带上。
   **侧栏虚拟的「新对话」行**（`Sidebar.renderDraftRow`，由 `store.newChatDraft` 驱动）钉在当前工作区组首，
   不可拖拽/无菜单/搜索不摆；**不要往 `conversations` 塞假 `ConversationInfo`**。
-  `newChatDraft` 与 `ccweb-new-chat` 只在 `openNewChatDraft` / `setActive` 两处写（互斥于 `ccweb-active-session`）。
-  **`bootstrap` 只恢复 `ccweb-active-session` 里未归档的那条**（且先判 `ccweb-new-chat`），恢复不出
+  `newChatDraft` 与 `codexui-new-chat` 只在 `openNewChatDraft` / `setActive` 两处写（互斥于 `codexui-active-session`）。
+  **`bootstrap` 只恢复 `codexui-active-session` 里未归档的那条**（且先判 `codexui-new-chat`），恢复不出
   就摆新对话页；**没有「回落到当前工作区最近一条」**。
   `ensureSession` 只服务 `addWorkspace` / `removeWorkspace` 切工作区时接上该目录最近一条，
   **新对话页发消息不用它**（走 `materializeNewChat`）。
@@ -337,7 +337,7 @@ src/
   **新加侧栏行要复用 `.side-row`**，不要再写一遍这几条（`Sidebar.test` 锁住「工作区行
   与会话行都带这个类」）。
 - **展开状态是模块级偏好，不是组件 state**（`lib/workspaceExpand.ts`，key
-  `ccweb-workspace-expanded`，存**展开**的路径数组，只存本机、跨标签页同步）：
+  `codexui-workspace-expanded`，存**展开**的路径数组，只存本机、跨标签页同步）：
   移动端抽屉是 `{sidebarOpen && <Sidebar/>}`，关一次整个卸载，`useState` 里的展开集合
   随之归零——下次打开只剩「当前对话那一组」，用户刚展开的另一组一次次消失；桌面常驻
   实例与抽屉实例同时挂载，各持一份还会互相画不同的文件夹图。三条判定在
@@ -391,7 +391,7 @@ src/
   **新对话页上 `sendPrompt` 走 `materializeNewChat`**（不是 `ensureSession`）：后者的语义是
   「打开这个目录最近一条对话」，会把归档后输入的第一句话投进旧对话。
 - **右侧栏桌面全屏与分栏**：`RightSidebar` 的 `fullscreen` 只存浏览器
-  （`ccweb-right-fullscreen`），只在停靠（`docked`）时生效；全屏用 `fixed inset-0 w-full`
+  （`codexui-right-fullscreen`），只在停靠（`docked`）时生效；全屏用 `fixed inset-0 w-full`
   盖住对话区，对话区只 hidden 不卸载。分栏状态是 `tabs[].pane` + `activeA/activeB`，
   两栏各自一排标签、各自开始页；**标签内容层是平的**，按 `--split` 定位与显隐，
   跨栏移动/并栏只改 class → 终端不会重挂（否则 PTY 被杀）。`SPLIT_MIN_WIDTH=560`：
@@ -503,7 +503,7 @@ src/
 - **「复制 Session ID」已暂时下线**（`SHOW_COPY_SESSION_ID = false`）：`copySessionId` 与剪贴板失败
   回落保留未删（复制的是 UUID，也就是 `--resume`、转录文件名、`activeId`；与 CLI 多会话的「名字+6位ref」
   无关，容易误导成跨会话寻址）。在右侧栏终端手动接管要显式换 HOME：
-  `HOME=$CCWEB_DATA_DIR/claude $CCWEB_DATA_DIR/claude/versions/<版本>/claude --resume <id>`。
+  `HOME=$CODEXUI_DATA_DIR/claude $CODEXUI_DATA_DIR/claude/versions/<版本>/claude --resume <id>`。
 - **分叉会话**：菜单项 → `store.forkConversation(id, title)`（`POST /api/conversations/fork`），
   后端建好新会话并返回 id，前端 `refreshConversations()` 后直接 `openConversation(newId)`。
   标题**必须**由调用方给成「原名（N）」（`lib/forkTitle` 的 `forkTitle`）：fork 出来的转录
@@ -728,7 +728,7 @@ src/
 「提交」；`Enter` 继续 / `Shift+Enter` 换行，IME 组合期不拦（`nativeEvent.isComposing`）。草稿按 `request_id` 存 localStorage
 （`lib/askDrafts`），切对话 / 重载回来还在；提交成功、`permission.resolved`、中断、进程结束
 都要清掉。用户配了 `askUserQuestionTimeout` 时卡片顶部提示一句（值来自 `/api/info` 的
-`ask_question_timeout`）——**ccweb 不改用户设置**。历史回放交给 `AskQuestionCard`：从 result
+`ask_question_timeout`）——**codexui 不改用户设置**。历史回放交给 `AskQuestionCard`：从 result
 的 JSON 里认 `answers`，认不出就折叠显示原文。
 
 ## 6. 测试

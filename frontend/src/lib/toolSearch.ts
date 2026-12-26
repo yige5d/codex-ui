@@ -65,8 +65,8 @@ export function toolSearchMatches(item: ToolItem): string[] {
 }
 
 /**
- * MCP 工具全名拆成「服务名 + 工具名」（`mcp__ccweb-web__web_search` →
- * `ccweb-web` + `web_search`）；不是这个形状时返回 null，调用方原样显示。
+ * MCP 工具全名拆成「服务名 + 工具名」（`mcp__codexui-web__web_search` →
+ * `codexui-web` + `web_search`）；不是这个形状时返回 null，调用方原样显示。
  *
  * 与 `lib/tools.mcpShortName` 是同一套分隔约定，区别只在**这一份要服务名**：
  * 卡片每一行都要标出「这个工具来自哪个服务」，只看 `web_search` 分不清是内置搜索

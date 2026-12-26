@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // handleWeixinLoginStart 发起一次扫码登录，返回登录会话 id 与二维码内容。

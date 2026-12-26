@@ -230,12 +230,12 @@ func TestArgsToolRules(t *testing.T) {
 		t.Fatal("没有规则时不应带这两个参数")
 	}
 	args := Args(Options{
-		AllowedTools:    []string{"mcp__ccweb-web__web_search", "mcp__ccweb-web__web_fetch"},
+		AllowedTools:    []string{"mcp__codexui-web__web_search", "mcp__codexui-web__web_fetch"},
 		DisallowedTools: []string{"WebSearch", "WebFetch"},
 	})
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
-		"--allowedTools mcp__ccweb-web__web_search,mcp__ccweb-web__web_fetch",
+		"--allowedTools mcp__codexui-web__web_search,mcp__codexui-web__web_fetch",
 		"--disallowedTools WebSearch,WebFetch",
 	} {
 		if !strings.Contains(joined, want) {
@@ -304,7 +304,7 @@ func TestArgsMinimalKeepsPermissionPrompt(t *testing.T) {
 //   - `--append-system-prompt` 补住 `--bare` 下丢失的 MCP instructions。
 func TestArgsChat(t *testing.T) {
 	empty := ""
-	mcp := `{"mcpServers":{"ccweb-web":{"command":"/bin/ccweb","args":["mcp-web"]}}}`
+	mcp := `{"mcpServers":{"codexui-web":{"command":"/bin/codexui","args":["mcp-web"]}}}`
 	args := Args(Options{
 		Chat:               true,
 		ToolSet:            &empty,

@@ -1,8 +1,8 @@
 package manager
 
 import (
-	"ccweb/backend/internal/agent/process"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/agent/process"
+	"codexui/backend/internal/settings"
 	"slices"
 	"strings"
 )
@@ -22,7 +22,7 @@ const (
 	// 内置搜索这一个 MCP。
 	//
 	// 启动参数是 `--bare --tools "" --append-system-prompt <说明>`，再加一份只含
-	// `ccweb-web` 的 `--mcp-config` 与 `--strict-mcp-config`（见 process.Options.Chat）。
+	// `codexui-web` 的 `--mcp-config` 与 `--strict-mcp-config`（见 process.Options.Chat）。
 	// `--mcp-config` 那份由装配层给（manager.SetChatMCPConfig）：内置搜索被用户
 	// 「停用」时不给它，聊天模式就退化成「零工具」的纯对话。
 	//
@@ -217,21 +217,21 @@ func ResolveDefaultPermissionMode(current string, sandboxEnabled bool) string {
 var taskToolNames = []string{"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 
 // builtinTaskToolNames 是整套 CLI 内置任务清单工具（含旧的 TodoWrite）。
-// 用 ccweb MCP 的 todo_write 替代它们时，这些名字要进 --disallowedTools，
+// 用 codexui MCP 的 todo_write 替代它们时，这些名字要进 --disallowedTools，
 // 避免「整份快照」与「增量任务」两套清单同时被模型使用。
 var builtinTaskToolNames = []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 
-// mcpTodoWriteTool 是内置增强 MCP（`ccweb`）为任务清单提供的 alwaysLoad 工具。
-// 只在网关侧 ccweb 服务真的处于启用状态时才会出现在 allow 里。
-const mcpTodoWriteTool = "mcp__ccweb__todo_write"
+// mcpTodoWriteTool 是内置增强 MCP（`codexui`）为任务清单提供的 alwaysLoad 工具。
+// 只在网关侧 codexui 服务真的处于启用状态时才会出现在 allow 里。
+const mcpTodoWriteTool = "mcp__codexui__todo_write"
 
 // sessionToolRules 合并装配层的 allow / deny，并决定本会话的任务清单走哪一套：
 //
 //  1. 时间线已接管（装配层 deny 了 Todo / Tasks）：原样返回，不碰任务清单工具。
-//  2. 时间线未接管、且 ccweb MCP 的 todo_write 在 allow 里：由它替代 CLI 内置任务
+//  2. 时间线未接管、且 codexui MCP 的 todo_write 在 allow 里：由它替代 CLI 内置任务
 //     工具——内置那一套是 deferred 的，模型基本不会用，所以把它们加进 deny。
-//     第三个返回值 mcpTodo=true，调用方据此注入 CCWEB_TODO_WRITE。
-//  3. ccweb MCP 不在（被用户停用 / 注册失败）：回退旧行为，放行 CLI 内置任务工具。
+//     第三个返回值 mcpTodo=true，调用方据此注入 CODEXUI_TODO_WRITE。
+//  3. codexui MCP 不在（被用户停用 / 注册失败）：回退旧行为，放行 CLI 内置任务工具。
 //
 // 返回的切片都是新分配的，不改写 rules() 交回来的底层数组。
 func sessionToolRules(rules func(permissionMode string) (allow, deny []string), permissionMode string) (allow, deny []string, mcpTodo bool) {

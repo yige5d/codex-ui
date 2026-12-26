@@ -123,7 +123,7 @@ export interface ShortcutContext extends ShortcutDomContext {
 /** 决定「现在有哪些键该响」的 DOM 事实。纯读取，不改任何状态。 */
 export function shortcutDomContext(target: Element | null): ShortcutDomContext {
   const doc = target?.ownerDocument ?? (typeof document === "undefined" ? undefined : document);
-  const inTerminal = Boolean(target && typeof target.closest === "function" && target.closest(".ccweb-term"));
+  const inTerminal = Boolean(target && typeof target.closest === "function" && target.closest(".codexui-term"));
   if (!doc) return { inTerminal, blocked: false, desktop: false };
   // 浮层判定用 role 而不是某个 class：`Dialog` / `Menu` / `Select` / `UsageStats`
   // 与输入框的补全候选全都带 role，一处规则覆盖全部，也不用为了它去改 `Dialog`

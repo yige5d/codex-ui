@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/usagestat"
 )
 
 // usageScanInterval 是定时扫描的周期。

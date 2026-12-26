@@ -24,7 +24,7 @@ function sheet(over: Partial<XlsxSheet> = {}): XlsxSheet {
 /** 预览顶栏的插槽节点：`SheetTable` 用 portal 把按钮挂进来。 */
 function toolbarHost() {
   const host = document.createElement("div");
-  host.id = "ccweb-preview-toolbar-slot";
+  host.id = "codexui-preview-toolbar-slot";
   document.body.appendChild(host);
   return host;
 }

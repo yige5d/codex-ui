@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/envpath"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/envpath"
+	"codexui/backend/internal/netproxy"
 )
 
 // probeTimeout 是单次探测的总预算。MCP server 冷启动（npx 拉包）可能很慢，
@@ -211,7 +211,7 @@ func initializeRequest() map[string]any {
 		"params": map[string]any{
 			"protocolVersion": probeProtocolVersion,
 			"capabilities":    map[string]any{},
-			"clientInfo":      map[string]any{"name": "ccweb", "version": "1"},
+			"clientInfo":      map[string]any{"name": "codexui", "version": "1"},
 		},
 	}
 }

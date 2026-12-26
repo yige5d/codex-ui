@@ -79,8 +79,8 @@ interface Props {
   visible?: boolean;
 }
 
-const WIDTH_KEY = "ccweb-right-width";
-const FULLSCREEN_KEY = "ccweb-right-fullscreen";
+const WIDTH_KEY = "codexui-right-width";
+const FULLSCREEN_KEY = "codexui-right-fullscreen";
 
 /** 一份「对话作用域」的右侧栏：一排标签 + 两栏的选中项 + 分栏开关。 */
 interface Surface {
@@ -585,7 +585,7 @@ export function RightSidebar({ cwd, onClose, visible = true }: Props) {
       };
     }
     if (restoredState) {
-      // **分栏要用它自己的宽度接回来**：停靠宽度存在另一个键（`ccweb-right-width`，
+      // **分栏要用它自己的宽度接回来**：停靠宽度存在另一个键（`codexui-right-width`，
       // 默认 380），而 380 < `SPLIT_MIN_WIDTH`（560）——只把 `split` 置真不做别的，
       // 「放不下两栏就合回一栏」那条 effect 会立刻把它并掉，存档等于没存
       // （表现就是「分栏之后刷新，分栏没了」）。与 `splitOff` 同一条处理：撑到能放下。
@@ -2131,7 +2131,7 @@ export function RightSidebar({ cwd, onClose, visible = true }: Props) {
           也只是 460px 宽、盖在对话区上，`env(safe-area-inset-bottom)` 这时报的
           常常是宿主下边距（实测 45~50px）而不是 Home Indicator，留白就只是 Git
           底栏下面的一块空地。手机（< 768px）仍是全屏抽屉，照旧留 inset。
-          各面板读 `--ccweb-safe-bottom`，别再各自按宽度猜。 */}
+          各面板读 `--codexui-safe-bottom`，别再各自按宽度猜。 */}
       <aside
         data-right-dock={docked && !fullActive ? "docked" : "overlay"}
         className={`safe-top flex flex-col border-l border-line bg-canvas ${

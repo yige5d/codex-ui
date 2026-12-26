@@ -33,7 +33,7 @@ export interface InfoResponse {
   /**
    * 本次请求走的入口：unix socket / TCP 直连 / 调试通道。
    *
-   * `debug` 是 `--debug`（或 `CCWEB_DEBUG_ADDR`）开的临时入口：只绑回环、
+   * `debug` 是 `--debug`（或 `CODEXUI_DEBUG_ADDR`）开的临时入口：只绑回环、
    * **免访问密码**。前端据此在访问设置页挂一条提醒，并让「改密码后重新登录」
    * 那条逻辑跳过它（调试通道不认密码）。
    */
@@ -354,7 +354,7 @@ export interface AppState {
    * **虚拟的「新对话」行**——否则点了「+」之后工作区里什么都没有，看起来像没反应。
    * localStorage 不是 store 的一部分，读它不会触发重渲染。
    *
-   * 与 `ccweb-new-chat` 那个持久化标记**同一个事实的两份表示**：这个给本次渲染用，
+   * 与 `codexui-new-chat` 那个持久化标记**同一个事实的两份表示**：这个给本次渲染用，
    * 那个给刷新之后用；写入点只有 `openNewChatDraft` / `setActive` 两处，不会漂。
    */
   newChatDraft: boolean;
@@ -755,7 +755,7 @@ export interface AppState {
    *
    * 放 store 而不是 `AppShell` 的局部 state：设置 → 通用那一行也要能打开它，
    * 而设置抽屉是懒加载的一整棵子树，把开关当成 prop 一路传下去只为叫出一个
-   * 全局面板并不划算。**不落盘**（`ccweb-*` 里没有它）：这是个瞬时视图，
+   * 全局面板并不划算。**不落盘**（`codexui-*` 里没有它）：这是个瞬时视图，
    * 刷新之后重新按 `Mod+/` 就够了。
    */
   shortcutsOpen: boolean;

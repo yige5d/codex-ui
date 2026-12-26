@@ -18,11 +18,11 @@
    之后的那条错误（`ErrorBoundary` 管不到**同步抛在调度里**的异常——`Error: Minified
    React error #185` 就是这一类，症状是整页白屏 + 这张卡片，而错误本身只有一行不可读的
    文字）。所以卡片上有「复制诊断信息 / 展开诊断信息」：调用栈（截断 2400 字）、页面路径、
-   **构建标识**、时间、主题 / 字号 / 语言、以及所有 `ccweb-*` 本机偏好。
+   **构建标识**、时间、主题 / 字号 / 语言、以及所有 `codexui-*` 本机偏好。
    三件事不能改回去：
-   - **`ccweb-token` 绝不出现在诊断里**：它能直接换到访问权，而这段内容会被截图、粘贴；
-   - 构建标识来自 `%CCWEB_BUILD_TAG%`（`vite.config.ts` 的 `define` 注入，见
-     `import.meta.env.CCWEB_BUILD_TAG`），回答「跑的是哪一次构建」；Vite 没替换时显示
+   - **`codexui-token` 绝不出现在诊断里**：它能直接换到访问权，而这段内容会被截图、粘贴；
+   - 构建标识来自 `%CODEXUI_BUILD_TAG%`（`vite.config.ts` 的 `define` 注入，见
+     `import.meta.env.CODEXUI_BUILD_TAG`），回答「跑的是哪一次构建」；Vite 没替换时显示
      「未标注」而不是把占位符当版本号报出去；
    - 复制要带 `execCommand` 回退：局域网 HTTP 不是安全上下文，`navigator.clipboard` 常常
      不可用（与 `lib/clipboard.ts` 同一套）。
@@ -33,7 +33,7 @@
      接住它会把正在用的界面整块替换成「前端脚本出错」（Firefox 162 上报过）。
    为什么只能在这一层做：模块 404 时页面是白的，那时没有任何模块级代码可跑，所以这段
    脚本必须在模块加载**之前**就成立，占位符也必须走 html 替换而不是 `import.meta.env` 读取。
-6.2 **偶发白屏要靠取证版定位**（`make diag`，`CCWEB_DIAG_BUILD=1`）。生产包把函数名与
+6.2 **偶发白屏要靠取证版定位**（`make diag`，`CODEXUI_DIAG_BUILD=1`）。生产包把函数名与
    组件名都压掉了，`#185` 的栈只剩 `index-abc.js:2626:7`，只能看出「在 react-dom 里抛的」。
    取证版不压缩 + 生成 sourcemap，同一份代码抛出的栈里带 `MessageList`、`Composer` 这些
    真名字。**它绝不能当正式包发**：`dist` 从 4.4M 涨到 16M，而且 `.map` 里是完整源码、

@@ -1,6 +1,6 @@
-// 持久终端的模型入口：`ccweb mcp-terminal`。
+// 持久终端的模型入口：`codexui mcp-terminal`。
 //
-// 协议与其它 `ccweb mcp-*` 子命令一致：stdio 上换行分隔的 JSON-RPC 2.0，
+// 协议与其它 `codexui mcp-*` 子命令一致：stdio 上换行分隔的 JSON-RPC 2.0，
 // stdout 只能放协议帧。真正的终端（PTY / 输出缓冲 / 沙箱 / 侧栏标签）都在主进程；
 // 本子进程只通过本机 unix socket 调主进程的内部 RPC。
 package main
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/config"
 )
 
 const terminalInstructions = "持久终端工具（terminal_open / terminal_send / terminal_read / terminal_list / terminal_close）在用户侧栏里打开可见的持久终端。" +
@@ -126,7 +126,7 @@ func runMCPTerminal() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-terminal: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-terminal: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0
@@ -140,7 +140,7 @@ func handleTerminalRPC(req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-terminal", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-terminal", "version": version},
 			"instructions":    terminalInstructions,
 		}}, true
 	case "notifications/initialized", "initialized", "notifications/cancelled":

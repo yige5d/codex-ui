@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/terminal"
+	"codexui/backend/internal/terminal"
 )
 
 func TestTerminalAPIRequiresAuthAndAuthorizedCwd(t *testing.T) {

@@ -6,7 +6,7 @@
 //      任务结束再刷新一次列表。
 //   2. 「可安装目录」有 3743 条（官方市场实测）、全量 JSON 1.27 MB，所以**列表、过滤、
 //      分页都在服务端**：这里只保留当前页 + 命中数。搜索用 250ms 防抖，别每敲一个字发一次。
-//   3. 目录缓存由后端落盘（CCWEB_DATA_DIR/plugins-available.json），重进设置页先读缓存，
+//   3. 目录缓存由后端落盘（CODEXUI_DATA_DIR/plugins-available.json），重进设置页先读缓存，
 //      不必再等一次 CLI（首次抓目录可能要十几秒）。
 
 import { create } from "zustand";

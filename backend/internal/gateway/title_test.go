@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/settings"
 )
 
 func TestMaybeGenerateTitleFirstPrompt(t *testing.T) {

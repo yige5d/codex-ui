@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/hub"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/hub"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/workspace"
 )
 
 type botFixture struct {

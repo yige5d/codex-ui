@@ -150,7 +150,7 @@ export function AccessSettings() {
       )}
     >
       {/* 调试通道：只绑回环、免访问密码，由启动参数 `--debug` /
-          CCWEB_DEBUG_ADDR 打开。**必须在这里说一句**——否则密码看上去「没生效」，
+          CODEXUI_DEBUG_ADDR 打开。**必须在这里说一句**——否则密码看上去「没生效」，
           而用户不知道这条会话走的是另一条入口。只在真的经过它访问时出现
           （`channel === "debug"`），不是给调试模式的全局提示。 */}
       {info?.channel === "debug" && (
@@ -267,7 +267,7 @@ export function AccessSettings() {
             不是密码表单；自动填充仍由 NO_AUTOFILL 挡掉。 */}
         <input
           {...NO_AUTOFILL}
-          id="ccweb-tcp-password"
+          id="codexui-tcp-password"
           type="text"
           value={pwd}
           onChange={(e) => {

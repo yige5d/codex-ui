@@ -3,7 +3,7 @@ package manager
 import (
 	"testing"
 
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/settings"
 )
 
 // 对话记录的提供商已被删除 / 模型为空时，必须整份回落到全局选中：不能拿旧模型名

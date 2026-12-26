@@ -29,7 +29,7 @@
  *    还没超过一屏时 `hasScrollback` 同样是 false，照抄那条判据会在 shell 提示符
  *    上把上箭头（历史）打进去。
  *
- * 还有一个前提在 CSS 里：`.ccweb-term` 必须 `touch-action: pinch-zoom`
+ * 还有一个前提在 CSS 里：`.codexui-term` 必须 `touch-action: pinch-zoom`
  * （`styles.css`）。不设的话浏览器把单指纵向拖动当自己的 pan，我们的
  * `touchmove` 会被 `touchcancel` 收走，滚动与页面回弹（rubber-band）一起来。
  */
@@ -104,7 +104,7 @@ function cellHeightOf(term: TouchScrollTerminal): number {
 /**
  * 在终端宿主上接管单指纵向拖动。
  *
- * @param host 终端宿主（`.ccweb-term` 那个 div，xterm 的根元素在它里面）。
+ * @param host 终端宿主（`.codexui-term` 那个 div，xterm 的根元素在它里面）。
  * @param term 已 `open()` 的终端实例（`element` 已就位）。
  * @returns 卸载函数，组件清理时必须调用（否则关掉的终端还在收 document 级 touch）。
  */

@@ -42,7 +42,7 @@ func TestFetchParsesPackage(t *testing.T) {
 		w.Write(body.Bytes())
 	}))
 	defer srv.Close()
-	got, err := Fetch(context.Background(), srv.Client(), srv.URL, "ccweb-test", "bubblewrap")
+	got, err := Fetch(context.Background(), srv.Client(), srv.URL, "codexui-test", "bubblewrap")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestFetchParsesPackage(t *testing.T) {
 		got.Filename != "pool/main/b/bubblewrap/bubblewrap_0.8.0-2+deb12u1_amd64.deb" || got.SHA256 != strings.Repeat("a", 64) {
 		t.Fatalf("解析不对: %+v", got)
 	}
-	if _, err := Fetch(context.Background(), srv.Client(), srv.URL, "ccweb-test", "missing"); err == nil {
+	if _, err := Fetch(context.Background(), srv.Client(), srv.URL, "codexui-test", "missing"); err == nil {
 		t.Fatal("不存在的包应报错")
 	}
 }

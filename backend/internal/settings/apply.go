@@ -1,7 +1,7 @@
 package settings
 
 import (
-	"ccweb/backend/internal/authz"
+	"codexui/backend/internal/authz"
 	"errors"
 	"fmt"
 	neturl "net/url"

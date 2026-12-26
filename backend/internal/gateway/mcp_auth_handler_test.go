@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 // 授权路由的前提是「有一条会话在跑」：没有就 409，别假装开始授权了。

@@ -32,7 +32,7 @@ type writeReq struct {
 // ch 只由读循环写、由 request 读，**永远不被 close**；done 只由 Close 关闭。
 // 曾经在 Close 里 close(ch)，而读循环是「从 map 取出 ch 后就放手发送」，
 // 两者交错会 panic（send on closed channel），panic 发生在读循环 goroutine 里
-// 没有 recover，整个 ccweb 进程会跟着退出。现在关闭方只关 done，发送方 select 它。
+// 没有 recover，整个 codexui 进程会跟着退出。现在关闭方只关 done，发送方 select 它。
 type pendingCall struct {
 	ch   chan controlResponse
 	done chan struct{}

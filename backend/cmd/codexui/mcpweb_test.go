@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/fetch"
-	"ccweb/backend/internal/search"
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/fetch"
+	"codexui/backend/internal/search"
+	"codexui/backend/internal/usagestat"
 )
 
 // writeSettingsBody 把任意一份设置写到临时目录，并让 mcp-web 读它。
@@ -27,7 +27,7 @@ func writeSettingsBody(t *testing.T, body map[string]any) string {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatalf("写设置: %v", err)
 	}
-	t.Setenv("CCWEB_SETTINGS_FILE", path)
+	t.Setenv("CODEXUI_SETTINGS_FILE", path)
 	return path
 }
 
@@ -80,7 +80,7 @@ func TestHandshakeAndToolList(t *testing.T) {
 	}
 	res, _ := resp.Result.(map[string]any)
 	info, _ := res["serverInfo"].(map[string]any)
-	if info["name"] != "ccweb-web" {
+	if info["name"] != "codexui-web" {
 		t.Fatalf("serverInfo = %v", info)
 	}
 	// instructions 会被并进系统提示，是这条服务对模型说话的唯一位置：
@@ -303,16 +303,16 @@ func TestFetchToolReturnsMarkdown(t *testing.T) {
 // 必须和主进程走同一套 config.Load 规则（只给 DATA_DIR 也要能对上）。
 func TestSettingsFileFollowsConfigEnv(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dir)
-	t.Setenv("CCWEB_SETTINGS_FILE", "")
+	t.Setenv("CODEXUI_DATA_DIR", dir)
+	t.Setenv("CODEXUI_SETTINGS_FILE", "")
 	if got, want := settingsFile(), filepath.Join(dir, "settings.json"); got != want {
 		t.Fatalf("settingsFile() = %q, want %q", got, want)
 	}
 
 	explicit := filepath.Join(dir, "custom.json")
-	t.Setenv("CCWEB_SETTINGS_FILE", explicit)
+	t.Setenv("CODEXUI_SETTINGS_FILE", explicit)
 	if got := settingsFile(); got != explicit {
-		t.Fatalf("显式 CCWEB_SETTINGS_FILE 应优先，实际 = %q", got)
+		t.Fatalf("显式 CODEXUI_SETTINGS_FILE 应优先，实际 = %q", got)
 	}
 }
 
@@ -366,7 +366,7 @@ func TestProxySourceFollowsCurrentSettings(t *testing.T) {
 // usage 就一并记下；自建地址标 endpoint=relay（官方默认地址才是 official）。
 func TestWebSearchAndFetchRecordToolUsage(t *testing.T) {
 	dataDir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dataDir)
+	t.Setenv("CODEXUI_DATA_DIR", dataDir)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/search":
@@ -415,7 +415,7 @@ func TestWebSearchAndFetchRecordToolUsage(t *testing.T) {
 // 免费兜底记 source=free；统计关掉时不写记录。
 func TestFreeSearchRecordsUsageAndDisabledWritesNothing(t *testing.T) {
 	dataDir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dataDir)
+	t.Setenv("CODEXUI_DATA_DIR", dataDir)
 	stubFreeSearch(t, search.FreeOutcome{
 		Engine:  "DuckDuckGo",
 		Results: []search.Result{{Title: "示例", URL: "https://example.com/a"}},

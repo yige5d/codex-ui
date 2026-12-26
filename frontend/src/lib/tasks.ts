@@ -6,8 +6,8 @@
 //
 // 来源：
 //   - Tasks API：TaskCreate / TaskUpdate / TaskList，任务落盘、带 blockedBy 依赖；
-//   - TodoWrite / mcp__ccweb__todo_write：整份快照 todos: [{ content, status, activeForm }]。
-//     `mcp__ccweb__todo_write` 是时间线关闭时内置增强 MCP 提供的替代工具（同一份入参形状）。
+//   - TodoWrite / mcp__codexui__todo_write：整份快照 todos: [{ content, status, activeForm }]。
+//     `mcp__codexui__todo_write` 是时间线关闭时内置增强 MCP 提供的替代工具（同一份入参形状）。
 //
 // 结果文案是 CLI 自己的格式，界面解析它俩当兜底（tool_use_result 里的结构化字段优先）：
 //   `Task #<id> created successfully: <subject>`
@@ -85,9 +85,9 @@ function createdEntry(it: Extract<Item, { kind: "tool" }>): TaskEntry | null {
   };
 }
 
-/** 整份任务清单快照的工具名：CLI 自带 TodoWrite 与 ccweb MCP 的替代工具。 */
+/** 整份任务清单快照的工具名：CLI 自带 TodoWrite 与 codexui MCP 的替代工具。 */
 function isTodoSnapshotTool(name: string): boolean {
-  return name === "TodoWrite" || name === "mcp__ccweb__todo_write";
+  return name === "TodoWrite" || name === "mcp__codexui__todo_write";
 }
 
 /** TodoWrite 是整份快照：直接替换列表（它没有 id，位置就是身份）。 */

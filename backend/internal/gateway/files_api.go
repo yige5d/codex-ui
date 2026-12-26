@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"ccweb/backend/internal/fsapi"
-	"ccweb/backend/internal/project"
+	"codexui/backend/internal/fsapi"
+	"codexui/backend/internal/project"
 )
 
 // errCwdForbidden 区分「目录不存在」与「目录未授权」，前者 400、后者 403。

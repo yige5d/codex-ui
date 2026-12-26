@@ -35,8 +35,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/netproxy"
 )
 
 // 免费引擎的标识：写进「这次结果来自哪里」，界面与模型据此判断证据质量。
@@ -729,7 +729,7 @@ type cooldownFile struct {
 
 // cooldownStore 是免费引擎的冷却表。
 //
-// 为什么要落盘而不是只放内存：`ccweb mcp-web` 是**每个会话一个子进程**，只放内存的话
+// 为什么要落盘而不是只放内存：`codexui mcp-web` 是**每个会话一个子进程**，只放内存的话
 // 同一台机器上每开一条新对话都会从「没冷却」开始，等于把同一个已打标的 IP 反复撞。
 // 文件放在数据目录（不是工作区），与 DSH 那边 ~/.dsh/free-search-cooldowns.json 分开：
 // 两个应用各自记自己的冷却，互不干扰。

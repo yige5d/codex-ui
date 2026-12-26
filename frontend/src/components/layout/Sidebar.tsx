@@ -1909,7 +1909,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line px-2 pb-[calc(var(--ccweb-safe-bottom)+8px)] pt-2 md:pb-2">
+      <div className="shrink-0 border-t border-line px-2 pb-[calc(var(--codexui-safe-bottom)+8px)] pt-2 md:pb-2">
         {updateAvailable && onOpenDeploy && (
           <button
             type="button"

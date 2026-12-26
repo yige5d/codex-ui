@@ -231,7 +231,7 @@ describe("TopBar 子智能体", () => {
         startedAt: Date.now() - 5_000,
         description: "查找一篇新闻",
         progressText: "查找一篇新闻",
-        progressTool: "mcp__ccweb-web__web_fetch",
+        progressTool: "mcp__codexui-web__web_fetch",
       },
     ];
     useAppStore.setState({
@@ -244,7 +244,7 @@ describe("TopBar 子智能体", () => {
               ts: 0,
               kind: "tool",
               toolUseId: "tu1",
-              name: "mcp__ccweb-web__web_fetch",
+              name: "mcp__codexui-web__web_fetch",
               input: { url: "https://example.com/news" },
             },
           ],

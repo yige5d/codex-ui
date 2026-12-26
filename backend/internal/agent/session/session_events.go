@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // Event 是会话向上层抛出的事件。

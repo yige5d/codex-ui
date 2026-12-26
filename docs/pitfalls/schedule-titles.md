@@ -2,14 +2,14 @@
 
 > 从根 AGENTS.md「踩过的坑」拆出。这里的每一条都已在代码里修好——**别改回去**。
 
-## 自动化任务（`internal/schedule` + `/api/schedules` + `ccweb mcp-ccweb`）
+## 自动化任务（`internal/schedule` + `/api/schedules` + `codexui mcp-codexui`）
 
 - **宿主级，不是 claude 的 cron**：claude 自己的 `CronCreate` / `ScheduleWakeup` / `/loop`
   是 **session-scoped**（二进制里 SDK 字段的原话：`cron tasks … that will wake this session
   later`），只能在原会话被唤醒，没有跨会话列表、暂停/恢复、运行记录，也不能新建对话。
   所以调度、存储、投递目标都由宿主负责；claude 只负责收到消息后干活。
-- **一份文件 `schedules.json`**（`CCWEB_SCHEDULES_FILE`，默认在数据目录）。`Store` 每次操作前
-  按 `mtime`/`size` 重新加载——主进程与 `ccweb mcp-ccweb` 子命令是两个进程，只读一次
+- **一份文件 `schedules.json`**（`CODEXUI_SCHEDULES_FILE`，默认在数据目录）。`Store` 每次操作前
+  按 `mtime`/`size` 重新加载——主进程与 `codexui mcp-codexui` 子命令是两个进程，只读一次
   启动快照会互相覆盖。写盘仍是 tmp + rename；`Update` 在落盘失败时回滚内存。
 - **规则 7 种 + cron**：once / minutes / hours / daily / weekdays / weekly / monthly / cron
   （5 字段，支持 `*/n`、区间、列表；日与周同时受限时按标准 cron 取「或」）。**刻意不引
@@ -30,9 +30,9 @@
   只列未归档的、按 `conversationTime()` 排序、标题与工作目录都能搜。**选完把工作区
   一起对齐到那条对话的 cwd**——对话属于它自己的目录，两边不一致时每轮投递都会
   `No conversation found`。排序不要用 `last_active`（见坑库 conversations-sync）。
-- **模型侧有 `target=current`**（`ccweb mcp-ccweb` 的 `schedule_create`）：模型不知道
+- **模型侧有 `target=current`**（`codexui mcp-codexui` 的 `schedule_create`）：模型不知道
   也不该知道自己的对话 id，所以 id 由 manager 在 spawn 时注入
-  `CCWEB_CONVERSATION_ID`（`manager.envConversationID`），子命令读到后校验是合法 UUID
+  `CODEXUI_CONVERSATION_ID`（`manager.envConversationID`），子命令读到后校验是合法 UUID
   再用。**没拿到 id 要明确报错**，不能悄悄退回 `new-reuse`——用户说的是「在这个对话里」，
   退回去等于把任务建到了另一条对话上。
   `target=current` 要**跟着 `superseded_by` 走到新 id**（`followSuperseded`）：进程里
@@ -44,10 +44,10 @@
   `current`，用户问「能不能投进当前对话」模型仍答不出来——它得先想到「该选位置」才会
   去看枚举，而它先读到的是工具 `description` 与 MCP `instructions`。所以两段里都明写
   **「先判断这段对话该投在哪，优先当前对话」**，并给出「只在明显无关时才新建 / 拿不准
-  就问一句」的判据。`TestMCPCcwebAdvertisesCurrentTarget` 钉住三条（描述含 current、
+  就问一句」的判据。`TestMCPCodexuiAdvertisesCurrentTarget` 钉住三条（描述含 current、
   枚举四个取值、instructions 含 current）。
   另一半同样要紧：**只改文案不改二进制等于没改**。工具 schema 由 MCP 子进程启动时
-  生成一次，升级 `ccweb` 之后必须**重启进程**（或等空闲回收）才会生效；排查这类
+  生成一次，升级 `codexui` 之后必须**重启进程**（或等空闲回收）才会生效；排查这类
   「模型说不知道有这个能力」时，先看 `api-request-shape` 里那份 schema 是不是旧的。
 - **机器人对话里默认就投回这条对话**（`resolveTarget` 的 `isBotConversation` 分支，
   只在模型没显式给 `target` 时生效）：IM 那头的人在一个聊天窗口里说话，「这个对话」
@@ -57,16 +57,16 @@
   当前对话），那里交给模型按 instructions 判断。
   **宿主兜底不等于模型知道**：模型完全可以自己「按规矩」显式传 `new-reuse`，那一支
   就绕过去了。所以 `initialize` 的 instructions 要按会话动态生成
-  （`ccwebInstructionsFor(currentConversationID())`）：基础段落对所有会话相同，
+  （`codexuiInstructionsFor(currentConversationID())`）：基础段落对所有会话相同，
   **机器人对话额外追加 `botConversationHint`**，明写「在这里建任务除非用户明确指定位置
   一律 `target=current`」。别把这句话写进公共那一段——普通对话里念成「默认 current」
-  正好是宿主刻意不做的事。`TestMCPCcwebInstructionsBotConversationDefaultsToCurrent`
+  正好是宿主刻意不做的事。`TestMCPCodexuiInstructionsBotConversationDefaultsToCurrent`
   钉住两侧（机器人对话含这一段、普通对话不含）。
 - **投递的会话没人打开，所以回合结束还要再推一次**：投递那一刻列表里是「刚新建、
   没有转录」（前端显示「新对话」）、state 是 busy（显示转圈）；标题取自转录首条消息、
   live/state 也只有 `GET /api/conversations` 现算，没人再拉就**永远停在转圈上**
   （任务其实早跑完了，点开那条对话或刷新页面才恢复）。现在 `DeliverScheduledTask`
-  在 `Prompt` 之后 `watchPendingTurn`，装配层（`cmd/ccweb` 的事件出口）把
+  在 `Prompt` 之后 `watchPendingTurn`，装配层（`cmd/codexui` 的事件出口）把
   `session.state=ready` / `closed` 交给 `Server.NoteSessionState/NoteSessionClosed`：
   消耗标记 → 补写标题 → 推 `conversations.changed`。只认记过的会话，普通对话的
   回合结束不会让每个连接去重扫一遍转录。**标题也在这一刻补写**：`StartFresh` 之后
@@ -81,14 +81,14 @@
   （pause / resume / run）、`GET /api/schedules/deliveries`，全部 `s.authed`。
   工作区没授权回 403（与 `/api/session` 一致），修改带 `expected_updated_at` 做乐观并发。
   「立即执行」在 goroutine 里跑并**立即返回**：投递要起会话、写 stdin，不能挂在 HTTP 请求上。
-- **模型入口是 MCP**（`ccweb mcp-ccweb`，服务名 `ccweb`，工具 `schedule_create` /
+- **模型入口是 MCP**（`codexui mcp-codexui`，服务名 `codexui`，工具 `schedule_create` /
   `schedule_list` / `schedule_edit` + `present_files`），不是 plugin。启动时
-  `EnsureCcwebMCP` 幂等注册到用户级 `mcpServers`（配置没变就不写 `.claude.json`），
+  `EnsureCodexuiMCP` 幂等注册到用户级 `mcpServers`（配置没变就不写 `.claude.json`），
   带 `alwaysLoad`（延迟加载只发裸名字，模型认不出这是「建提醒」），并在
   `SessionToolRules` 里放行这几个工具——否则每建一条弹一次审批，模型很快就学会不碰它。
   工作区默认取子进程 cwd（会话就在用户的工作区里）。
-- **服务名从 `ccweb-schedule` 收敛成 `ccweb`**（它现在还带交付文件声明，往后还会有别的
-  通用增强）。旧名由同一个 `EnsureCcwebMCP` 在启动时 `Delete` 掉：内容完全由本应用生成、
+- **服务名从 `codexui-schedule` 收敛成 `codexui`**（它现在还带交付文件声明，往后还会有别的
+  通用增强）。旧名由同一个 `EnsureCodexuiMCP` 在启动时 `Delete` 掉：内容完全由本应用生成、
   用户也不能编辑，没有要搬迁的数据。**别把旧名加回 `builtinUserMcpServers`**——那是
   「这个键名由我们维护」的名单，留着旧名等于承认它会一直存在。
 - **界面**：侧栏「自动化任务」入口在**「历史记录」之上**（展开态与收起态都有），
@@ -111,7 +111,7 @@
   一样：只带信号不带载荷，前端收到就 `GET /api/schedules`。
   **三个写入方都要覆盖，少一个就有一类变化没人知道**：
   ① 面板的四个写接口（本进程）；② 调度循环的投递记账（本进程，`UpdateRun`）；
-  ③ `ccweb mcp-ccweb` 子进程（模型建的提醒，**另一个进程**直接写文件，它没有 Hub、
+  ③ `codexui mcp-codexui` 子进程（模型建的提醒，**另一个进程**直接写文件，它没有 Hub、
   推不出来）。①②可以在 handler 里广播，③不行——所以统一由主进程
   `StartSchedulesWatchLoop` 盯 `schedules.json` 的指纹（mtime+size，与
   `Store.reloadLocked` 同一对判据），变了就推。**别再给调度器加 OnChange 钩子**：
@@ -137,7 +137,7 @@
       任务只是往里投一句话，按任务里的设置把它重开成别的样子没有道理（沙箱是启动参数，
       悄悄换档会让「仅查看」突然能写文件）。
       因此**这三个入口都要把 `conversation` 任务的 `settings` 清空**：
-      `buildSchedule`（HTTP）、`scheduleCreate` / `scheduleEdit`（`ccweb mcp-ccweb`）、
+      `buildSchedule`（HTTP）、`scheduleCreate` / `scheduleEdit`（`codexui mcp-codexui`）、
       以及前端编辑器的提交（`targetKind === "conversation"` 时不带 `settings`）。
       只清一处的话，另外两条路会写进一份**不生效**的设置，而 `schedule_list` 与列表摘要
       会把它念出来——用户以为「这条任务按仅查看跑」。前端同时把整块「会话设置」隐藏，
@@ -195,7 +195,7 @@
   控制请求只在交互式/宿主驱动的路径上自动触发，而且它走 structured outputs
   （`output_config.format`），自建中转原样返回纯文本时一律判 null
   （`[claude-code:unrecognized_model] query_source=generate_session_title`）。
-  所以 ccweb 自己直接 POST `{ChatBaseURL}/v1/messages`，只要纯文本输出。
+  所以 codexui 自己直接 POST `{ChatBaseURL}/v1/messages`，只要纯文本输出。
 - **实现（`gateway/title.go` + `settings/title.go`）**：
   - 触发点在 `ws.go` 的 `prompt` 分支，用户消息写进 stdin 后异步发请求，**不等回合结束**；
   - 两种节奏（**设置 → 通用** → 会话标题，只有这两档、没有关闭）：

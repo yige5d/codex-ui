@@ -1,4 +1,4 @@
-// 内置生图 MCP 服务：`ccweb mcp-image`。
+// 内置生图 MCP 服务：`codexui mcp-image`。
 //
 // 为什么是 MCP：claude CLI 只会发 Anthropic Messages 对话请求，没有任何开关能把
 // 请求换成 OpenAI 兼容的 `POST /v1/images/generations`；而 MCP 是本项目已经管起来
@@ -8,7 +8,7 @@
 // 用户在 MCP 页的「内置生图」卡片里从已添加模型中选择一个生图模型，主进程的
 // EnsureImageMCP 才把这条服务注册进 claude；没选时服务默认停用。
 //
-// 协议与 `ccweb mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
+// 协议与 `codexui mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
 // **stdout 只能放协议帧**，日志一律走 stderr。
 package main
 
@@ -30,15 +30,15 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/netproxy"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/usagestat"
 )
 
 const (
 	toolGenerateImage = "generate_image"
 	toolEditImage     = "edit_image"
-	envSessionCWD     = "CCWEB_SESSION_CWD"
+	envSessionCWD     = "CODEXUI_SESSION_CWD"
 )
 
 // 生图通常比对话慢，给足时间；单次响应/图片下载各自有上限，避免把内存吃穿。
@@ -78,7 +78,7 @@ func runMCPImage() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-image: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-image: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0
@@ -93,7 +93,7 @@ func handleImageRPC(req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-image", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-image", "version": version},
 			"instructions":    imageInstructions,
 		}}, true
 	case "notifications/initialized", "initialized", "notifications/cancelled":
@@ -222,7 +222,7 @@ func callImageTool(name string, rawArgs json.RawMessage) toolContent {
 
 	cwd := currentSessionCWD()
 	if cwd == "" {
-		return errResult("无法确定当前工作区路径（缺少 CCWEB_SESSION_CWD）")
+		return errResult("无法确定当前工作区路径（缺少 CODEXUI_SESSION_CWD）")
 	}
 
 	var data []byte

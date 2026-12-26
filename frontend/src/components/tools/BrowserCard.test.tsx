@@ -35,7 +35,7 @@ function tool(name: string, input: unknown = {}, over: Partial<ToolItem> = {}): 
     ts: 0,
     kind: "tool",
     toolUseId: "tu1",
-    name: `mcp__ccweb-browser__${name}`,
+    name: `mcp__codexui-browser__${name}`,
     input,
     ...over,
   };

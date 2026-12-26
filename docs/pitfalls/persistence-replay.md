@@ -84,7 +84,7 @@
   发的截图与工具 Read 进来的图片**整份 base64 写进 jsonl**（实测本机 583 份转录里
   453 处、共 103 MB；单条对话里图片能占一半以上）。而 **base64 几乎压不动**——
   6.3 MB 的转录 gzip 后 1.98 MB，把图换成引用只剩 0.67 MB。
-  后端回放时（`history/images.go`）把 `source.data` 清空、补 `ccweb_sha256`，字节落到
+  后端回放时（`history/images.go`）把 `source.data` 清空、补 `codexui_sha256`，字节落到
   **会话旁路目录** `<project>/<session>/images/<sha>`，前端 `<img>` 走
   `GET /api/history/image`（内容寻址 → `immutable` 缓存一年，刷新/重进/翻回去都不再重传）。
   四条都不能省：
@@ -146,7 +146,7 @@
   （命中 0.6ms），文件没变就不重扫；mtime/size 必须在读文件**之前**取（claude 可能正在
   追加，取晚一步会把偏新的键配上半截内容）。条目随 List 按「本次没见到的」清掉，
   **只清被扫目录下的**（同一进程里 List 会被多个目录调用）。
-- **后端不做任何「启动预热」**：`CCWEB_AUTO_START` 与 `main.go` 里那个预热块都已删除。
+- **后端不做任何「启动预热」**：`CODEXUI_AUTO_START` 与 `main.go` 里那个预热块都已删除。
   它会在每次重启时挑「当前工作区最近一条」对话直接 `mgr.ResumeWithModel` 拉起来——
   重启一次就凭空多一个约 176MB 的常驻进程，占掉一格常驻槽位，而用户可能几小时都不碰
   那条对话（随后还得等空闲回收清掉）。进程只在**发消息**时起（前端 `startSession`）、
@@ -166,7 +166,7 @@
     不复制的话分叉出来的对话点开那些卡片是空的。
   附带好处：不再依赖 `--fork-session`（旧版本 CLI 也能分叉），且分叉与普通 resume
   走同一条路径。回归路径：`history.TestCloneTranscript*` 与真 CLI 的
-  `TestForkCloneThenResumeE2E`（设 `CCWEB_TEST_CLAUDE_BIN` 才跑）。
+  `TestForkCloneThenResumeE2E`（设 `CODEXUI_TEST_CLAUDE_BIN` 才跑）。
 - **从某条回答处分叉（`at_seq`）必须在截断处补齐半截工具调用**：截断点几乎总落在一个
   回合中间，而回合里最常见的一段是 `assistant(tool_use)` → `user(tool_result)`。只复制到
   前者，新转录里就留着一个永远等不到结果的调用——模型看到「我调了工具但没有返回」，
@@ -267,16 +267,16 @@
   `process.Options.settingsJSON` 的注释与 `TestArgsCleanupPeriodDays`）。
 - **判定依据是 jsonl 的 mtime，不是内容里的 `timestamp`**（实测 2.1.346）：造「内容时间戳
   是 200 天前、mtime 是现在」的文件不会被删，反之会。每条消息追加都会 touch 文件，
-  所以**倒计时从「最后一次活动」起算**，不是创建时间。ccweb 打开对话只回放不写入，
+  所以**倒计时从「最后一次活动」起算**，不是创建时间。codexui 打开对话只回放不写入，
   不会给它续命。
 - **`--settings` 里的值优先于用户 `settings.json`**（实测：文件写 2、命令行写 180，
-  10 天前的转录保留）。所以面板上设多少，ccweb 起的会话就真的是多少。
+  10 天前的转录保留）。所以面板上设多少，codexui 起的会话就真的是多少。
 - **sweep 是全局的，而且每进程每天最多跑一次**（哨兵 `~/.claude/.last-cleanup`，
   记 ISO 时间戳）。它扫的是**所有** project 目录，用「跑 sweep 那个进程」自己那份保留期：
-  所以「ccweb 会话带 180 + 终端裸跑 `claude`（无 `--settings`，按 CLI 默认 30）」会互相
-  拆台——裸跑那次会把 ccweb 的旧转录一起按 30 天删掉。
+  所以「codexui 会话带 180 + 终端裸跑 `claude`（无 `--settings`，按 CLI 默认 30）」会互相
+  拆台——裸跑那次会把 codexui 的旧转录一起按 30 天删掉。
   另外**短命进程不跑 sweep**：`claude plugin list` / `--help` / `--version` 跑完不写哨兵，
-  ccweb 这些调用是安全的。
+  codexui 这些调用是安全的。
 - **踩过的坑（代价：567 条真实对话的转录被删，2026-12-13）**：验证「用户 `settings.json`
   里的 `cleanupPeriodDays` 是否生效」时，为了缩小窗口把它临时设成 **5 天**、删掉哨兵、
   跑了个十几秒的 `-p` 会话。那次 sweep 用 5 天窗口扫了**全库**，把 `last_active` 早于
@@ -332,7 +332,7 @@
 设置 → CLI 页有两项在**同一个文件**里动手：`cleanupPeriodDays` 与 `attribution`
 （`gateway/claude_settings.go` 的 `applyUserRetention` / `applyUserAttribution`）。
 两者都是「`--settings` 只管我们起的进程，用户自己在终端里跑 `claude` 看不到它」，
-所以必须再写一份到 `$CCWEB_CLAUDE_HOME/.claude/settings.json`。
+所以必须再写一份到 `$CODEXUI_CLAUDE_HOME/.claude/settings.json`。
 
 - **按 `map[string]json.RawMessage` 读改写，绝不反序列化进结构体**：claude 自己还往
   这个文件里写 `theme` / `enabledPlugins` / 未来版本的键，结构体往返会把没声明的

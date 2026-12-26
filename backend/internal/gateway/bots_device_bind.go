@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // handleDingtalkBindStart 发起一次钉钉扫码授权，返回会话 id 与二维码链接。

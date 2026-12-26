@@ -30,7 +30,7 @@ describe("browserToolOf / isBrowserTool", () => {
     expect(isBrowserTool(`${BROWSER_TOOL_PREFIX}browser_click`)).toBe(true);
     // 别的服务的同名工具不是我们的（Playwright 插件的 `browser_click` 参数形状不同）。
     expect(isBrowserTool("mcp__plugin_playwright_playwright__browser_click")).toBe(false);
-    expect(isBrowserTool("mcp__ccweb-browser__browser_future")).toBe(false);
+    expect(isBrowserTool("mcp__codexui-browser__browser_future")).toBe(false);
     expect(BROWSER_TOOLS).toHaveLength(10);
   });
 });
@@ -106,7 +106,7 @@ describe("browserTargetOf", () => {
     // 没写 path 时后端用默认位置，说清楚它是什么。
     expect(browserTargetOf(tool("browser_screenshot", {}))).toEqual({
       kind: "text",
-      text: ".ccweb-browser/shot-*.png",
+      text: ".codexui-browser/shot-*.png",
     });
   });
 

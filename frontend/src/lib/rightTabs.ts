@@ -103,11 +103,11 @@ export interface RightTabsState {
 /**
  * 存档键前缀：**一份存档一个对话**（后缀是 `rightTabsScope`）。
  *
- * 旧版本是「一份按 cwd」的 `ccweb-right-tabs`。那个键不再读，也不再写——它里面那排
+ * 旧版本是「一份按 cwd」的 `codexui-right-tabs`。那个键不再读，也不再写——它里面那排
  * 标签没法知道属于哪条对话，搬到哪一条上都是猜（`superseded_by` 墓碑、归档、删掉的
  * 对话都会留下一个永远没人认领的旧键）。宁可让升级后的第一次刷新从开始页起。
  */
-const STORAGE_PREFIX = "ccweb-right-tabs:";
+const STORAGE_PREFIX = "codexui-right-tabs:";
 /**
  * 一个页面最多开几个终端标签。
  *

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 func streamEventFrame(ev string) json.RawMessage {

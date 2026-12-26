@@ -2,7 +2,7 @@
 //
 // 两条通道提供的页面相同，差别只在路径前缀与凭据：
 //   - unix socket：前置网关（nginx / 飞牛网关）按 baseurl 前缀反代，是可信入口，
-//     不校验「TCP 访问密码」（CCWEB_AUTH_TOKEN 仍然两条通道都校验）；
+//     不校验「TCP 访问密码」（CODEXUI_AUTH_TOKEN 仍然两条通道都校验）；
 //   - TCP 端口：挂在根路径、不注入 baseurl，局域网可达，设置页打开鉴权后要求访问密码。
 //
 // socket 路径与 baseurl 来自环境变量（见 config 包），TCP 端口来自设置。
@@ -25,30 +25,31 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/attachstore"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/customruntime"
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/hub"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/officebin"
-	"ccweb/backend/internal/plugin"
-	"ccweb/backend/internal/sandboxbin"
-	"ccweb/backend/internal/schedule"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/skills"
-	"ccweb/backend/internal/terminal"
-	"ccweb/backend/internal/translate"
-	"ccweb/backend/internal/turnresume"
-	"ccweb/backend/internal/usagestat"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/attachstore"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/codex"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/customruntime"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/hub"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/officebin"
+	"codexui/backend/internal/plugin"
+	"codexui/backend/internal/sandboxbin"
+	"codexui/backend/internal/schedule"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/skills"
+	"codexui/backend/internal/terminal"
+	"codexui/backend/internal/translate"
+	"codexui/backend/internal/turnresume"
+	"codexui/backend/internal/usagestat"
+	"codexui/backend/internal/workspace"
 )
 
 // WireEvent 是推给前端的事件信封。
@@ -149,7 +150,7 @@ type Deps struct {
 	GH      *clitool.Manager
 	Glab    *clitool.Manager
 	Forge   *forge.Service
-	// CustomRuntimes 管理「模型下载备货、ccweb 落位注册」的自定义命令行运行时；
+	// CustomRuntimes 管理「模型下载备货、codexui 落位注册」的自定义命令行运行时；
 	// 为 nil 时自定义运行时接口回 503（单测未装配时）。
 	CustomRuntimes *customruntime.Manager
 	// Usage 是 token 用量账本（internal/usagestat）；为 nil 时用量页返回 503。
@@ -165,6 +166,8 @@ type Deps struct {
 	// DirsProtected 是撤销时一律拒绝的路径（应用自己的安装目录 / 数据目录）：
 	// 撤销它们等于让运行中的进程读不到自己的二进制与数据。
 	DirsProtected []string
+	// Codex 是常驻 codex app-server 的状态服务；为 nil 时 /api/codex/* 返回 503。
+	Codex         *codex.Service
 	ClaudeVersion string
 	TerminalShell string
 	StartedAt     time.Time
@@ -300,7 +303,7 @@ type Server struct {
 	// 见 CloseUnix：不关它的话 socket 文件会留在磁盘上却没人听。
 	unixLn net.Listener
 
-	// debug 是调试通道（--debug / CCWEB_DEBUG_ADDR）的监听状态。
+	// debug 是调试通道（--debug / CODEXUI_DEBUG_ADDR）的监听状态。
 	// 它与 tcp 完全独立：开关来自启动参数、只在启动时确定，运行期不改也不关。
 	debug debugState
 }
@@ -308,7 +311,7 @@ type Server struct {
 // New 构造网关。
 func New(d Deps, logger *log.Logger) *Server {
 	if logger == nil {
-		logger = log.New(os.Stdout, "[ccweb] ", log.LstdFlags)
+		logger = log.New(os.Stdout, "[codexui] ", log.LstdFlags)
 	}
 	s := &Server{
 		d:                  d,
@@ -371,6 +374,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/info", s.authed(s.handleInfo))
+	s.mux.HandleFunc("GET /api/codex/status", s.authed(s.handleCodexStatus))
 	s.mux.HandleFunc("GET /api/sessions", s.authed(s.handleListSessions))
 	s.mux.HandleFunc("POST /api/session", s.authed(s.handleCreateSession))
 	s.mux.HandleFunc("POST /api/session/ensure", s.authed(s.handleEnsureSession))
@@ -640,7 +644,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/runtimes/builtin/{action}", s.authed(s.handleBuiltinRuntimeAction))
 	s.mux.HandleFunc("DELETE /api/runtimes/builtin", s.authed(s.handleBuiltinRuntimeRemove))
 	s.mux.HandleFunc("DELETE /api/runtimes/custom", s.authed(s.handleCustomRuntimeRemove))
-	// 自定义运行时内部 RPC（模型经 mcp-ccweb 调用）：只接受 unix socket 通道。
+	// 自定义运行时内部 RPC（模型经 mcp-codexui 调用）：只接受 unix socket 通道。
 	s.mux.HandleFunc("POST /api/internal/runtimes/list", s.authed(s.handleInternalRuntimesList))
 	s.mux.HandleFunc("POST /api/internal/runtimes/register", s.authed(s.handleInternalRuntimesRegister))
 	s.mux.HandleFunc("GET /api/plugins", s.authed(s.handleListPlugins))
@@ -697,7 +701,7 @@ func (s *Server) TCPHandler() http.Handler {
 }
 
 // DebugHandler 返回调试通道的根 handler：根路径、不注入 baseurl、**不要求访问密码**
-// （但 CCWEB_AUTH_TOKEN 仍然校验，见 authz.Guard.Required）。
+// （但 CODEXUI_AUTH_TOKEN 仍然校验，见 authz.Guard.Required）。
 //
 // 与 TCPHandler 唯一的差别是通道标记：鉴权按通道判定，所以这里只要不把请求标成
 // ChannelTCP 就不会走密码那一支。单独一个方法而不是 `TCPHandler(insecure bool)`：
@@ -709,7 +713,7 @@ func (s *Server) DebugHandler() http.Handler {
 // channelHandler 把通道与本次请求的有效 baseurl 放进 context。
 //
 // baseurl 必须跟着请求走而不是全局读配置：同一个进程里 unix 通道可能挂在
-// /app/ccweb 下，TCP 通道则始终是根路径；SPA 注入 <base>、/api/info 的
+// /app/codexui 下，TCP 通道则始终是根路径；SPA 注入 <base>、/api/info 的
 // base_url 都由它决定。
 func (s *Server) channelHandler(ch authz.Channel, base string) http.Handler {
 	base = strings.TrimRight(base, "/")
@@ -850,7 +854,7 @@ func isStaleSockErr(err error) bool {
 //
 // 与飞牛(fnOS)应用包的启动闸 `cmd/main` 约定同一路径：那个脚本的 status()
 // 读 `${TRIM_PKGVAR}/app.pid` 里那一个 pid 做 `kill -0` 判活，而 TRIM_PKGVAR
-// 即 CCWEB_DATA_DIR（= Cfg.DataDir）。
+// 即 CODEXUI_DATA_DIR（= Cfg.DataDir）。
 //
 // 这张 pid 只影响**启动闸脚本自身**的 start 幂等判断，不影响 fnOS 应用中心的
 // 「启用/停用」界面状态（真机实测：删掉 app.pid 后 `trim-cli app status` 仍报
@@ -970,7 +974,7 @@ func (s *Server) ListenAndServe() error {
 			}
 		}
 	}
-	// 调试通道：只在显式给了 --debug / CCWEB_DEBUG_ADDR 时开，只绑回环、免访问密码。
+	// 调试通道：只在显式给了 --debug / CODEXUI_DEBUG_ADDR 时开，只绑回环、免访问密码。
 	// 地址已经在装配层规范化过（见 config.NormalizeDebugAddr）。
 	//
 	// 它在这里起而不是在 unix 之前：**必须等 unix socket 已经在听**，否则调试入口

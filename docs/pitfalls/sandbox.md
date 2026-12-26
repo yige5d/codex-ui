@@ -40,7 +40,7 @@
   `too-complex`，而那个分支固定回 `{behavior:"ask"}`。触发条件（实测 2.1.335，
   反汇编确认）：命令含 heredoc（`/(?<!<)<<(?!<)/` 命中即放弃）、`$(...)` 复杂展开、
   `cd` 与 `rm` 同现、读 `/proc/*/environ`、命令超过 ~10k 字符。
-  **别把它当成 ccweb 的 bug 去修**：`--help`、1009 个 `CLAUDE_CODE_*` 环境变量、
+  **别把它当成 codexui 的 bug 去修**：`--help`、1009 个 `CLAUDE_CODE_*` 环境变量、
   settings schema 里都没有对应开关；`--permission-mode auto` 用的是服务端分类器
   （中转不支持 safeguards 时会被直接拒绝），`sandbox.excludedCommands` 明确不含 heredoc。
 - **绕开 too-complex 的唯一口是 allow 规则**（`Bash(<前缀>:*)`）。CLI 的判定顺序是
@@ -55,7 +55,7 @@
     `Bash(python3:*)` 的命令免审批执行，且 `open("/tmp/x","w")` 真的写穿了工作区外；
     无规则时同一条命令弹审批。这份豁免的全部正当性来自「命令仍在沙箱里跑」，
     所以开关一关它就该一条都不加，而不是留着半条命。**注入点只有一处**
-    （`cmd/ccweb/main.go` 的 `SetToolRules`），别在别处再拼一次。
+    （`cmd/codexui/main.go` 的 `SetToolRules`），别在别处再拼一次。
   - **前端要如实说这件事**（`CliSettings` 的 `sandboxOff`）：沙箱关着时那一行的说明
     变琥珀色并写明「这些前缀暂不生效」，否则用户填了以为生效。
   - **编辑在弹窗里，不在设置行里**（`settings/BashPrefixDialog`）：设置行只放一颗
@@ -324,23 +324,23 @@
   只改一个的情况——否则失败会推迟到用户点「安装」之后才发生。
 
 
-## claude 自带沙箱、ccweb 安装的 bwrap 与 Agent 终端裸 bwrap 的边界
+## claude 自带沙箱、codexui 安装的 bwrap 与 Agent 终端裸 bwrap 的边界
 
 - **「沙箱」分三层，别混为一谈**：① `bubblewrap`（bwrap）只是命名空间隔离二进制，
   不负责 unix socket / 域名过滤；② claude **内嵌的沙箱运行时**（sandbox-runtime + `apply-seccomp` helper）
-  才是规则引擎，负责包挂载、网络代理桥和 seccomp 过滤器；③ ccweb 的 `sandboxFor`（`manager/config.go`）
+  才是规则引擎，负责包挂载、网络代理桥和 seccomp 过滤器；③ codexui 的 `sandboxFor`（`manager/config.go`）
   只是把 `autoAllowBashIfSandboxed` / `filesystem` / `network` 等策略写进 `--settings` 交给 ②。
   「设置 → 运行时」里的沙箱安装项装的是 ①（bwrap），不是沙箱引擎本体。
-- **unix socket 免密是本机可信固有设计，不要按「跨用户入侵」夸大威胁**：在 ccweb 以非 root 应用用户运行、
-  无 sudo、数据目录权限受限的部署下，`ccweb.sock`（`0660`）免密的本机边界由 Unix UID 保证。
+- **unix socket 免密是本机可信固有设计，不要按「跨用户入侵」夸大威胁**：在 codexui 以非 root 应用用户运行、
+  无 sudo、数据目录权限受限的部署下，`codexui.sock`（`0660`）免密的本机边界由 Unix UID 保证。
   对 TCP 网络攻击者（走 `ChannelTCP` 需密码）和同机本应用 UID 的人而言，能直连 unix socket 不构成提权。
   这道边界的真正意义只有一个：**约束「被沙箱限制的模型生成的命令」**，防提示注入借沙箱内的命令接触主进程控制面。
 - **claude Bash 沙箱已用 seccomp 拦 unix socket，但裸 bwrap 没有**（2.1.358 实测）：
-  用 ccweb 的 `sandboxFor` 起真实 claude 会话，Bash 沙箱里 `connect("...ccweb.sock")` 被内嵌
+  用 codexui 的 `sandboxFor` 起真实 claude 会话，Bash 沙箱里 `connect("...codexui.sock")` 被内嵌
   `apply-seccomp` 拒成 `EPERM`（普通 TCP 连接不受影响）。因此**不要把裸 bwrap 实验的结果外推到 claude Bash 沙箱**。
-  但 ccweb 自写的 Agent 终端 `buildBwrapArgv`（`gateway/terminal_agent.go`）是**直接调裸 bwrap**，
+  但 codexui 自写的 Agent 终端 `buildBwrapArgv`（`gateway/terminal_agent.go`）是**直接调裸 bwrap**，
   没有 `apply-seccomp`，且 `terminal_*` 工具在 `workspaceEdit`/`readOnly` 沙箱档下是**预放行**的——
-  不遮控制 socket 时，模型可免审批 `terminal_open` + `terminal_send` 往宿主无关 shell 里发命令连 `ccweb.sock`
+  不遮控制 socket 时，模型可免审批 `terminal_open` + `terminal_send` 往宿主无关 shell 里发命令连 `codexui.sock`
   调内部 RPC（例如借 `bypassPermissions` 会话 id 开无沙箱终端），形成免审批沙箱逃逸。
   **修复：Agent 终端 bwrap 必须遮蔽控制面**（`buildBwrapArgvForDataDir` 的 `--tmpfs` 数据目录遮蔽），
   不是去改 `unix` 通道的鉴权规则。

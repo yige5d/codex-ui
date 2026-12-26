@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/history"
 )
 
 func usageStreamFrame(ev string, parent string) json.RawMessage {

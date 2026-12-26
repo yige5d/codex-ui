@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 // tinyPNG 是一段最小的合法 PNG（够 DetectContentType 认成 image/png）。
@@ -72,7 +72,7 @@ func TestTranscriptExternalizesInlineImages(t *testing.T) {
 	if strings.Contains(rec.Body.String(), b64) {
 		t.Fatal("响应里还有内联 base64（图片没有外置）")
 	}
-	if !strings.Contains(rec.Body.String(), `"ccweb_sha256"`) {
+	if !strings.Contains(rec.Body.String(), `"codexui_sha256"`) {
 		t.Fatal("响应里没有内容地址（前端拼不出图片 URL）")
 	}
 }
@@ -91,7 +91,7 @@ func TestHistoryImageServesBytes(t *testing.T) {
 			Message struct {
 				Content []struct {
 					Source struct {
-						SHA string `json:"ccweb_sha256"`
+						SHA string `json:"codexui_sha256"`
 					} `json:"source"`
 				} `json:"content"`
 			} `json:"message"`

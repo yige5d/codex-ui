@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/gitctl"
 )
 
 // 轮末改动卡的 git 侧数据源。

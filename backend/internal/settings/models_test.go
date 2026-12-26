@@ -841,7 +841,7 @@ func TestProbeAuthVerdictNeedsAllRejected(t *testing.T) {
 func TestProbeNetFailureStopsEarly(t *testing.T) {
 	// .invalid 是保留 TLD，DNS 必然失败。
 	start := time.Now()
-	res := Probe(t.Context(), Provider{BaseURL: "https://no-such-host-ccweb-test.invalid", APIKey: "k"})
+	res := Probe(t.Context(), Provider{BaseURL: "https://no-such-host-codexui-test.invalid", APIKey: "k"})
 	elapsed := time.Since(start)
 
 	if res.OK || !strings.Contains(res.Detail, "请求失败") {

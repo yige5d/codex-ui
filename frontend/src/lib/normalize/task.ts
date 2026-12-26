@@ -642,7 +642,7 @@ function wakeSummaryFor(sub: SubagentInfo, live: string, input?: unknown, toolNa
   //
   // MCP 调用再退一档到**工具名自己**：实时帧的 `summary` 为空、卡片上也没有
   // `description`（它的入参是 `{url}` 之类，本来就没有描述），而回放那份 summary
-  // 带着 `(ccweb-web/web_fetch)`。少了这一档，同一条任务实时只剩一句「已完成」、
+  // 带着 `(codexui-web/web_fetch)`。少了这一档，同一条任务实时只剩一句「已完成」、
   // 刷新之后才出现名字——又一种「刷新就变样」。
   const raw =
     (sub.description || inputDescription(input) || sub.type || "").trim() ||
@@ -665,7 +665,7 @@ function wakeSummaryFor(sub: SubagentInfo, live: string, input?: unknown, toolNa
   // 直接摆上去既不稳定也不是模板形状。
   if (!isSubagentTask(sub.taskType, isAgentTool(toolName ?? ""))) {
     // MCP 任务的模板与后台命令不同（`MCP task <id> (<工具名>) completed.`），
-    // 落到后台命令那一档的话，标签会写成「后台命令「ccweb-web/web_fetch」已完成」，
+    // 落到后台命令那一档的话，标签会写成「后台命令「codexui-web/web_fetch」已完成」，
     // 而刷新之后又变成「MCP 调用…」。`taskId` 在这里一定非空（`applyTaskEvent` 开头
     // 就挡掉了没有 `task_id` 的帧），所以不写兜底值。
     if (sub.taskType === "mcp_task" || (toolName ?? "").startsWith("mcp__")) {

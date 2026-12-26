@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/terminal"
+	"codexui/backend/internal/terminal"
 )
 
 func TestBuildBwrapArgvMasksDataDirAfterWritableBinds(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "data")
 	_ = os.MkdirAll(dataDir, 0o700)
-	sockPath := filepath.Join(dataDir, "ccweb.sock")
+	sockPath := filepath.Join(dataDir, "codexui.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Skipf("sandbox forbids unix socket listen: %v", err)
@@ -69,7 +69,7 @@ func TestAgentBwrapMaskBlocksControlSocket(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "data")
 	_ = os.MkdirAll(dataDir, 0o700)
-	sockPath := filepath.Join(dataDir, "ccweb.sock")
+	sockPath := filepath.Join(dataDir, "codexui.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Skipf("cannot listen unix socket: %v", err)

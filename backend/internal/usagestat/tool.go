@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// 工具用量账本：内置 MCP 子进程（`ccweb mcp-web` / `ccweb mcp-image`）自己调上游
+// 工具用量账本：内置 MCP 子进程（`codexui mcp-web` / `codexui mcp-image`）自己调上游
 // API 的调用记录。
 //
 // # 为什么单独记、不混进对话用量
@@ -42,7 +42,7 @@ type ToolEvent struct {
 	// Model / Provider 用于生图（搜索为空）。
 	Model    string `json:"model,omitempty"`
 	Provider string `json:"provider,omitempty"`
-	// ConversationID 是调用发生时所在的对话（来自 CCWEB_CONVERSATION_ID），只用于
+	// ConversationID 是调用发生时所在的对话（来自 CODEXUI_CONVERSATION_ID），只用于
 	// 以后按对话拆分；当前用量页只做全局汇总。
 	ConversationID string `json:"conversation_id,omitempty"`
 	// Calls 是调用次数（通常为 1；聚合口径按它累加）。

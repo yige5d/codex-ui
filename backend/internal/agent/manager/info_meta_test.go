@@ -3,7 +3,7 @@ package manager
 import (
 	"testing"
 
-	"ccweb/backend/internal/agent/session"
+	"codexui/backend/internal/agent/session"
 )
 
 // Info / infoByID / List 三个出口必须都带上 meta 里的启动参数。
@@ -76,7 +76,7 @@ func TestInfoWithMetaWithoutMeta(t *testing.T) {
 // 回归用例（真实缺陷）：delete(m.creating, key) 与 close(cur.done) 以前都写在
 // fn() 之后，panic 展开时两者都不执行 → 该 key 永久残留，之后所有同 id / 同 cwd 的
 // Resume / StartFresh / Ensure 都卡在 <-prev.done 上（没有超时），HTTP 请求永久
-// 挂起、该 id 再也起不来进程，只能重启 ccweb。
+// 挂起、该 id 再也起不来进程，只能重启 codexui。
 func TestCreateOncePanicDoesNotBlockWaiters(t *testing.T) {
 	m := &Manager{creating: map[string]*pendingCreate{}}
 

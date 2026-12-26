@@ -1129,7 +1129,7 @@ func ilinkSendTextRaw(ctx context.Context, b Bot, to, ctxToken, text string) (st
 	if token == "" {
 		return "", fmt.Errorf("bot/weixin: 缺少 bot_token，请先扫码登录")
 	}
-	clientID := "ccweb-" + randomID()
+	clientID := "codexui-" + randomID()
 	req := ilinkSendMessageReq{
 		Msg: ilinkOutboundMsg{
 			FromUserID:   "",
@@ -1280,7 +1280,7 @@ func sendILinkMedia(ctx context.Context, b Bot, to, contextToken string, data []
 	default:
 		item.FileItem = &ilinkFileItem{Media: media, FileName: name, Len: fmt.Sprintf("%d", len(data))}
 	}
-	clientID := "ccweb-" + randomID()
+	clientID := "codexui-" + randomID()
 	var resp ilinkSendMessageResp
 	if err := ilinkCall(ctx, ilinkHTTP, http.MethodPost, "ilink/bot/sendmessage", token, ilinkSendMessageReq{
 		Msg: ilinkOutboundMsg{

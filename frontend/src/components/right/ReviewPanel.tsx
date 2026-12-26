@@ -182,10 +182,10 @@ export function ReviewPanel({ sessionId, path, reloadKey = 0, active, onPathChan
     // 会跟着内容长，下面 `overflow-auto` 的差异区就没有可滚的高度，移动端整块
     // 滚不动（用户报过）。`min-h-0` 配合 flex 子项收缩，滚动才落在差异区自己身上。
     // 底部安全区：右侧栏在手机上是全屏抽屉、面板底边就是屏幕底边，不留白会被
-    // iPhone 的 Home Indicator 压住；值走 `--ccweb-safe-bottom`（平板以上由
+    // iPhone 的 Home Indicator 压住；值走 `--codexui-safe-bottom`（平板以上由
     // `RightSidebar` 清零，别在这里直接读 `env()`），与 FilesPanel / GitPanel 同口径。
     <div
-      className="flex h-full min-h-0 flex-col pb-[calc(var(--ccweb-safe-bottom)+8px)]"
+      className="flex h-full min-h-0 flex-col pb-[calc(var(--codexui-safe-bottom)+8px)]"
       data-turn-review
     >
       <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5 pointer-coarse:py-2">

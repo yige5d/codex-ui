@@ -1,5 +1,5 @@
 // Tasks API 工具卡片（TaskCreate / TaskUpdate / TaskGet / TaskList）与整份快照
-// 任务清单工具（TodoWrite / mcp__ccweb__todo_write）的数据解析（纯函数）。
+// 任务清单工具（TodoWrite / mcp__codexui__todo_write）的数据解析（纯函数）。
 //
 // 为什么单独一份：这四条调用在 `lib/tasks.ts` 里已经被扫过一遍（那是**整个对话的
 // 任务清单投影**），而卡片要回答的是**这一次调用做了什么**——两个问题、两份口径。
@@ -184,7 +184,7 @@ export function taskListOf(item: ToolItem): TaskView[] {
   return out;
 }
 
-/** 整份任务清单快照里的一条（TodoWrite / mcp__ccweb__todo_write 的 todos 项）。 */
+/** 整份任务清单快照里的一条（TodoWrite / mcp__codexui__todo_write 的 todos 项）。 */
 export interface TodoView {
   content: string;
   status: TaskStatus;
@@ -192,7 +192,7 @@ export interface TodoView {
 }
 
 /**
- * `TodoWrite` / `mcp__ccweb__todo_write` 的入参快照：`{todos: [{content, status, activeForm}]}`。
+ * `TodoWrite` / `mcp__codexui__todo_write` 的入参快照：`{todos: [{content, status, activeForm}]}`。
  *
  * `todos` 不是数组时返回 null（调用方退回结果原文）；空数组是合法的「清空清单」，
  * 返回 []。缺少 content 的坏项跳过（与任务面板 `lib/tasks.ts` 的口径一致）。

@@ -19,7 +19,7 @@ describe("WorktreeBranchDialog", () => {
     expect(screen.getByText("分支名必须以字母或数字开头")).toBeTruthy();
   });
 
-  it("默认拼上 ccweb/ 前缀，取消勾选后提交裸名并记住选择", async () => {
+  it("默认拼上 codexui/ 前缀，取消勾选后提交裸名并记住选择", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(<WorktreeBranchDialog open onSubmit={onSubmit} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("新分支名称"), { target: { value: "fix-login" } });
@@ -29,23 +29,23 @@ describe("WorktreeBranchDialog", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("fix-login"));
   });
 
-  it("勾选前缀时提交 ccweb/<输入>，点「自动命名」提交空串", async () => {
+  it("勾选前缀时提交 codexui/<输入>，点「自动命名」提交空串", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(<WorktreeBranchDialog open onSubmit={onSubmit} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("新分支名称"), { target: { value: "feat-x" } });
     fireEvent.click(screen.getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("ccweb/feat-x"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("codexui/feat-x"));
 
     fireEvent.click(screen.getByRole("button", { name: "自动命名" }));
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(""));
   });
 
   it("服务端返回冲突时保留弹窗并显示原因", async () => {
-    const onSubmit = vi.fn().mockResolvedValue("git: 分支已存在: ccweb/feat-x");
+    const onSubmit = vi.fn().mockResolvedValue("git: 分支已存在: codexui/feat-x");
     const onClose = vi.fn();
-    render(<WorktreeBranchDialog open initial="ccweb/feat-x" onSubmit={onSubmit} onClose={onClose} />);
+    render(<WorktreeBranchDialog open initial="codexui/feat-x" onSubmit={onSubmit} onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: "确定" }));
-    await screen.findByText("git: 分支已存在: ccweb/feat-x");
+    await screen.findByText("git: 分支已存在: codexui/feat-x");
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -64,11 +64,11 @@ describe("WorktreeBranchDialog", () => {
     expect(footerRow?.className).toContain("justify-between");
   });
 
-  it("粘贴已带 ccweb/ 前缀的名字不会拼出双重前缀", async () => {
+  it("粘贴已带 codexui/ 前缀的名字不会拼出双重前缀", async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(<WorktreeBranchDialog open onSubmit={onSubmit} onClose={() => {}} />);
-    fireEvent.change(screen.getByLabelText("新分支名称"), { target: { value: "ccweb/fix-x" } });
+    fireEvent.change(screen.getByLabelText("新分支名称"), { target: { value: "codexui/fix-x" } });
     fireEvent.click(screen.getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("ccweb/fix-x"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("codexui/fix-x"));
   });
 });

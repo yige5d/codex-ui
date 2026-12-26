@@ -87,11 +87,11 @@ func TestParseArgsDebug(t *testing.T) {
 // 环境变量也要能开调试模式（部署脚本用），但要原样透传交给 NormalizeDebugAddr——
 // 这里不做校验，避免两处规则漂移。
 func TestDebugAddrFromEnv(t *testing.T) {
-	t.Setenv("CCWEB_DEBUG_ADDR", " 0.0.0.0:8080 ")
+	t.Setenv("CODEXUI_DEBUG_ADDR", " 0.0.0.0:8080 ")
 	if got := debugAddrFromEnv(); got != "0.0.0.0:8080" {
 		t.Fatalf("debugAddrFromEnv() = %q", got)
 	}
-	t.Setenv("CCWEB_DEBUG_ADDR", "")
+	t.Setenv("CODEXUI_DEBUG_ADDR", "")
 	if got := debugAddrFromEnv(); got != "" {
 		t.Fatalf("未设置时应为空串，得到 %q", got)
 	}

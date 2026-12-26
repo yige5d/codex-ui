@@ -2,7 +2,7 @@
 //
 // 匿名路线（Bing / Google）在这里直接发请求；模型路线复用 settings 里的
 // Provider 配置与 /v1/messages 请求器。缓存按对话 id 分文件落在
-// CCWEB_DATA_DIR/thinking-translations 下，键含翻译服务/模型/提示词版本/语言/原文，
+// CODEXUI_DATA_DIR/thinking-translations 下，键含翻译服务/模型/提示词版本/语言/原文，
 // 不写回 claude 转录也不改 conversations.json。
 package translate
 
@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/netproxy"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/netproxy"
+	"codexui/backend/internal/settings"
 )
 
 // 默认端点、超时与单次翻译上限。

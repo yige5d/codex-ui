@@ -121,7 +121,7 @@
   每 3 秒跑一次 git。首次打开前仍然不挂载（懒加载 chunk 不该为没开过的侧栏下载）。
   想彻底结束终端，关那个标签就行（显式关闭服务端终端）。
   **重进前端时的开合状态只在停靠态恢复**（`App.tsx` 的 `restoreRightOpen`）：
-  `ccweb-right-open` 落盘的是桌面停靠偏好，但视口 `< DOCK_MIN`（1000px）时那一栏
+  `codexui-right-open` 落盘的是桌面停靠偏好，但视口 `< DOCK_MIN`（1000px）时那一栏
   已经是浮层（手机全屏抽屉、平板与窄窗口的 460px 浮层），重进前端自动弹开会把
   对话区盖住——与移动端左侧栏抽屉、设置页一样应当关着。判据用 `DOCK_MIN` 而不是
   `md` 断点：手机横屏也有 800 多像素，那时仍是浮层。停靠态（≥ `DOCK_MIN`）才按
@@ -130,7 +130,7 @@
   同一次页面生命周期，管不到**整棵子树重新挂载**——刷新页面、从飞牛 App 重进前端、移动端
   切回前台被系统回收 WebView，标签状态只活在组件 state 里就全丢了（用户原话是「移动端
   右边栏的标签在重进前端后丢失」，直接刷新同样复现）。现在 **按对话各记一份存档**
-  （键 `ccweb-right-tabs:<作用域>`，作用域由 `rightTabsScope(cwd, sessionId)` 给出：
+  （键 `codexui-right-tabs:<作用域>`，作用域由 `rightTabsScope(cwd, sessionId)` 给出：
   有对话是 `s:<id>`、新对话页按工作区分桶是 `c:<cwd>`；值仍是
   `{cwd, tabs, activeA, activeB, split}`）：
   - **切对话 / 切工作区只换显示，不关别人的标签**：`RightSidebar` 里是
@@ -156,7 +156,7 @@
     渲染那份），份数与终端标签数都夹在合法区间（**前端** `lib/rightTabs.MAX_TERMINALS` = 8，
     与后端那个 32 不是同一个数，见下面「终端可多开」）；认不出的条目直接丢掉；分栏要两栏都有
     标签才接回来（只剩一条存档时接回来是一个空着的右栏）。
-  - **接分栏要连宽度一起撑**：停靠宽度是另一个键（`ccweb-right-width`，默认 380），而
+  - **接分栏要连宽度一起撑**：停靠宽度是另一个键（`codexui-right-width`，默认 380），而
     分栏要求 ≥ `SPLIT_MIN_WIDTH`（560）。只把 `split` 置真的话，紧接着那条「放不下两栏
     就合回一栏」的 effect 会立刻并掉——「分栏之后刷新，分栏没了」。与 `splitOff` 同一条
     处理：`applyWidth(Math.max(readWidth(), SPLIT_MIN_WIDTH))`。
@@ -180,16 +180,16 @@
   `GET/DELETE /api/terminals/{id}`、`POST /api/terminals/{id}/conversation`，全部挂
   `s.authed`，每条操作都校验终端 `cwd` 仍在授权目录内。旧入口 `GET /ws/terminal?cwd=`
   保留「连接即会话生命周期」的兼容行为。
-- **持久终端的 Agent 工具（II 期）**：`terminal_enabled`（右侧栏开始页 → 设置 → 持久终端，默认关闭）开启后由 `EnsureTerminalMCP` 注册用户级 MCP 服务 `ccweb-terminal`（`ccweb mcp-terminal`），暴露 `terminal_open / terminal_send / terminal_read / terminal_list / terminal_close` 五个工具。子命令不持有 PTY：它通过本机 unix socket 调 `/api/internal/terminals/*` 内部 RPC（只接受 unix 通道，挂 `s.authed`）；真正的终端仍是 `internal/terminal.Manager`。
+- **持久终端的 Agent 工具（II 期）**：`terminal_enabled`（右侧栏开始页 → 设置 → 持久终端，默认关闭）开启后由 `EnsureTerminalMCP` 注册用户级 MCP 服务 `codexui-terminal`（`codexui mcp-terminal`），暴露 `terminal_open / terminal_send / terminal_read / terminal_list / terminal_close` 五个工具。子命令不持有 PTY：它通过本机 unix socket 调 `/api/internal/terminals/*` 内部 RPC（只接受 unix 通道，挂 `s.authed`）；真正的终端仍是 `internal/terminal.Manager`。
   - **混合审批策略（决策 2）**：`Manager.SetToolRules` 的回调现在接收本会话的 `permissionMode`。只有 `workspaceEdit` / `readOnly` + 全局沙箱开启 + `bwrap` 可用时（`gateway.TerminalToolsPreAllowed`）才把 `terminal_*` 加进 `--allowedTools` 预放行；其他档 / 沙箱不可用时**不预放行**，由 CLI 走 `can_use_tool` 逐次审批（`readOnly` 折算的 `dontAsk` 会直接拒绝，是 fail-closed；`bypassPermissions` 本来就跳过所有审批）。不要在 `SessionToolRules` 里无条件放行终端工具。
-  - **Agent 终端沙箱（决策 1A）**：`terminal_open` 按**当前存活会话启动时的权限档位**解析沙箱（`gateway.terminalSandbox`；没有存活会话才回退对话记录 / 默认档，与预放行时看到的是同一档；热切档位不会换掉预放行时的沙箱决定）。`workspaceEdit` → bwrap `workspace-write`（只读根 + 绑定对话工作目录、`/tmp`、`/dev/shm` 可写），`readOnly` → bwrap `read-only`（只读根、不挂可写目录）；两种都 `--die-with-parent --unshare-all --share-net --dev /dev --bind /dev/pts /dev/pts --proc /proc`。这两种档位要求真正套上沙箱：沙箱开关被关掉或 bwrap 不可用时**返回 409 拒绝创建**（fail-closed），绝不悄悄退回无沙箱启动。Agent 终端环境由 `terminal.AgentEnv` 构造：剔除 `CCWEB_*` / `ANTHROPIC_*` / `CLAUDE_CODE_*` / `TRIM_API_TOKEN` 等变量，固定 `PAGER`/`GIT_PAGER=cat`、`HISTFILE=/dev/null` 与 UTF-8 locale。
+  - **Agent 终端沙箱（决策 1A）**：`terminal_open` 按**当前存活会话启动时的权限档位**解析沙箱（`gateway.terminalSandbox`；没有存活会话才回退对话记录 / 默认档，与预放行时看到的是同一档；热切档位不会换掉预放行时的沙箱决定）。`workspaceEdit` → bwrap `workspace-write`（只读根 + 绑定对话工作目录、`/tmp`、`/dev/shm` 可写），`readOnly` → bwrap `read-only`（只读根、不挂可写目录）；两种都 `--die-with-parent --unshare-all --share-net --dev /dev --bind /dev/pts /dev/pts --proc /proc`。这两种档位要求真正套上沙箱：沙箱开关被关掉或 bwrap 不可用时**返回 409 拒绝创建**（fail-closed），绝不悄悄退回无沙箱启动。Agent 终端环境由 `terminal.AgentEnv` 构造：剔除 `CODEXUI_*` / `ANTHROPIC_*` / `CLAUDE_CODE_*` / `TRIM_API_TOKEN` 等变量，固定 `PAGER`/`GIT_PAGER=cat`、`HISTFILE=/dev/null` 与 UTF-8 locale。
   - **bwrap 包装终端的空闲回收**：`sessionHasOtherProcesses` 不能把常驻的 bwrap 包装链和基础 shell 当成「有进程在忙」（否则沙箱里的空闲终端永远回收不掉）；只有它们之外的进程才阻止回收。
   - **接管 / 交还 / 释放**：前端只把真实手势（keydown / beforeinput / paste / compositionend / drop / mousedown / touchstart，250ms 窗口，排除焦点上报）后的 `onData` 标成 `typed` 发给服务端；agent 终端收到第一条 `typed` 输入时先把 `control` 从 `agent` 转成 `user` 并广播 `state` 帧。之后 `terminal_send`/`terminal_close` 返回接管错误，`terminal_read` 仍可用。侧栏对 `origin=agent && control=user && !agentReleased` 显示「交还给 Agent」，`POST /api/terminals/{id}/handback` 在前台不是 shell（`foregroundIsShell`，bwrap 包装时比较其直接子 shell 的 pgrp 与 tpgid）且未确认时返回 `needs-confirmation`；确认/前台是 shell 才把 `control` 改回 `agent`。`terminal_close` 在 Agent 控制时结束进程；人控制时只设 `agent_released`（进程继续归人），之后不再出现在 `terminal_list` 也不能交还。
   - **模型可见文本与等待**：`terminal.Manager` 额外维护有界纯文本投影（流式 ANSI 清洗、CR/LF 归一、`textBuffer` 按行保留）；`terminal_send` 从发送前 mark 起返回增量，`terminal_read` 按最新相对偏移分页（默认 500 行 / 256 KiB）。发送等待：输出静默 `promptSilenceMs`（默认 300ms）且 `foregroundIsShell` → `stdin_read`；静默 `idleSilenceMs`（3s）→ `inferred_idle`；`SendTimeout`（30s）→ `timeout`；shell 退出 → `session_exit`。`inferred_idle`/`timeout` 不证明前台命令退出。同一终端同一时间只允许一个活跃发送（`SEND_ACTIVE`）。
   - **自动开标签**：`terminal_open` 成功后主进程向该对话 topic 与系统通道广播 `terminal.open`（数据是终端 Info）；`useAppStore.applyEvent` 转成 `useSidebarStore.requestOpenTerminal`，`ChatPane` 在停靠态（视口 ≥ `DOCK_MIN`）且当前对话有请求、右侧栏收着时先展开右侧栏；移动窄屏（浮层态）不自动展开（请求留在队列里，等用户自己打开右侧栏时由 `RightSidebar` 消费，也不弹提示），`RightSidebar` 为当前对话开一个带 `terminalId` 的标签（已存在则选中；标题取 `name`）。刷新时按 `terminalId` 重新附着。
   - **改设置只对新会话生效**：MCP 注册与 `--allowedTools` 都是会话启动参数；已运行的会话需要重启。
 
-- **触摸滚动要自己接管，DSH 也没有**（`lib/terminalTouch.ts` + `.ccweb-term` 的
+- **触摸滚动要自己接管，DSH 也没有**（`lib/terminalTouch.ts` + `.codexui-term` 的
   `touch-action`）。xterm **6.0.0 起**把 viewport 换成了 VS Code 的
   `ScrollableElement`（`src/browser/Viewport.ts`，PR #5096）：`.xterm-viewport` 从此只是
   一个空壳 div，**不是原生滚动容器**（`scrollHeight === clientHeight`），`scrollLines()`
@@ -202,7 +202,7 @@
   最新的 0.2.3-alpha.4 都是），产物里一样是 `SmoothScrollableElement` + 无 `addTarget`
   调用方，移动端一样滚不动——它只是没为这件事写代码，不是另有一套。
   三条口径别改：
-  - **`touch-action: pinch-zoom` 写在宿主 `.ccweb-term` 上**（不是 `.xterm-viewport`，
+  - **`touch-action: pinch-zoom` 写在宿主 `.codexui-term` 上**（不是 `.xterm-viewport`，
     也不是 `none`）。默认 `auto` 下浏览器把单指纵向拖动当自己的 pan：我们的
     `touchmove` 被 `touchcancel` 收走、整页跟着回弹，表现是「终端纹丝不动、页面在动」。
     `none` 会连双指缩放一起关掉，而这个容器在手机上常常是整屏。
@@ -315,7 +315,7 @@
 - **终端字体栈要带 CJK 兜底**（`TerminalView` 的 `FONT_FAMILY`）：只写拉丁等宽，
   `cat` 一个中文文件时字形可能落到某个比例字体上、或缺字体的 WebView 上直接出豆腐块。
 - **终端滚动条滑块要自己收窄并靠右，加 padding 没用**（`styles.css` 的
-  `.ccweb-term .xterm-scrollable-element > .scrollbar.vertical > .slider`）。默认滑块
+  `.codexui-term .xterm-scrollable-element > .scrollbar.vertical > .slider`）。默认滑块
   **14px 宽、直角、贴着文字**：xterm 6 给纵向滚动条留的是一条 14px 的槽
   （`Viewport.ts` 的 `verticalScrollbarSize`，取 `overviewRuler.width || 14`，与
   `FitAddon.proposeDimensions` 里扣掉的那个 14 是同一个数），滑块占满这 14px 的
@@ -350,12 +350,12 @@
     并发写本身不会撕坏行（0 坏行），所以这个坑不会有报错提示。
   - 只 `--resume` 不说话**不写盘**（147705 → 147705 字节），「打开看一眼」是安全的。
   - 另外三个会直接卡住人的点：① **workspace trust** 对话框（主会话走 `-p` 时跳过，TUI 不跳，
-    ccweb 的会话目录基本都没勾过 `hasTrustDialogAccepted`）；② 每次启动弹
+    codexui 的会话目录基本都没勾过 `hasTrustDialogAccepted`）；② 每次启动弹
     **「Detected a custom API key」**，默认选中 *No (recommended)*，不答一句都跑不出来
     （根治要往用户 `.claude.json` 写 `customApiKeyResponses.approved`，与「不写用户配置」
     冲突）；③ 停靠宽度 380px ≈ 44 列，实测能跑但底部状态栏被截成
     `⏵⏵automodeon(shift+tabtocycle)·…`。`--ax-screen-reader` 能去掉边框装饰，但那是另一套观感。
-  **需要 TUI 的场合走现成终端**（`HOME=$CCWEB_DATA_DIR/claude $CCWEB_DATA_DIR/claude/versions/<版本>/claude --resume <id>`，
+  **需要 TUI 的场合走现成终端**（`HOME=$CODEXUI_DATA_DIR/claude $CODEXUI_DATA_DIR/claude/versions/<版本>/claude --resume <id>`，
   见 frontend/AGENTS.md 那条关于 session id 的说明）——零代码、用户自己关掉就没了。
   若以后要做成标签，范围应当是「复用 `internal/terminal` 的 PTY + 现有 WS 协议，只把
   shell 换成 claude」，**不是**新协议，也**不是**让主会话改跑交互模式；界面上必须写明
@@ -529,7 +529,7 @@
   - 解析失败一律显示原因（不吞成空白），用户还能用行菜单下载。
 - **桌面全屏与分栏**（对齐 DSH 的 panel chrome）：全屏让侧栏 `fixed inset-0 w-full`
   盖住对话区（对话区只 hidden 不卸载），再点一次恢复停靠宽度；偏好存
-  `ccweb-right-fullscreen`（每台设备各看各的）。分栏把面板分成左右两栏，两栏各自
+  `codexui-right-fullscreen`（每台设备各看各的）。分栏把面板分成左右两栏，两栏各自
   一排标签、各自一个开始页，中间一条分隔线可拖动（键盘 ←/→ 微调，比例夹在
   25%–75%）与浮出的一排切分线在**同一层**里按 `--split` 定位，改的只是元素的位置，
   **组件本身不搬家**——这样把标签在栏之间移动、或者关掉右栏把它的标签并回左栏，
@@ -669,11 +669,11 @@
 - **工作树与变更请求（PR / MR）页签**：Git 面板顶部「工作树」与「PR/MR」是面板内的 `Mode`（不是 `RightTabKind`，不进 `rightTabs` 持久化）。四条约束：
   - **工作树建在 `.claude/worktrees/` 并写 `commonDir/info/exclude`**：不写 exclude 时 `status --untracked-files=all` 会把工作树里的文件全报成未跟踪；目录放在主仓内部是为了天然落在原工作区授权围栏内（`RepoScope` 的 `commonDir` 指向主仓 `.git` 也在授权内）。
   - **工作树命名与分支语义化改名（2026-12 起，别退回纯 16 位随机 hex）**：
-    - **自动占位名 = `ccweb/<会话UUID前8位>`**（撞名自动加 4 位短后缀），目录仍由分支名派生（`/` 换 `-`，即 `ccweb-<前8位>`，分支与目录名解耦为两段式分支 + 扁平目录）。为此 `handleCreateSession` 在 `req.Worktree` 非空的新建分支里**先调 `manager.NewUUID()` 预生成会话 id**、再 `StartFreshWithModel(newSessionID, …)` 起新会话（内部同样是 `--session-id <uuid>`，不改约定 16 的稳定 id），把工作树 `WorktreeRecord.Auto` 标为 `true`；`CreateWithModel` 路径不变。手动指定 `branch` 时 `Auto=false`。
-    - **分支改名绝不搬目录**：自动标题写入后 `maybeSemanticWorktreeBranch`（`worktree_branch_rename.go`）异步请求英文 kebab-case slug（`settings.GenerateBranchSlug`，中文标题交给模型翻成英文词；模型失败用标题里的 ASCII 词兜底，纯中文抽不出词就**保留原名不硬转拼音**），把分支改成 `ccweb/<slug>`。**只在四道门同时成立时改**：`WorktreeRecord.Auto==true`、分支仍匹配 `^ccweb/[0-9a-f]{8}(-[0-9a-f]{4})?$`、会话 `latestSessionCwd`（或 `rec.Cwd`）仍在 `Worktree.Path` 内、提交前二次 Get 复核 `Auto` 与 `Branch` 未变。目录若 `git worktree move` 会让存活进程的 cwd、claude 按 cwd 归档转录的路径、`Record.Cwd` 一起失效，所以**永不搬目录**。用户通过面板手动 `RenameBranch` 或任何非占位名都会关掉 `Auto`，绝不再被自动覆盖。
+    - **自动占位名 = `codexui/<会话UUID前8位>`**（撞名自动加 4 位短后缀），目录仍由分支名派生（`/` 换 `-`，即 `codexui-<前8位>`，分支与目录名解耦为两段式分支 + 扁平目录）。为此 `handleCreateSession` 在 `req.Worktree` 非空的新建分支里**先调 `manager.NewUUID()` 预生成会话 id**、再 `StartFreshWithModel(newSessionID, …)` 起新会话（内部同样是 `--session-id <uuid>`，不改约定 16 的稳定 id），把工作树 `WorktreeRecord.Auto` 标为 `true`；`CreateWithModel` 路径不变。手动指定 `branch` 时 `Auto=false`。
+    - **分支改名绝不搬目录**：自动标题写入后 `maybeSemanticWorktreeBranch`（`worktree_branch_rename.go`）异步请求英文 kebab-case slug（`settings.GenerateBranchSlug`，中文标题交给模型翻成英文词；模型失败用标题里的 ASCII 词兜底，纯中文抽不出词就**保留原名不硬转拼音**），把分支改成 `codexui/<slug>`。**只在四道门同时成立时改**：`WorktreeRecord.Auto==true`、分支仍匹配 `^codexui/[0-9a-f]{8}(-[0-9a-f]{4})?$`、会话 `latestSessionCwd`（或 `rec.Cwd`）仍在 `Worktree.Path` 内、提交前二次 Get 复核 `Auto` 与 `Branch` 未变。目录若 `git worktree move` 会让存活进程的 cwd、claude 按 cwd 归档转录的路径、`Record.Cwd` 一起失效，所以**永不搬目录**。用户通过面板手动 `RenameBranch` 或任何非占位名都会关掉 `Auto`，绝不再被自动覆盖。
     - **分支改名推送走单行 `conversation.worktree {id, worktree_branch}`**（与 `conversation.title` 同一理由，不推全量 `conversations.changed`）；前端在 `types.ts` / `systemChannel.ts` / `eventActions.ts` 三处同步。
     - **冲突与非法分支名回带 `code` 的 400**（`gitctl.WorktreeNameError` + `writeGitError`：`branch_exists` / `dir_exists` / `invalid_branch` / `branch_checked_out` / `branch_missing`）。前端用 `worktreeNameErrorCode` 识别并弹改名重试：新对话页发首条消息在 `materializeNewChat` 循环里弹全局 `askWorktreeBranch`（用户取消则不落地不发消息，草稿保留）；Git 面板 `WorktreesTab` 直接弹 `askWorktreeBranch` 重发创建。
-    - **输入校验与命名弹窗**：共享纯函数 `lib/branchName.ts`（`branchNameProblem`：ASCII 字母数字开头、每段不许 `-` 开头、无空格/`..`/`@{`/`~^:?*[`/`.lock` 段等，与后端 `ValidateBranchName` 对齐）与 `WorktreeBranchDialog` / `WorktreeBranchForm`（「包含 ccweb/ 前缀」勾选记入 localStorage 键 `ccweb-worktree-branch-prefix`、「自动命名」提交空串）。
+    - **输入校验与命名弹窗**：共享纯函数 `lib/branchName.ts`（`branchNameProblem`：ASCII 字母数字开头、每段不许 `-` 开头、无空格/`..`/`@{`/`~^:?*[`/`.lock` 段等，与后端 `ValidateBranchName` 对齐）与 `WorktreeBranchDialog` / `WorktreeBranchForm`（「包含 codexui/ 前缀」勾选记入 localStorage 键 `codexui-worktree-branch-prefix`、「自动命名」提交空串）。
   - **工作树页签同时管本地/远程分支（`gitctl/branch.go` + `/api/git/branches/*`）**：远程分支（如 `origin/topic-a`）可一键 `checkout --track -b <短名>` 检出到主目录、或直接 `worktree add --track -b` 建到独立工作树；已有本地分支也可单独建工作树（`existing_branch`）。检出远程分支时 `--track` 的起点必须传分支 ref（不能传提前解析好的 sha，否则 git 报 "starting point is not a branch"）。删除本地分支拒绝仍被任一工作树占用的分支并给出中文原因；分支写操作全部挂 `s.authed` + `gitScopeAllowed`（cwd 与仓库根围栏）。
   - **查看某个工作树走 `useGitRepo(cwd, active, pinnedRepo)` 的第三参**：工作树目录在 `.claude/` 下、不在 `FindRepos` 扫描列表里，不 pin 住 `repo` 会被 `pickRepo` 弹回主仓库。
   - **PR 只读轮询只发生在「PR/MR」页签可见且对应平台开关开启时**：45s 慢速拉快照、绝不 `fetch`、绝不后台自动 merge/push。合并必须二次确认并核对 `head_sha`（服务端合并前再取一次实时快照比对，**`handleForgeMerge` 复核必须调未缓存的 `Snapshot` 直连远端，不能走 `SnapshotCached`**），head 变了回 409。GitHub 与 GitLab 开关全关时 `PR/MR` 标签隐藏并在 `mode==="prs"` 时自动退回 `changes`。

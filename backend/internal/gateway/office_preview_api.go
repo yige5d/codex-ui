@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/fsapi"
-	"ccweb/backend/internal/officepreview"
+	"codexui/backend/internal/fsapi"
+	"codexui/backend/internal/officepreview"
 )
 
 // OfficePreviewer 是网关对「Office → PDF 转换器」的那几个回答。

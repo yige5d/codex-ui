@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/runtimebin"
+	"codexui/backend/internal/runtimebin"
 )
 
 // 未装配运行时管理时，六条路由都要 503（不能 panic，也不能 200 一个空对象）。

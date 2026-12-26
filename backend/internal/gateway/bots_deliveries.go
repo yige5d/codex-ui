@@ -1,7 +1,7 @@
 // IM 机器人的结果文件回传：把一轮里 `present_files` 声明并成功落地的文件读出来，
 // 交给 supervisor 作为平台原生附件发回聊天。
 //
-// 数据源与 Web 端交付卡同一条：转录里的 `mcp__ccweb__present_files` 调用（成功返回
+// 数据源与 Web 端交付卡同一条：转录里的 `mcp__codexui__present_files` 调用（成功返回
 // 才计数）。不按扩展名猜交付，也不扫 Write/Edit——那会把调试截图和中间产物一起带上。
 //
 // 边界：
@@ -25,8 +25,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/history"
 )
 
 const (

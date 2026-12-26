@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/history"
 )
 
 func TestPendingDeliveryStoreLifecycle(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"ccweb/backend/internal/claudebin"
+	"codexui/backend/internal/claudebin"
 )
 
 // recClient 记录推给它的事件；hub.Broadcast 在调用方 goroutine 上同步调用，

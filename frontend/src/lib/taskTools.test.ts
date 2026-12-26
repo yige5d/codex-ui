@@ -188,7 +188,7 @@ describe("taskListOf", () => {
 });
 
 describe("todoWriteOf", () => {
-  it("解析整份快照（TodoWrite 与 mcp__ccweb__todo_write 同一形状）", () => {
+  it("解析整份快照（TodoWrite 与 mcp__codexui__todo_write 同一形状）", () => {
     const input = {
       todos: [
         { content: "读代码", status: "completed" },
@@ -196,7 +196,7 @@ describe("todoWriteOf", () => {
         { content: "跑测试", status: "pending" },
       ],
     };
-    for (const name of ["TodoWrite", "mcp__ccweb__todo_write"]) {
+    for (const name of ["TodoWrite", "mcp__codexui__todo_write"]) {
       expect(todoWriteOf(tool({ name, input }))).toEqual([
         { content: "读代码", status: "completed" },
         { content: "改实现", status: "in_progress", activeForm: "正在改实现" },
@@ -206,16 +206,16 @@ describe("todoWriteOf", () => {
   });
 
   it("空数组是合法的清空；todos 不是数组返回 null", () => {
-    expect(todoWriteOf(tool({ name: "mcp__ccweb__todo_write", input: { todos: [] } }))).toEqual([]);
-    expect(todoWriteOf(tool({ name: "mcp__ccweb__todo_write", input: {} }))).toBeNull();
-    expect(todoWriteOf(tool({ name: "mcp__ccweb__todo_write", input: { todos: "bad" } }))).toBeNull();
+    expect(todoWriteOf(tool({ name: "mcp__codexui__todo_write", input: { todos: [] } }))).toEqual([]);
+    expect(todoWriteOf(tool({ name: "mcp__codexui__todo_write", input: {} }))).toBeNull();
+    expect(todoWriteOf(tool({ name: "mcp__codexui__todo_write", input: { todos: "bad" } }))).toBeNull();
   });
 
   it("坏条目跳过，未知状态按 pending", () => {
     expect(
       todoWriteOf(
         tool({
-          name: "mcp__ccweb__todo_write",
+          name: "mcp__codexui__todo_write",
           input: { todos: [{ content: " " }, { content: "做", status: "weird" }, null] },
         }),
       ),

@@ -12,7 +12,7 @@ import {
   useExpandedWorkspaces,
 } from "./workspaceExpand";
 
-const KEY = "ccweb-workspace-expanded";
+const KEY = "codexui-workspace-expanded";
 
 describe("工作区展开状态", () => {
   beforeEach(() => {

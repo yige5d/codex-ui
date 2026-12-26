@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/settings"
 )
 
 const testTCPPassword = "s3cret-123"
@@ -130,7 +130,7 @@ func TestLoginRequiresEnabledPort(t *testing.T) {
 	}
 }
 
-// 旧的 CCWEB_AUTH_TOKEN 部署也要能从鉴权页登录：令牌本身就是凭据。
+// 旧的 CODEXUI_AUTH_TOKEN 部署也要能从鉴权页登录：令牌本身就是凭据。
 func TestLoginAcceptsEnvToken(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 
@@ -173,7 +173,7 @@ func TestUnixTokenStillEnforced(t *testing.T) {
 func TestTCPHandlerServesRootWithRootBase(t *testing.T) {
 	useSPAFS(t, "<html><head></head><body>app</body></html>")
 	srv, _ := newTestServer(t, "")
-	srv.d.Cfg.BaseURL = "/app/ccweb"
+	srv.d.Cfg.BaseURL = "/app/codexui"
 
 	rec := httptest.NewRecorder()
 	srv.TCPHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -193,11 +193,11 @@ func TestTCPHandlerServesRootWithRootBase(t *testing.T) {
 		t.Fatalf("unix 裸路径 = %d, want 404（必须走 baseurl 前缀）", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/ccweb/", nil))
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/codexui/", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unix 前缀 / = %d, want 200", rec.Code)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, `<base href="/app/ccweb/">`) {
+	if body := rec.Body.String(); !strings.Contains(body, `<base href="/app/codexui/">`) {
 		t.Fatalf("unix 通道缺少注入的 base：%s", body)
 	}
 }

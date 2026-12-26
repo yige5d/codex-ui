@@ -123,14 +123,14 @@
 - **`/clear` 换 id 的完整链路**（跟 claude 走，不留在旧 id 上）：
   ① `session` 用 `protocol.SessionIDOf` 认 `system/init` 的 `session_id`，
   变了就广播 `session.replaced{from,to}`（`KindSessionReplaced`）；
-  ② 装配层（`cmd/ccweb`）调 `conversation.Rekey` 把元数据迁到新 id，旧 id 留
+  ② 装配层（`cmd/codexui`）调 `conversation.Rekey` 把元数据迁到新 id，旧 id 留
   `superseded_by` 墓碑——**旧转录仍在磁盘上、标题也还在**，不留墓碑的话
   `handleListConversations` 第 1 步扫转录会把「清空前」那条重新列出来，侧栏同时出现两条；
   ③ 前端把**描述同一个进程**的状态（states/inits/modes/queued/liveTasks/doneIds）
   搬过去，把**描述被清掉那段上下文**的状态（items/usage/subagentItems）丢掉——
   搬过去的话新会话会显示清空前的历史 + 满格上下文占用，而 claude 那边是空的；
   挂起的审批也丢掉（旧会话的挂起表已作废）。`activeId` 与 localStorage 里的
-  `ccweb-active-session` 一起换。
+  `codexui-active-session` 一起换。
   用户从历史记录点回旧 id 时，`Touch` 会清掉 `superseded_by`——他显式回到了那份历史，
   不该再被藏起来。
 - **但「从历史记录点回旧 id」这条路曾经根本不存在**：`handleListConversations` 不带
@@ -272,7 +272,7 @@
 - 浏览器无法给 WebSocket 设自定义头，鉴权只能走 `?token=`。
 - 主题用 `<html data-theme>` 切换，Tailwind 的 `dark:` 已绑定到该属性；不要再写
   `@media (prefers-color-scheme: dark)` 覆盖令牌。**主题偏好只缓存在浏览器**
-  （localStorage `ccweb-theme-pref`），不进 `settings.json`——换设备各自决定。
+  （localStorage `codexui-theme-pref`），不进 `settings.json`——换设备各自决定。
 - 强调色固定为陶土色 `#D97757`，用 `bg-brand/text-brand` 等语义类，不要写死 slate/blue。
 - **循环动画只有三处**，都表达「正在干活」、都在 `prefers-reduced-motion` 下静止：
   ① 侧栏对话「进行中」的进度环（`common/StateDot` 的 `ongoing`，1.5s 匀速旋转，对齐 DSH）；

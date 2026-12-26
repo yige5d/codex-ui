@@ -1,7 +1,7 @@
 // Package authz 实现访问鉴权：环境变量令牌、TCP 访问密码的摘要与登录会话。
 //
 // 两条到达路径的凭据要求不同：
-//   - unix socket：本机/前置网关注入的通道，只校验 CCWEB_AUTH_TOKEN（通常为空=放行）；
+//   - unix socket：本机/前置网关注入的通道，只校验 CODEXUI_AUTH_TOKEN（通常为空=放行）；
 //   - TCP 端口：局域网可达，开启端口访问后必须登录（访问密码）。
 //
 // 密码只以 PBKDF2-SHA256 摘要落盘（见 password.go），登录成功换一个随机会话令牌：
@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // Channel 是请求到达本进程的通道。
@@ -38,13 +38,13 @@ const (
 	ChannelUnix Channel = iota
 	// ChannelTCP 是直连的 TCP 端口：局域网可达，开启端口访问后要求登录。
 	ChannelTCP
-	// ChannelDebug 是调试模式专用通道（CCWEB_DEBUG_ADDR / --debug）。
+	// ChannelDebug 是调试模式专用通道（CODEXUI_DEBUG_ADDR / --debug）。
 	//
 	// 它**只可能绑在回环地址上**（见 config.NormalizeDebugAddr），并且**永不要求
 	// 访问密码**：定位是「本机排障时省掉一次登录」。把它与 ChannelTCP 分开而不是
 	// 复用，是因为密码规则按通道判定——复用就等于让 TCP 会话表与这条免密通道
 	// 共享同一套授权语义，改一处会同时影响两条通道。
-	// 环境变量令牌（CCWEB_AUTH_TOKEN）仍然照常校验：它表达的是「这台部署要求凭据」，
+	// 环境变量令牌（CODEXUI_AUTH_TOKEN）仍然照常校验：它表达的是「这台部署要求凭据」，
 	// 与「哪条通道」无关。
 	ChannelDebug
 )
@@ -118,7 +118,7 @@ func (g *Guard) SetTTLSource(fn func() time.Duration) {
 
 // SetSessionStore 指定会话表的落盘路径，并把磁盘上仍然有效的会话读回来。
 //
-// 调用时机是进程启动（装配层给 CCWEB_DATA_DIR 下的一个文件）。文件不存在不是错误；
+// 调用时机是进程启动（装配层给 CODEXUI_DATA_DIR 下的一个文件）。文件不存在不是错误；
 // 坏文件返回错误、已登录的会话从空开始——调用方记一条日志，用户重登一次即可。
 // 读回来的会话会先过两道筛子：已经过期的不收，签发时用的密码摘要与**现在**的
 // 摘要不一致的也不收（进程停机期间改过密码）。
@@ -166,7 +166,7 @@ func (g *Guard) TokenConfigured() bool { return g.token != "" }
 
 // EnvTokenMatches 判断候选值是否等于环境变量令牌。
 //
-// 登录接口用它兼容旧的 CCWEB_AUTH_TOKEN 部署：令牌本来就能当 Bearer 用，
+// 登录接口用它兼容旧的 CODEXUI_AUTH_TOKEN 部署：令牌本来就能当 Bearer 用，
 // 这里只是让鉴权页也能用它换一个可存进 localStorage 的凭据。
 func (g *Guard) EnvTokenMatches(candidate string) bool {
 	return g.token != "" && subtle.ConstantTimeCompare([]byte(candidate), []byte(g.token)) == 1
@@ -269,7 +269,7 @@ func (g *Guard) RevokeSession(token string) error {
 // NewSession 在密码校验通过后签发一个会话令牌。
 //
 // 落盘失败**不让登录失败**：会话表是「跨进程重启」的加分项，不是登录的前置条件。
-// CCWEB_DATA_DIR 只读挂载 / 升级后属主变了 / 磁盘满时，以前会出现「unix socket 能用、
+// CODEXUI_DATA_DIR 只读挂载 / 升级后属主变了 / 磁盘满时，以前会出现「unix socket 能用、
 // 用访问密码登录却 500」——那是把可写磁盘当成访问密码的前提。现在会话留在内存里照常
 // 工作，只把落盘错误返回给调用方记日志（重启后需要重登一次）。
 func (g *Guard) NewSession(fingerprint string) (string, time.Time, error) {

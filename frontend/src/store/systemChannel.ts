@@ -37,7 +37,7 @@ export function openSystemChannel(): void {
         ev.kind === "session.attention" ||
         ev.kind === "settings.changed" ||
         // 「自动化任务列表变了」：别的设备增删改、到点投递记账、模型通过
-        // mcp-ccweb 建任务，都要让开着这一页的设备重拉一次（见坑库 schedule-titles）。
+        // mcp-codexui 建任务，都要让开着这一页的设备重拉一次（见坑库 schedule-titles）。
         ev.kind === "schedules.changed" ||
         // 上次被中断会话的候选变化（别的设备忽略/继续了其中几条，或本条会话开始新回合自动出列）。
         ev.kind === "turnresume.changed" ||

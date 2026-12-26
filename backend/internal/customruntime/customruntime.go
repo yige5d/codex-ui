@@ -1,4 +1,4 @@
-// Package customruntime 管理「模型下载备货、ccweb 落位注册」的自定义命令行运行时。
+// Package customruntime 管理「模型下载备货、codexui 落位注册」的自定义命令行运行时。
 //
 // ## 为什么下载不在这里做
 //
@@ -34,7 +34,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 var (
@@ -58,7 +58,7 @@ var reservedBins = map[string]bool{
 	"python": true, "python3": true, "python3-config": true,
 	"pip": true, "pip3": true, "uv": true,
 	"bwrap": true, "bubblewrap": true,
-	"ccweb": true, "claude": true,
+	"codexui": true, "claude": true,
 	// 宿主基础命令：custom/bin 排在系统 PATH 前面（位于托管 node/python 之后），
 	// 如果允许注册 git/sh/sed/curl 这类名字，会顶掉主进程 exec.LookPath("git") 与后续会话的
 	// 基础 shell 命令（持久命令劫持）。模型可以用非冲突名注册或用绝对路径。
@@ -405,7 +405,7 @@ func (m *Manager) checkStaging(dir string) (string, error) {
 	}
 	sep := string(os.PathSeparator)
 	if real == realRoot || strings.HasPrefix(real, realRoot+sep) || strings.HasPrefix(realRoot, real+sep) {
-		return "", fmt.Errorf("%w: staging_dir 不能与 ccweb 运行时目录重叠（也不要传它的祖先目录），请放到独立子目录如 /tmp/ccweb-rt-<name>/payload", ErrBadRequest)
+		return "", fmt.Errorf("%w: staging_dir 不能与 codexui 运行时目录重叠（也不要传它的祖先目录），请放到独立子目录如 /tmp/codexui-rt-<name>/payload", ErrBadRequest)
 	}
 	info, err := os.Stat(real)
 	if err != nil || !info.IsDir() {

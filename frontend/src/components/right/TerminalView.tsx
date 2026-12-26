@@ -515,7 +515,7 @@ function TerminalSession({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 bg-canvas">
-        <div ref={hostRef} className="ccweb-term absolute inset-0 overflow-hidden" />
+        <div ref={hostRef} className="codexui-term absolute inset-0 overflow-hidden" />
         {phase === "open" && !writable && (
           <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 bg-canvas/90 px-3 py-1.5 text-[11px] text-muted backdrop-blur-[1px] pointer-coarse:text-[12px]">
             <span>{t("此终端正由其他页面控制", "Another view is controlling this terminal")}</span>
@@ -561,7 +561,7 @@ function TerminalSession({
           安全区随之交给键栏，这里退回普通内边距，否则两条安全区叠成一条白缝。 */}
       <div
         className={`shrink-0 border-t border-line px-2 pt-1 text-[9.5px] text-faint pointer-coarse:text-[11px] ${
-          touch ? "pb-1" : "pb-[calc(var(--ccweb-safe-bottom)+4px)] md:pb-1"
+          touch ? "pb-1" : "pb-[calc(var(--codexui-safe-bottom)+4px)] md:pb-1"
         }`}
       >
         <div className="flex items-center gap-1.5">

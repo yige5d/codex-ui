@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/config"
 )
 
 func TestForkFailureRemovesClonedTranscript(t *testing.T) {

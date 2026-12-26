@@ -2,7 +2,7 @@
 
 > 从根 AGENTS.md「踩过的坑」拆出。这里的每一条都已在代码里修好——**别改回去**。
 
-## 内置搜索（`internal/search` + `ccweb mcp-web`）
+## 内置搜索（`internal/search` + `codexui mcp-web`）
 
 - **走 DeepSeek 的 Search / Fetch API，一次 HTTP，不花模型回合**：`POST {base}/search`
   `{query,count,need_content:false}` → `results[]`（title/url/snippet/summary/date）；
@@ -42,16 +42,16 @@
     同理，Bing 新版 SERP 的结果链接是 `bing.com/ck/a?!&&p=…` 的 opaque 跳转（不再带
     `u=a1`），解不出真地址，只能从 `<cite>` 取域名填 `Result.Site`。
   - **失败要分类**（`classifySerp`）：反爬才冷却（10 分钟，落盘到
-    `CCWEB_DATA_DIR/search-cooldowns.json`），网络错误只换下一个引擎。冷却必须落盘：
+    `CODEXUI_DATA_DIR/search-cooldowns.json`），网络错误只换下一个引擎。冷却必须落盘：
     `mcp-web` 是每会话一个子进程，放内存等于每个新对话都重新撞一次墙。
   - **结果必须标明真实生效的引擎**：免费档只有标题/链接/短摘要，没有 DeepSeek 那种
     模型向 summary，模型要靠这句话判断证据够不够。
 - **密钥与对话密钥分开**（`search_api_key`）：搜索按次计费，不能默认复用对话密钥。
   与提供商密钥同样的语义：空串=沿用旧值，清空要 `clear_search_key`。
-- **注册形态是用户级 MCP 服务**：`mcpServers["ccweb-web"] = {command: <本二进制绝对路径>,
-  args: ["mcp-web"], env: {CCWEB_DATA_DIR, CCWEB_SETTINGS_FILE}}`。不要换成
+- **注册形态是用户级 MCP 服务**：`mcpServers["codexui-web"] = {command: <本二进制绝对路径>,
+  args: ["mcp-web"], env: {CODEXUI_DATA_DIR, CODEXUI_SETTINGS_FILE}}`。不要换成
   Claude Code plugin：那要走 marketplace 与 `claude plugin`，本项目没有这条链。
-- **`ccweb mcp-web` 的 stdout 是协议通道**（换行分隔的 JSON-RPC 2.0）：任何日志只能写
+- **`codexui mcp-web` 的 stdout 是协议通道**（换行分隔的 JSON-RPC 2.0）：任何日志只能写
   stderr，往 stdout 打一行字就会让 claude 侧解析失败。
 - **工具错误作为工具结果返回**（`isError: true` + 可读原因），不要发 JSON-RPC error：
   模型看不见 JSON-RPC 错误，只能干等；而 401 / 「未启用」这类信息它自己就能改。
@@ -60,7 +60,7 @@
 - 搜索输出必须限长（结果 6k 字符 / 抓取 40k 字符，按 rune 截断）：这是直接进主对话
   上下文的内容，塞满就毁了会话。
 - 内置搜索（DeepSeek 那一路）的 HTTP 请求同样要接 `netproxy`（`search.SetProxySource`），
-  否则「配了代理但搜索不通」。**`ccweb mcp-web` 这个子命令要自己接**：它是独立进程，
+  否则「配了代理但搜索不通」。**`codexui mcp-web` 这个子命令要自己接**：它是独立进程，
   主进程里那套 `SetProxySource` 不会继承过来（`http.ProxyFromEnvironment` 只读启动时的
   环境变量）。**免费引擎是例外**：它显式直连（`Transport.Proxy = nil`，不看环境变量）、
   网络层失败才用设置里的代理重试一次——理由见上面「反爬按出口 IP 打标」。
@@ -71,7 +71,7 @@
   `--disallowedTools WebSearch,WebFetch` 把内置那两个抹掉了，模型只看得见「工具没了」，
   看不见原因。现在的三句话是：① 这是替代品；② `web_search` **有免费兜底**（结果里会标
   来源，免费档证据等级更低）；③ `web_fetch` **没有**兜底，缺密钥时改用内置浏览器
-  （`ccweb-browser`）。
+  （`codexui-browser`）。
 - **这条服务永远注册，不再看「有没有密钥」**（`EnsureSearchMCP`）：免费兜底之后，
   「没密钥就摘掉服务」会让免费引擎永远用不到。想关掉只有一条路——MCP 页的「停用」
   （`Disabled`，重启后保持）。
@@ -82,13 +82,13 @@
   请求的 `tools` 数组，只在一条 system-reminder 里**一行一个裸名字**列出来（内置
   `WebSearch`/`WebFetch` 也在同一份名单里，实测 12 个工具 + `ToolSearch` +
   `DeferredToolPlaceholder`）。模型看到的不是「这是个搜索工具」，而是字符串
-  `mcp__ccweb-web__web_search`——所以「让模型知道能用搜索」过去只能靠用户 CLAUDE.md 硬写。
+  `mcp__codexui-web__web_search`——所以「让模型知道能用搜索」过去只能靠用户 CLAUDE.md 硬写。
   修法：注册时写 **`alwaysLoad: true`**（claude 配置字段，等价 API 的 `defer_loading:false`，
   实测工具带上描述直接进 `tools`，其余内置照旧延迟）。工具**描述**因此要写触发条件，
   不能只写「这是什么」；这是模型唯一的判断依据。
 - **会话层的两条工具规则由装配层注入，不改用户的 settings.json**：`--disallowedTools
   WebSearch,WebFetch`（内置那两个在自建中转下走服务端工具通常调不通，却会和 MCP 那条抢
-  选择；实测连延迟名单里都会一并消失）+ `--allowedTools mcp__ccweb-web__web_search,…`
+  选择；实测连延迟名单里都会一并消失）+ `--allowedTools mcp__codexui-web__web_search,…`
   （MCP 工具默认要过 `can_use_tool`，每搜一次弹一次审批之后模型就学会不用它了；代价是
   它会自己花搜索费）。注入口是 `manager.SetToolRules`，规则本身算在
   `gateway.SessionToolRules` 里，**条件必须是「搜索已启用」且「这条 MCP 真的在配置里」**
@@ -97,7 +97,7 @@
   也带出来了（界面要能看到并重新启用），停用的服务已经摘出 claude 的配置、会话根本连不上。
   只按名字匹配的话，用户在 MCP 页停用内置搜索之后就变成「搜索没了、内置 WebSearch/WebFetch
   也被挡了」——一条联网工具都不剩。判定要看 `Server.Disabled`（项目级同名条目也不算：
-  `.mcp.json` 里可以有一个命令完全不同的 `ccweb-web`）。
+  `.mcp.json` 里可以有一个命令完全不同的 `codexui-web`）。
 - **`always_load` 只写 true、不写 false**（false 是默认语义）。老版本注册的条目没有这个键，
   现在由 `EnsureSearchMCP` 的逐字段比对在启动/保存时顺手补上——**不要再让用户点一颗
   「重新注册」**：那是把一次性的迁移成本永久留在界面上。`GET /api/search` 因此不再回
@@ -116,8 +116,8 @@
   「有密钥即启用」**，那会把关掉过的人悄悄打开并开始花搜索费。
   注意：迁移之后「清空密钥」的语义变了（过去=关掉，现在=降级），所以**不要**再用
   `retireSearchEnabled` 那套逻辑去理解新配置。
-- **这条服务由本应用维护，界面只有「探测 / 停用」**：`ccweb-web` 与 `ccweb`、
-  `ccweb-browser` 同在 `builtinUserMcpServers` 里——`EnsureSearchMCP` 在启动时与每次
+- **这条服务由本应用维护，界面只有「探测 / 停用」**：`codexui-web` 与 `codexui`、
+  `codexui-browser` 同在 `builtinUserMcpServers` 里——`EnsureSearchMCP` 在启动时与每次
   `POST /api/search/config` 之后各同步一次（**无条件写配置**，逐字段比对后只在内容
   变了时才动 `.claude.json`），所以 MCP 页面不给编辑与删除（回 409）。
   **不要再加回 `/api/search/attach|detach` 或面板上的「注册到 Claude / 移除」**：
@@ -128,15 +128,15 @@
   「已就绪 / 免费引擎兜底 / 已停用」——**「没密钥」不是第三态而是降级态**）、
   内置浏览器（折叠块：运行时安装与状态）、**官方连接器**（折叠块，`data-mcp-card="connectors"`，
   排在「内置增强」**之前**——用户来这一页最常做的事就是接一个现成的服务，见本文下方
-  「远程 MCP 的 OAuth 授权」）、**内置增强**（折叠块，`data-mcp-card="ccweb"`）。
+  「远程 MCP 的 OAuth 授权」）、**内置增强**（折叠块，`data-mcp-card="codexui"`）。
   四块**折叠形态必须一致**（都是默认收起的一行标题 + 摘要，点开才看内容）——同一排里
   混一块常驻展开或另一种卡壳，看起来就像贴错了位置。内置增强那块只有说明，**没有
   actions、没有表单、也没有启停**：它由启动流程维护，要关掉得去用户级列表里「停用」。
   那条服务在下面的用户级列表里照旧出现（探测 / 停用仍可用），卡片只负责解释它。
 - **这块的标题不许跟着「当前有哪几个工具」起名**（原来叫「自动化任务」）。同一条
-  `ccweb` 服务现在装着自动化任务三个工具 + 交付文件声明（`present_files`），以后还会
+  `codexui` 服务现在装着自动化任务三个工具 + 交付文件声明（`present_files`），以后还会
   继续往里加通用增强。标题跟着工具名走，就得每加一个改一次，而用户刚学会的位置又换了
-  个名字。所以标题只说「这是 ccweb 自己给模型补的能力」，具体有哪几样在展开的正文里
+  个名字。所以标题只说「这是 codexui 自己给模型补的能力」，具体有哪几样在展开的正文里
   **逐条列**——加新工具就是往那个列表里加一条 `li`，标题不用动。
   **内置搜索那块同理**：标题写「内置搜索（DeepSeek + 免费引擎）」是因为它现在有两条路，
   不是把厂商名当品牌——只写「DeepSeek」会漏掉「没密钥也能用」这个事实。
@@ -229,7 +229,7 @@
   `mcp_clear_auth` / `mcp_reconnect` / `mcp_status` 五个控制请求（2.1.333 实测）。
   动态客户端注册、PKCE、资源指示器（RFC 8707）、授权服务器元数据发现全在 CLI 里，
   凭据落在 `$HOME/.claude/.credentials.json` 的 `mcpOAuth` 下。**不要自己实现**：
-  四个 RFC 的实现细节会随各家授权服务器行为漂移，而 ccweb 不该维护第二套。
+  四个 RFC 的实现细节会随各家授权服务器行为漂移，而 codexui 不该维护第二套。
   我们不读也不写那个凭据文件。
 - **回调必须走我们自己的 SPA**（`redirectUri` + `redirectUriOnly:true`）：不给
   `redirectUri` 时 CLI 会自己监 `http://localhost:<port>/callback`——NAS 上
@@ -241,7 +241,7 @@
     （`mcp-gw2.dingtalk.com/oauth/register`）：`http://localhost:8080/…` 与
     `http://127.0.0.1:8080/…` 通过；`https://*.dingtalk.com`（含多级子域）通过；
     NAS 域名、任意公网域名（`alibaba.com`）、`http://192.168.x.x`、
-    `ccweb://` 自定义 scheme **全部被拒**（报
+    `codexui://` 自定义 scheme **全部被拒**（报
     `redirect_uri host is not in the whitelist` / `http:// redirect_uri is only
     allowed for loopback addresses`）。带 `resource` / `scope`、换 `client_name`、
     `token_endpoint_auth_method: none` 四种 DCR 变体都一样被拒——**没有绕过余地**。

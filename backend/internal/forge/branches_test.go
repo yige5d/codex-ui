@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 func TestDeleteRemoteBranchViaGhAndGlabFakeCLI(t *testing.T) {

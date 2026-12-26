@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/timeline"
 )
 
 func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
@@ -22,7 +22,7 @@ func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatalf("默认 EnsureTimelineMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, TimelineMCPServer); err == nil {
-		t.Fatal("默认关闭时不应注册 ccweb-timeline")
+		t.Fatal("默认关闭时不应注册 codexui-timeline")
 	}
 
 	// 开启后注册：stdio 子命令、alwaysLoad、env 指向当前数据目录。
@@ -43,7 +43,7 @@ func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
 	if !got.AlwaysLoad {
 		t.Fatal("时间线服务必须 alwaysLoad")
 	}
-	if got.Env["CCWEB_DATA_DIR"] != srv.d.Cfg.DataDir {
+	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)
 	}
 	if !isBuiltinMcp(mcp.ScopeUser, TimelineMCPServer) {
@@ -59,7 +59,7 @@ func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatalf("关闭后 EnsureTimelineMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, TimelineMCPServer); err == nil {
-		t.Fatal("关闭后不应残留 ccweb-timeline")
+		t.Fatal("关闭后不应残留 codexui-timeline")
 	}
 }
 
@@ -88,11 +88,11 @@ func TestTimelineToolRules(t *testing.T) {
 		t.Fatalf("应放行五个时间线工具: %v", allow)
 	}
 	wantAllow := map[string]bool{
-		"mcp__ccweb-timeline__timeline_tree":  true,
-		"mcp__ccweb-timeline__timeline_tasks": true,
-		"mcp__ccweb-timeline__timeline_pull":  true,
-		"mcp__ccweb-timeline__timeline_read":  true,
-		"mcp__ccweb-timeline__timeline_reply": true,
+		"mcp__codexui-timeline__timeline_tree":  true,
+		"mcp__codexui-timeline__timeline_tasks": true,
+		"mcp__codexui-timeline__timeline_pull":  true,
+		"mcp__codexui-timeline__timeline_read":  true,
+		"mcp__codexui-timeline__timeline_reply": true,
 	}
 	for _, name := range allow {
 		if !wantAllow[name] {
@@ -218,7 +218,7 @@ func TestSettingsTimelineActiveReflectsMCPDisabled(t *testing.T) {
 	if !readActive() {
 		t.Fatal("设置开启且 MCP 已注册时 timeline_active 应为 true")
 	}
-	// 用户在 MCP 页停用 ccweb-timeline：设置还开着，但实际不生效。
+	// 用户在 MCP 页停用 codexui-timeline：设置还开着，但实际不生效。
 	if err := srv.d.Mcp.SetEnabled("", mcp.ScopeUser, TimelineMCPServer, false); err != nil {
 		t.Fatalf("停用: %v", err)
 	}

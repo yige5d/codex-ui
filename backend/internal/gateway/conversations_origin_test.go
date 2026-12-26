@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/schedule"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/schedule"
 )
 
 // conversationRecord 造一条「列表里不该被当成幽灵条目」的最小元数据。

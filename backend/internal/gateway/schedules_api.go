@@ -16,30 +16,30 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/project"
-	"ccweb/backend/internal/schedule"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/project"
+	"codexui/backend/internal/schedule"
 )
 
-// mcpCcwebServer 是写进 claude 的 mcpServers 的键名。
+// mcpCodexuiServer 是写进 claude 的 mcpServers 的键名。
 //
-// 这个名字原来叫 `ccweb-schedule`（那时这条服务只有自动化任务的三个工具）。现在它还
+// 这个名字原来叫 `codexui-schedule`（那时这条服务只有自动化任务的三个工具）。现在它还
 // 带着交付文件声明（`present_files`），往后还会有别的通用增强，所以收敛成中性的
-// `ccweb`。旧名由 `EnsureCcwebMCP` 在启动时摘掉——留着它会变成一条谁也不知道是什么的
+// `codexui`。旧名由 `EnsureCodexuiMCP` 在启动时摘掉——留着它会变成一条谁也不知道是什么的
 // 僵尸服务，而 claude 每次会话都会去连它。
-const mcpCcwebServer = "ccweb"
+const mcpCodexuiServer = "codexui"
 
-// ccwebMcpLegacyServer 是改名前的键名。
+// codexuiMcpLegacyServer 是改名前的键名。
 //
 // 迁移只需要「删掉」：内容完全由本应用生成，新名那条下一行就写回去了，没有需要
 // 搬迁的用户数据（用户也不能编辑内置服务，见 `isBuiltinMcp`）。
-const ccwebMcpLegacyServer = "ccweb-schedule"
+const codexuiMcpLegacyServer = "codexui-schedule"
 
-// CcwebMCPServer 是对外暴露的服务名（装配层用它判断「ccweb 的内置工具是否已注册」）。
-const CcwebMCPServer = mcpCcwebServer
+// CodexuiMCPServer 是对外暴露的服务名（装配层用它判断「codexui 的内置工具是否已注册」）。
+const CodexuiMCPServer = mcpCodexuiServer
 
 // builtinUserMcpServers 是本应用自己注册、由启动流程维护的用户级 MCP 服务。
 //
@@ -51,7 +51,7 @@ const CcwebMCPServer = mcpCcwebServer
 // 两个入口——MCP 页能删、搜索面板能注册，删完 search_enabled 还是 true、会话规则还放行
 // 那两个工具，服务却不存在。现在统一由 EnsureSearchMCP 接管。
 var builtinUserMcpServers = map[string]bool{
-	mcpCcwebServer:   true,
+	mcpCodexuiServer:   true,
 	BrowserMCPServer: true,
 	mcpSearchServer:  true,
 	// 内置 Office：与另三条同一档（配置由 EnsureOfficeMCP 维护，界面不给删除），
@@ -67,42 +67,42 @@ var builtinUserMcpServers = map[string]bool{
 	TerminalMCPServer: true,
 }
 
-// isBuiltinMcp 报告某条服务是否由 ccweb 自己维护（只有用户级的这几条）。
+// isBuiltinMcp 报告某条服务是否由 codexui 自己维护（只有用户级的这几条）。
 func isBuiltinMcp(scope, name string) bool {
 	return scope == mcp.ScopeUser && builtinUserMcpServers[name]
 }
 
-// ccwebAllowedTools 是 `ccweb mcp-ccweb` 暴露的全部模型工具。
+// codexuiAllowedTools 是 `codexui mcp-codexui` 暴露的全部模型工具。
 //
 // 自动化任务三个 + 交付文件声明 + 群聊归档 + 历史会话搜索 + 任务清单（时间线关闭时
 // 由 todo_write 替代 CLI 内置任务工具）。**都要预放行**：MCP 工具默认要过
 // can_use_tool，每建一条提醒、每交付一次弹一次审批，用户很快就会去切「跳过权限」，
 // 那等于把所有工具一起放开。它们的共同点是只写本应用自己的数据（schedules.json）
 // 或只读本会话/当前工作区的数据（历史搜索只读转录），都不碰宿主任意文件。
-var ccwebAllowedTools = []string{
-	"mcp__" + mcpCcwebServer + "__schedule_create",
-	"mcp__" + mcpCcwebServer + "__schedule_list",
-	"mcp__" + mcpCcwebServer + "__schedule_edit",
-	"mcp__" + mcpCcwebServer + "__present_files",
-	"mcp__" + mcpCcwebServer + "__group_history",
-	"mcp__" + mcpCcwebServer + "__group_file",
-	"mcp__" + mcpCcwebServer + "__session_search",
-	"mcp__" + mcpCcwebServer + "__session_read",
-	"mcp__" + mcpCcwebServer + "__todo_write",
+var codexuiAllowedTools = []string{
+	"mcp__" + mcpCodexuiServer + "__schedule_create",
+	"mcp__" + mcpCodexuiServer + "__schedule_list",
+	"mcp__" + mcpCodexuiServer + "__schedule_edit",
+	"mcp__" + mcpCodexuiServer + "__present_files",
+	"mcp__" + mcpCodexuiServer + "__group_history",
+	"mcp__" + mcpCodexuiServer + "__group_file",
+	"mcp__" + mcpCodexuiServer + "__session_search",
+	"mcp__" + mcpCodexuiServer + "__session_read",
+	"mcp__" + mcpCodexuiServer + "__todo_write",
 	// runtime_list 只读运行时状态，预放行；runtime_register 会往 PATH 与数据目录
 	// 写入可执行文件，**绝不预放行**，必须走 can_use_tool 让用户看清来源与版本再批。
-	"mcp__" + mcpCcwebServer + "__runtime_list",
+	"mcp__" + mcpCodexuiServer + "__runtime_list",
 }
 
-// CcwebToolRules 返回注册后该预先放行的工具名。
-func CcwebToolRules() []string { return ccwebAllowedTools }
+// CodexuiToolRules 返回注册后该预先放行的工具名。
+func CodexuiToolRules() []string { return codexuiAllowedTools }
 
-// EnsureCcwebMCP 把 `ccweb mcp-ccweb` 注册成用户级 MCP 服务（幂等），并摘掉旧名那条。
+// EnsureCodexuiMCP 把 `codexui mcp-codexui` 注册成用户级 MCP 服务（幂等），并摘掉旧名那条。
 //
 // 这样「帮我每天早上 9 点提醒我」「把这张表导成 xlsx」在对话框里都能落地，不用先让
 // 用户去设置页点开关。已经是同一份配置时直接跳过，避免每次启动都重写 .claude.json
 // （那是 claude 自己的状态文件，写一次就多一次风险）。
-func (s *Server) EnsureCcwebMCP() error {
+func (s *Server) EnsureCodexuiMCP() error {
 	if s.d.Mcp == nil {
 		return nil
 	}
@@ -110,42 +110,42 @@ func (s *Server) EnsureCcwebMCP() error {
 	// （旧子命令 `mcp-schedule` 已经不接受），而新名照常注册的话界面上两条并存、
 	// 谁也不知道哪条是真的。这种情况只在配置被外部改坏时出现（符号链接 / 权限），
 	// 报错让它进启动日志，比悄悄留下一条僵尸服务好。
-	if _, err := s.d.Mcp.Find("", mcp.ScopeUser, ccwebMcpLegacyServer); err == nil {
-		if err := s.d.Mcp.Delete("", mcp.ScopeUser, ccwebMcpLegacyServer); err != nil {
-			return fmt.Errorf("清理旧服务 %s: %w", ccwebMcpLegacyServer, err)
+	if _, err := s.d.Mcp.Find("", mcp.ScopeUser, codexuiMcpLegacyServer); err == nil {
+		if err := s.d.Mcp.Delete("", mcp.ScopeUser, codexuiMcpLegacyServer); err != nil {
+			return fmt.Errorf("清理旧服务 %s: %w", codexuiMcpLegacyServer, err)
 		}
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.SchedulesFile != "" {
-		env["CCWEB_SCHEDULES_FILE"] = s.d.Cfg.SchedulesFile
+		env["CODEXUI_SCHEDULES_FILE"] = s.d.Cfg.SchedulesFile
 	}
 	if s.d.Cfg.AdminSock != "" {
-		env["CCWEB_ADMIN_SOCK"] = s.d.Cfg.AdminSock
+		env["CODEXUI_ADMIN_SOCK"] = s.d.Cfg.AdminSock
 	}
 	if s.d.Cfg.BaseURL != "" {
-		env["CCWEB_BASEURL"] = s.d.Cfg.BaseURL
+		env["CODEXUI_BASEURL"] = s.d.Cfg.BaseURL
 	}
 	if s.d.Cfg.AuthToken != "" {
-		env["CCWEB_AUTH_TOKEN"] = s.d.Cfg.AuthToken
+		env["CODEXUI_AUTH_TOKEN"] = s.d.Cfg.AuthToken
 	}
 	if s.d.Cfg.RuntimeDir != "" {
-		env["CCWEB_RUNTIME_DIR"] = s.d.Cfg.RuntimeDir
+		env["CODEXUI_RUNTIME_DIR"] = s.d.Cfg.RuntimeDir
 	}
 	want := mcp.Server{
-		Name:    mcpCcwebServer,
+		Name:    mcpCodexuiServer,
 		Scope:   mcp.ScopeUser,
 		Type:    mcp.TypeStdio,
 		Command: exe,
-		Args:    []string{"mcp-ccweb"},
+		Args:    []string{"mcp-codexui"},
 		Env:     env,
 		// 与内置搜索同一处理：延迟加载只把裸名字发给模型，模型认不出这是「建提醒」。
 		AlwaysLoad: true,
 	}
-	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, mcpCcwebServer); err == nil {
+	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, mcpCodexuiServer); err == nil {
 		if cur.Command == want.Command && sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) && cur.AlwaysLoad {
 			return nil
 		}
@@ -442,7 +442,7 @@ func (s *Server) handleScheduleDeliveries(w http.ResponseWriter, r *http.Request
 // 其余校验失败都是 400。
 //
 // 字段级规则（名称/内容长度、投递目标）走 schedule.Task.Validate：模型那条路
-// （`ccweb mcp-ccweb`）用的是同一份，两边各写一套必然漂移。
+// （`codexui mcp-codexui`）用的是同一份，两边各写一套必然漂移。
 func (s *Server) buildSchedule(req scheduleReq, prev *schedule.Task) (schedule.Task, int, error) {
 	task := schedule.Task{}
 	if prev != nil {

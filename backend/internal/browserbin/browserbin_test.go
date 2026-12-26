@@ -314,7 +314,7 @@ func TestRemoveRejectsWhileInstalling(t *testing.T) {
 	}
 }
 
-// 升级 ccweb（PlaywrightVersion 变了）之后：当前版本目录是空的 → 未安装，
+// 升级 codexui（PlaywrightVersion 变了）之后：当前版本目录是空的 → 未安装，
 // 但旧版本目录还在磁盘上。界面必须能说出这件事实，否则「未安装」看起来像
 // 「从来没装过」，而那份几百 MB 的旧运行时也一直没人提。
 func TestStatusReportsStaleVersions(t *testing.T) {

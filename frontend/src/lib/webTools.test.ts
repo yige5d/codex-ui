@@ -65,7 +65,7 @@ describe("parseSearchResult", () => {
 
   // 后端改了措辞 / 结果是别的东西时判为未解析，调用方据此退回原文。
   it("认不出的文本不假装解析成功", () => {
-    expect(parseSearchResult("MCP tool \"ccweb-web/web_search\" was moved to the deferred tool list").parsed).toBe(false);
+    expect(parseSearchResult("MCP tool \"codexui-web/web_search\" was moved to the deferred tool list").parsed).toBe(false);
     expect(parseSearchResult("").parsed).toBe(false);
     expect(parseSearchResult(undefined).parsed).toBe(false);
   });

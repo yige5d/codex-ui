@@ -135,7 +135,7 @@ describe("TerminalView 底栏", () => {
     // 底栏是屏幕最下面那一行：不留安全区，iPhone 的 Home Indicator 会盖在
     // 「已连接 / shell / 目录」这行字上（截图复现过）。
     const bar = screen.getByText("连接中…").closest("div.shrink-0")!;
-    expect(bar.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+4px)]");
+    expect(bar.className).toContain("pb-[calc(var(--codexui-safe-bottom)+4px)]");
     expect(bar.className).toContain("md:pb-1");
   });
 });
@@ -144,7 +144,7 @@ describe("TerminalView 主题", () => {
   it("滚动条滑块用全站那组灰，不落到 xterm 的「前景色 20%」兜底", () => {
     // 不设这三项时 xterm 用 `foreground` 的 20% 透明兜底，与旁边面板的
     // `--c-scroll` 对不上（浅色下几乎看不见，深色下偏白）。宽度与靠右在
-    // styles.css 里（`.ccweb-term .xterm-scrollable-element > .scrollbar…`）。
+    // styles.css 里（`.codexui-term .xterm-scrollable-element > .scrollbar…`）。
     render(<TerminalView cwd="/vol1/1000/demo" active />);
     const term = terminals.at(-1)! as unknown as { options: Record<string, unknown> };
     const theme = term.options.theme as Record<string, string>;
@@ -158,8 +158,8 @@ describe("TerminalView 触摸滚动", () => {
   it("单指纵向拖动会滚到终端上，卸载后不再接管", () => {
     const { container, unmount } = render(<TerminalView cwd="/vol1/1000/demo" active />);
     const term = terminals.at(-1)! as unknown as { scrollLines: ReturnType<typeof vi.fn> };
-    // 宿主是那个 `.ccweb-term`（xterm 的根元素由 `open()` 塞进去，jsdom 里没有）。
-    const host = container.querySelector(".ccweb-term")!;
+    // 宿主是那个 `.codexui-term`（xterm 的根元素由 `open()` 塞进去，jsdom 里没有）。
+    const host = container.querySelector(".codexui-term")!;
 
     const touch = (type: string, ys: number[]) => {
       const event = new Event(type, { cancelable: true });
@@ -185,7 +185,7 @@ describe("TerminalView 触屏辅助键栏", () => {
     const { container } = render(<TerminalView cwd="/vol1/1000/demo" active />);
     expect(container.querySelector("[data-terminal-keybar]")).toBeNull();
     expect(screen.getByText("连接中…").closest("div.shrink-0")!.className).toContain(
-      "pb-[calc(var(--ccweb-safe-bottom)+4px)]",
+      "pb-[calc(var(--codexui-safe-bottom)+4px)]",
     );
   });
 
@@ -198,8 +198,8 @@ describe("TerminalView 触屏辅助键栏", () => {
     expect(keybar).toBeTruthy();
     // 顺序：终端 → 底栏 → 键栏。两条安全区叠在一起会多一条白缝，所以底栏退回普通内边距。
     expect(status.nextElementSibling).toBe(keybar);
-    expect(status.className).not.toContain("ccweb-safe-bottom");
-    expect(keybar.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+6px)]");
+    expect(status.className).not.toContain("codexui-safe-bottom");
+    expect(keybar.className).toContain("pb-[calc(var(--codexui-safe-bottom)+6px)]");
   });
 
   it("键栏按键走 term.input（与终端自己的输入同一条路）", () => {

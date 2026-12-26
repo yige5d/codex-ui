@@ -111,7 +111,7 @@ func browserToolDefs() []map[string]any {
 		},
 		{
 			"name": toolBrowserScreenshot,
-			"description": "把当前页面截成图片存到工作区里的文件，返回路径（默认 .ccweb-browser/shot-*.png）。" +
+			"description": "把当前页面截成图片存到工作区里的文件，返回路径（默认 .codexui-browser/shot-*.png）。" +
 				"要看布局、颜色、图表、验证码时用它，再用 Read 工具打开那张图；不要用截图代替文字阅读。",
 			"inputSchema": map[string]any{
 				"type": "object",

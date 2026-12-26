@@ -6,19 +6,19 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/timeline"
 )
 
 func setupTimelineFiles(t *testing.T, enabled bool) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dir)
-	t.Setenv("CCWEB_CONVERSATIONS_FILE", filepath.Join(dir, "conversations.json"))
-	t.Setenv("CCWEB_SETTINGS_FILE", filepath.Join(dir, "settings.json"))
-	t.Setenv("CCWEB_CONVERSATION_ID", "11111111-2222-3333-4444-555555555555")
+	t.Setenv("CODEXUI_DATA_DIR", dir)
+	t.Setenv("CODEXUI_CONVERSATIONS_FILE", filepath.Join(dir, "conversations.json"))
+	t.Setenv("CODEXUI_SETTINGS_FILE", filepath.Join(dir, "settings.json"))
+	t.Setenv("CODEXUI_CONVERSATION_ID", "11111111-2222-3333-4444-555555555555")
 	store, err := settings.Open(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		t.Fatalf("settings.Open: %v", err)
@@ -290,10 +290,10 @@ func TestTimelineMCPRejectsSubagentTimelineWrites(t *testing.T) {
 	dir := setupTimelineFiles(t, true)
 	convID := "11111111-2222-3333-4444-555555555555"
 	// 主进程 stdout 记录器：子代理发起 toolu_sub 调用 timeline_tree。
-	subLine := []byte(`{"type":"assistant","parent_tool_use_id":"toolu_agent","agent_id":"a123","message":{"content":[{"type":"tool_use","id":"toolu_sub","name":"mcp__ccweb-timeline__timeline_tree"}]}}`)
+	subLine := []byte(`{"type":"assistant","parent_tool_use_id":"toolu_agent","agent_id":"a123","message":{"content":[{"type":"tool_use","id":"toolu_sub","name":"mcp__codexui-timeline__timeline_tree"}]}}`)
 	session.NoteSubagentTimelineToolUse(dir, convID, subLine)
 	// 主代理发起的 timeline_tree（parent_tool_use_id 为空）不应被记录。
-	mainLine := []byte(`{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_main","name":"mcp__ccweb-timeline__timeline_tree"}]}}`)
+	mainLine := []byte(`{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_main","name":"mcp__codexui-timeline__timeline_tree"}]}}`)
 	session.NoteSubagentTimelineToolUse(dir, convID, mainLine)
 
 	// 1. 子代理调用：必须被拒绝且不写盘。

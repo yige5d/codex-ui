@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/sessionsearch"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/sessionsearch"
 )
 
 // sessionSearcher 按当前会话的工作区构造检索器。

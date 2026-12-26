@@ -1,11 +1,11 @@
 // Package browserbin 管理内置浏览器 MCP 所用的 playwright 运行时与浏览器内核。
 //
 // 为什么由本应用托管、而不是让用户自己 `npm i playwright`：
-//   - 项目只部署一个 ccweb 二进制，用户机器上没有稳定的 playwright 包；
+//   - 项目只部署一个 codexui 二进制，用户机器上没有稳定的 playwright 包；
 //   - 内核版本必须可解释：出问题时界面要能说出「跑的是 Chromium 161」，
 //     而不是「N 个月前后人装的那一版」。
 //
-// 目录布局（都在 CCWEB_BROWSER_DIR 下，可以被用户直接删掉重装）：
+// 目录布局（都在 CODEXUI_BROWSER_DIR 下，可以被用户直接删掉重装）：
 //
 //	<root>/playwright/<版本>/node_modules/playwright/
 //	<root>/playwright/<版本>/node_modules/playwright-core/
@@ -40,8 +40,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/envpath"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/envpath"
+	"codexui/backend/internal/netproxy"
 )
 
 // PlaywrightVersion 是默认 playwright 包版本（新装 / 状态丢失时的回退）；
@@ -178,7 +178,7 @@ type Status struct {
 	Latest          string `json:"latest,omitempty"`
 	UpdateAvailable bool   `json:"update_available"`
 	CheckError      string `json:"check_error,omitempty"`
-	// StaleVersions 列出磁盘上**别的** playwright 版本目录（升级 ccweb 之后留下的）。
+	// StaleVersions 列出磁盘上**别的** playwright 版本目录（升级 codexui 之后留下的）。
 	//
 	// 运行时按版本分目录（`playwright/<版本>/`），所以升级二进制之后当前版本那份
 	// 是空的、Ready 为 false——界面这时说「未安装」会让人以为自己记错了，而真相是

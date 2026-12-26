@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/grouphistory"
+	"codexui/backend/internal/grouphistory"
 )
 
 func TestSupervisorArchivesGroupMessages(t *testing.T) {

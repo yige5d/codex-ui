@@ -36,7 +36,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // DefaultBaseURL 是 DeepSeek 官方 Search / Fetch API 的基地址。

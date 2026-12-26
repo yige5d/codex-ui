@@ -1,4 +1,4 @@
-// 软键盘与底部安全区：键盘弹起时把 `--ccweb-safe-bottom` 归零。
+// 软键盘与底部安全区：键盘弹起时把 `--codexui-safe-bottom` 归零。
 //
 // 为什么需要它：iPhone 上 `env(safe-area-inset-bottom)` 是给 Home Indicator 的
 // 留白（34px）。软键盘弹起后 Home Indicator 已经被键盘盖住，可 WebKit 仍然把
@@ -6,7 +6,7 @@
 // 输入框下方与键盘顶边之间凭空多出一条白带。只靠 CSS 改不掉：`env()` 是运行期
 // 取值、没法覆盖，只能像顶部那一档（`lib/fnos.collapseTopInset`）一样由 JS 判定，
 // 再在 `<html>` 上写 `data-keyboard-open="true"`，由 `styles.css` 把一个自定义属性
-// 归零；所有底部横栏统一读 `var(--ccweb-safe-bottom)`。
+// 归零；所有底部横栏统一读 `var(--codexui-safe-bottom)`。
 //
 // 判定口径：
 //   - 只有**可输入控件获得焦点**时才考虑键盘（textarea / 文本类 input /

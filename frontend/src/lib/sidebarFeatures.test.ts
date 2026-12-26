@@ -13,7 +13,7 @@ import {
   toggleHiddenFeature,
 } from "./sidebarFeatures";
 
-const KEY = "ccweb-sidebar-feature-hidden";
+const KEY = "codexui-sidebar-feature-hidden";
 
 describe("侧栏功能区偏好", () => {
   beforeEach(() => {

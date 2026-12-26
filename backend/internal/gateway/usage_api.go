@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/usagestat"
 )
 
 // 用量页的接口：只读查询 + 开关。**没有实时记账**——权威数据来自定时扫描转录

@@ -4,17 +4,17 @@ import (
 	"slices"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/mcp"
 )
 
 // 会话工具规则的唯一条件：**这条服务真的在 claude 的配置里**。
 //
 // `mcp.Manager.List` 会把「停用暂存」里的条目一起列出来（界面要能看到并重新启用），
 // 只按名字匹配就会把停用的服务当成还在——内置搜索停用之后 `deny` 仍会挡掉
-// WebSearch/WebFetch，而放行的 mcp__ccweb-web__* 根本不存在，模型一条联网工具都不剩。
+// WebSearch/WebFetch，而放行的 mcp__codexui-web__* 根本不存在，模型一条联网工具都不剩。
 func TestSessionToolRulesIgnoresDisabledServers(t *testing.T) {
 	search := mcp.Server{Name: SearchMCPServer, Scope: mcp.ScopeUser, Disabled: true}
-	schedule := mcp.Server{Name: CcwebMCPServer, Scope: mcp.ScopeUser, Disabled: true}
+	schedule := mcp.Server{Name: CodexuiMCPServer, Scope: mcp.ScopeUser, Disabled: true}
 	browser := mcp.Server{Name: BrowserMCPServer, Scope: mcp.ScopeUser, Disabled: true}
 
 	allow, deny := SessionToolRules([]mcp.Server{search, schedule, browser})
@@ -49,28 +49,28 @@ func TestSessionToolRulesForActiveSearch(t *testing.T) {
 	}
 }
 
-// ccweb 内置工具（自动化任务 + 交付声明）与浏览器工具同样「注册了才放行」——每一步都弹审批的话，
+// codexui 内置工具（自动化任务 + 交付声明）与浏览器工具同样「注册了才放行」——每一步都弹审批的话，
 // 用户只会去切「跳过权限」，那等于把所有工具一起放开。
 func TestSessionToolRulesForScheduleAndBrowser(t *testing.T) {
 	user := []mcp.Server{
-		{Name: CcwebMCPServer, Scope: mcp.ScopeUser},
+		{Name: CodexuiMCPServer, Scope: mcp.ScopeUser},
 		{Name: BrowserMCPServer, Scope: mcp.ScopeUser},
 	}
 	allow, deny := SessionToolRules(user)
 	if len(deny) != 0 {
 		t.Fatalf("搜索没注册时不该有 deny: %v", deny)
 	}
-	want := len(CcwebToolRules()) + len(BrowserToolRules())
+	want := len(CodexuiToolRules()) + len(BrowserToolRules())
 	if len(allow) != want {
 		t.Fatalf("allow 应有 %d 条，实际 %d: %v", want, len(allow), allow)
 	}
-	if !slices.Contains(allow, "mcp__ccweb__todo_write") {
-		t.Fatalf("ccweb 的 todo_write 应预放行: %v", allow)
+	if !slices.Contains(allow, "mcp__codexui__todo_write") {
+		t.Fatalf("codexui 的 todo_write 应预放行: %v", allow)
 	}
-	if !slices.Contains(allow, "mcp__ccweb__runtime_list") {
+	if !slices.Contains(allow, "mcp__codexui__runtime_list") {
 		t.Fatalf("只读的 runtime_list 应预放行: %v", allow)
 	}
-	if slices.Contains(allow, "mcp__ccweb__runtime_register") {
+	if slices.Contains(allow, "mcp__codexui__runtime_register") {
 		t.Fatalf("runtime_register 会往 PATH/数据目录写可执行文件，绝不能预放行: %v", allow)
 	}
 }

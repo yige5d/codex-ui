@@ -73,7 +73,7 @@ beforeEach(() => {
   canPickFnos.mockReturnValue(true);
   useAppStore.setState({ readHostFile });
   // 「繁忙时的发送行为」是模块级缓存的偏好：每个用例都从默认的「排队」开始。
-  localStorage.removeItem("ccweb-busy-enter");
+  localStorage.removeItem("codexui-busy-enter");
   resetBusyEnterCache();
 });
 
@@ -660,7 +660,7 @@ describe("Composer 草稿", () => {
     // 老格式是 `{ text, quotes }`（没有 `blocks`）。旧顶排 chip 没有位置信息，
     // 硬塞进正文开头会让用户在不知情时多引用一段话——用户明确选择丢弃。
     localStorage.setItem(
-      "ccweb-drafts",
+      "codexui-drafts",
       JSON.stringify({ s1: { text: "旧草稿的正文", quotes: ["旧引用"], at: Date.now() } }),
     );
     setup({ draftKey: "s1" });
@@ -756,7 +756,7 @@ describe("Composer 草稿", () => {
   it("重建用的 skip 标记只加在换内容那一条上，显式 focus 不受影响", () => {
     render(composerEl({ draftKey: "s1" }));
     expect(lastEditor()).not.toBeNull();
-    const handle = (globalThis as { __ccwebComposerEditor?: { focus: () => void } }).__ccwebComposerEditor;
+    const handle = (globalThis as { __codexuiComposerEditor?: { focus: () => void } }).__codexuiComposerEditor;
     expect(handle).toBeTruthy();
     // 句柄仍然对外暴露 focus（`Mod+Alt+E`、插入引用之后都走它）。
     expect(typeof handle!.focus).toBe("function");

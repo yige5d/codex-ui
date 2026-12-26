@@ -1,4 +1,4 @@
-// 内置生图（`mcp__ccweb-image__generate_image` / `edit_image`）的卡片。
+// 内置生图（`mcp__codexui-image__generate_image` / `edit_image`）的卡片。
 //
 // 为什么要有专属卡片：兜底卡片会把 `prompt` 标成「任务说明」（那是审批卡的通用叫法）、
 // 把 `size` 直接写成 `size 1024x1024`，结果里还夹着 `[图片 image/jpeg]` / `[Image: source: …]`

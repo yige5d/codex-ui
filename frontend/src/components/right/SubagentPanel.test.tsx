@@ -127,12 +127,12 @@ describe("SubagentPanel 的运行状态取自子代理自己", () => {
 });
 
 // 手机窄屏上右栏是贴着屏幕底边的抽屉；不留安全区的话最后一条内容 /「加载更多」
-// 会被 iPhone 的 Home Indicator 压住。值走 `--ccweb-safe-bottom`（平板以上清零）。
+// 会被 iPhone 的 Home Indicator 压住。值走 `--codexui-safe-bottom`（平板以上清零）。
 describe("SubagentPanel 移动端底部安全区", () => {
-  it("根节点留出 --ccweb-safe-bottom", async () => {
+  it("根节点留出 --codexui-safe-bottom", async () => {
     const { container } = render(<SubagentPanel sessionId="s1" agentId="a1" />);
     await screen.findByText("你负责审查后端");
-    expect(container.firstElementChild?.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+8px)]");
+    expect(container.firstElementChild?.className).toContain("pb-[calc(var(--codexui-safe-bottom)+8px)]");
   });
 });
 

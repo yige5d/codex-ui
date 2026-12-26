@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 func writeTranscriptFile(t *testing.T, projectsDir, project, id string, rows ...string) string {

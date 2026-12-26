@@ -20,9 +20,9 @@ type Icon = (props: ToolIconProps) => ReactNode;
 /**
  * 短名 → 图标。
  *
- * - 联网（`ccweb-web`）：地球。与过程组 `webSearch` / `webFetch` 那一格同一枚。
- * - 内置浏览器（`ccweb-browser`）：显示器。它是真的开了一个浏览器在跑页面。
- * - 自动化任务（`ccweb` 的 `schedule_*`）：时钟。定时任务的核心是「什么时候跑」。
+ * - 联网（`codexui-web`）：地球。与过程组 `webSearch` / `webFetch` 那一格同一枚。
+ * - 内置浏览器（`codexui-browser`）：显示器。它是真的开了一个浏览器在跑页面。
+ * - 自动化任务（`codexui` 的 `schedule_*`）：时钟。定时任务的核心是「什么时候跑」。
  */
 const MCP_TOOL_ICONS: Record<string, Icon> = {
   web_search: IconGlobe,

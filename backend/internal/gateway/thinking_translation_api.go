@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/translate"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/translate"
 )
 
 type thinkingTranslationReq struct {

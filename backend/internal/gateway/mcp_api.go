@@ -7,9 +7,9 @@ import (
 	"net/url"
 	"strings"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/mcp"
 )
 
 // MCP 管理：读写 claude 的两份配置（用户级 .claude.json / 项目级 .mcp.json）。
@@ -94,7 +94,7 @@ func (s *Server) handleListMcp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, payload)
 }
 
-// markBuiltinMcp 给 ccweb 自己维护的服务打标（界面据此只留探测与启停）。
+// markBuiltinMcp 给 codexui 自己维护的服务打标（界面据此只留探测与启停）。
 //
 // 这个标记只在这里算：mcp 包不认识「哪些名字是内置的」，那属于装配/网关的事。
 func markBuiltinMcp(payload *mcp.Payload) {
@@ -119,10 +119,10 @@ func (s *Server) handleSaveMcp(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// 内置服务也不许编辑：改了下次启动被 EnsureCcwebMCP / EnsureBrowserMCP 覆盖回原样，中间那段时间
+	// 内置服务也不许编辑：改了下次启动被 EnsureCodexuiMCP / EnsureBrowserMCP 覆盖回原样，中间那段时间
 	// 会话里跑的是「用户以为改过、实际马上会消失」的配置。启停仍然开放（那是暂存语义）。
 	if isBuiltinMcp(body.Server.Scope, body.Server.Name) {
-		writeErr(w, "内置服务由 ccweb 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能编辑；需要临时关掉请用「停用」",
+		writeErr(w, "内置服务由 codexui 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能编辑；需要临时关掉请用「停用」",
 			http.StatusConflict)
 		return
 	}
@@ -148,11 +148,11 @@ func (s *Server) handleDeleteMcp(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// 内置服务（ccweb / ccweb-browser / ccweb-web）删不得：删掉之后模型立刻
+	// 内置服务（codexui / codexui-browser / codexui-web）删不得：删掉之后模型立刻
 	// 没有那些工具，下次启动 Ensure*MCP 又原样写回来——用户看到的是「删了又自己长出来」。
 	// 只想暂时关掉就用「停用」（写进暂存文件，重启后仍然保持）。
 	if isBuiltinMcp(q.Get("scope"), q.Get("name")) {
-		writeErr(w, "内置服务由 ccweb 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能删除；需要临时关掉请用「停用」",
+		writeErr(w, "内置服务由 codexui 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能删除；需要临时关掉请用「停用」",
 			http.StatusConflict)
 		return
 	}

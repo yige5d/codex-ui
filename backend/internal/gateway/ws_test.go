@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/claudebin"
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/wsframe"
 )
 
 // 回归：写失败已经把 closed 置位时，close() 仍必须释放 socket。

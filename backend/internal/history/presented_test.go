@@ -11,18 +11,18 @@ func TestLoadPresentedFilesAfter(t *testing.T) {
 	writeAnswerTranscript(t, dir, id, []map[string]any{
 		userRow("做个账单"),
 		{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []map[string]any{
-			{"type": "tool_use", "id": "t1", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t1", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{
 					{"path": "out/账单.xlsx", "description": "本月账单"},
 					{"path": "/tmp/汇总.pdf"},
 					{"path": "  "},
 				},
 			}},
-			{"type": "tool_use", "id": "t2", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t2", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{{"path": "bad.pdf"}},
 			}},
 			{"type": "tool_use", "id": "t3", "name": "Bash", "input": map[string]any{"command": "ls"}},
-			{"type": "tool_use", "id": "t4", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t4", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{{"path": "unfinished.png"}},
 			}},
 		}}},
@@ -34,7 +34,7 @@ func TestLoadPresentedFilesAfter(t *testing.T) {
 		// 新一轮（游标之后才读）：上一轮的声明不应再出现。
 		userRow("第二问"),
 		{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []map[string]any{
-			{"type": "tool_use", "id": "t5", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t5", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{{"path": "new.docx"}},
 			}},
 		}}},

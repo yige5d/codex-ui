@@ -3,7 +3,7 @@
 // 语义（对齐 DSH 的工作区切换）：
 //   - 用户把若干真实目录加入白名单，这些目录就是可选工作区；
 //   - 同一时刻只有一个「当前工作区」，新建会话必须落在白名单内；
-//   - 白名单持久化在 CCWEB_WORKSPACES_FILE（默认落在数据目录），权限 0600。
+//   - 白名单持久化在 CODEXUI_WORKSPACES_FILE（默认落在数据目录），权限 0600。
 //
 // 目录本身由操作者授权给本应用使用，因此这里不做沙箱：Path 是宿主路径，
 // 是否可读可写由操作系统权限决定。网关仍会校验会话 cwd 必须落在白名单内。
@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // ErrNotFound 表示目录不在授权列表里。
@@ -60,7 +60,7 @@ type Store struct {
 	cur  storedFile
 }
 
-// Open 读取授权目录文件。文件不存在时，把 seed（通常是 CCWEB_PROJECTS_ROOT）
+// Open 读取授权目录文件。文件不存在时，把 seed（通常是 CODEXUI_PROJECTS_ROOT）
 // 作为首个授权目录写入；文件存在但为空则不自动补，尊重用户显式删除。
 func Open(path, seed string) (*Store, error) {
 	s := &Store{path: path}

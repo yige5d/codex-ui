@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/translate"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/translate"
 )
 
 func doTranslationRequest(t *testing.T, srv *Server, token, sessionID, text string) *httptest.ResponseRecorder {

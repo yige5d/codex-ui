@@ -478,9 +478,9 @@ function GitPanelBody({ cwd, active, sessionId, onQuoted, viewWorktree, onViewWo
     // 那一行、或专注 diff / 提交详情时的补丁末行），不留白会被 iPhone 的
     // Home Indicator 压住。留白放在整列上（不是逐个分支加），变更 / 历史 / diff /
     // 提交详情四条渲染路径一次覆盖。
-    // **值走 `--ccweb-safe-bottom` 而不是直接读 `env()`**：平板以上这一栏的底边
+    // **值走 `--codexui-safe-bottom` 而不是直接读 `env()`**：平板以上这一栏的底边
     // 不再等于屏幕底边，`RightSidebar` 会把 inset 清零（那块留白在那时只是空地）。
-    <div className="flex h-full min-h-0 flex-col pb-[calc(var(--ccweb-safe-bottom)+8px)]">
+    <div className="flex h-full min-h-0 flex-col pb-[calc(var(--codexui-safe-bottom)+8px)]">
       {/* 工作区里并排放着好几个仓库时给一排切换 chip；只有一个仓库就不用占这行。
           嵌套仓库（子模块 / 独立检出）跟在它所属的仓库后面，用 `└` 标出层级：
           它们各自是独立仓库，但只显示名字时看起来像并排的兄弟目录。

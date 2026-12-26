@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // MCPAuth 是一次 MCP 授权请求的结果。

@@ -164,9 +164,9 @@
   也正是入参（`subagentEntries` 同一套兜底），两边才对得上。
   **MCP 调用再退一档到工具名自己**（`mcp__<服务>__<工具>` → `<服务>/<工具>`）：
   它的入参是 `{url}` 之类、本来就没有 description，而回放那份 summary 带着
-  `(ccweb-web/web_fetch)`。少了这一档，同一条任务实时只剩一句「已完成」、
+  `(codexui-web/web_fetch)`。少了这一档，同一条任务实时只剩一句「已完成」、
   刷新之后才出现名字。**MCP 与后台命令的模板不能混用**——落到后台命令那一档会
-  写成「后台命令「ccweb-web/web_fetch」已完成」。
+  写成「后台命令「codexui-web/web_fetch」已完成」。
   **状态词表实时与回放必须是同一张**（`normalize.NOTIFY_STATUS`）：后台命令被
   TaskStop 杀掉时实时帧给的是 `killed`，只认 completed/failed/running/stopped
   的话它被当成「认不出」保留旧值——卡片停在「运行中」、触发条说「已返回」，
@@ -370,7 +370,7 @@
     根本没有那一帧，回放路径有 `isAgentTool` 这道闸、实时路径没有。
     用户的原话：「只有能显示在子代理列表里的才是真正的子代理」。现在两条路径同一个
     判据，标签与列表不可能各说各话。MCP 模板单独一档 `wakeKind: "mcp"`
-    （「MCP 调用「ccweb-web/web_fetch」已完成」），不再落到 `other` 只剩一句「已完成」。
+    （「MCP 调用「codexui-web/web_fetch」已完成」），不再落到 `other` 只剩一句「已完成」。
   - **「是不是任务」在建卡片时算一次**（`ToolItem.task`，判据 `isTaskCall` =
     `Agent`/`Task` 工具名 **或** 入参带 `run_in_background`）。判收尾的
     `turnSettledByResult` 只读这个字段：`applyTaskEvent` 手上没有那次 tool_use 的入参，
@@ -392,7 +392,7 @@
   - 子代理行右侧是 token 消耗 + 运行时间（**不带单位、中间不留空格**：`47.2K/2:31`。
     写成 `47.2K tokens / …` 会超出 `hint` 的 42% 宽度，先把运行时间截成「/ 2…」；
     中间那个空格也省掉，因为提示是 `shrink-0` 的，它宽出来的每一像素都是从第二行那句
-    「此刻在做什么」里扣的，而那一行（`mcp__ccweb-web__web_fetch · …`）才是要读的内容）。
+    「此刻在做什么」里扣的，而那一行（`mcp__codexui-web__web_fetch · …`）才是要读的内容）。
     菜单宽度因此给 360（不是 300）：`300` 时第二行几乎只剩工具名前缀，手机上尤其明显。
     第二行给「此刻在做什么」（见下面那条「两行进度文字」）。运行中按 `startedAt` 走墙钟、
     结束后优先用 `usage.durationMs`（`lib/subagents.subagentElapsed`）。
@@ -453,7 +453,7 @@
     而 `activityDescription` 只有声明了 `getActivityDescription` 的内置工具才产出，
     `mcp__*` 全没有，于是 `description` 每次都回落到**派发任务那句话**；`last_tool_name`
     又只有换了工具名才变，反复调同一个 `mcp__…__web_fetch` 时同样是常量。只认它的话，
-    那一行会从派发之后**一直定住到结束**（截图复现过「mcp__ccweb-web__web_fetch ·
+    那一行会从派发之后**一直定住到结束**（截图复现过「mcp__codexui-web__web_fetch ·
     查找一篇新闻」）。所以 `progressText` 与 `sub.description` 相同时按「没更新过」处理，
     不让它顶上去。
     ③ 兜底是**子代理自己转发过来的最后一次工具调用**（`subagentLastAction`：读

@@ -1,6 +1,6 @@
-// 联网搜索 / 网页抓取（`mcp__ccweb-web__*`）卡片的数据解析（纯函数）。
+// 联网搜索 / 网页抓取（`mcp__codexui-web__*`）卡片的数据解析（纯函数）。
 //
-// 为什么需要：`web_search` 的结果是**后端拼好的一段文本**（`backend/cmd/ccweb/mcpweb.go`
+// 为什么需要：`web_search` 的结果是**后端拼好的一段文本**（`backend/cmd/codexui/mcpweb.go`
 // 的 `formatResults`），形如
 //
 //     查询：今日最新新闻，共 10 条结果（来源：DuckDuckGo）
@@ -25,8 +25,8 @@ import type { ToolItem } from "./model";
 import { toolFields, toolOptions, toolText, unknownInputJson, type ToolOption } from "./toolArgs";
 
 /** 两条服务的工具全名（后端 `mcpweb.go`）。 */
-export const WEB_SEARCH_TOOL = "mcp__ccweb-web__web_search";
-export const WEB_FETCH_TOOL = "mcp__ccweb-web__web_fetch";
+export const WEB_SEARCH_TOOL = "mcp__codexui-web__web_search";
+export const WEB_FETCH_TOOL = "mcp__codexui-web__web_fetch";
 
 export const WEB_INPUT_KEYS: Record<string, readonly string[]> = {
   [WEB_SEARCH_TOOL]: ["query", "max_results"],

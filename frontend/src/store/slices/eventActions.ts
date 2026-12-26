@@ -117,7 +117,7 @@ export function createEventActions(set: StoreSet, get: () => AppState): Pick<App
           return;
         }
         case "schedules.changed": {
-          // 自动化任务列表变了（别的设备增删改 / 到点投递记账 / 模型通过 mcp-ccweb
+          // 自动化任务列表变了（别的设备增删改 / 到点投递记账 / 模型通过 mcp-codexui
           // 建了任务）：重拉一次。不接的话那一页只在打开时拉一次，之后永远停在旧数据上
           // （用户报的「另一台设备改了任务这边不刷新」）。
           //

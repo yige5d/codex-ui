@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/authz"
+	"codexui/backend/internal/authz"
 )
 
 type fakeDirs struct {

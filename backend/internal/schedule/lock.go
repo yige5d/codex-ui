@@ -10,7 +10,7 @@ import (
 // withFileLock 在 `schedules.json.lock` 上拿跨进程排他锁（flock），保护读-改-写全程。
 //
 // 为什么需要它：`schedules.json` 会被三个角色同时写——面板 HTTP、主进程调度器投递记账、
-// MCP `mcp-ccweb` 子进程（`schedule_create`/`schedule_edit`）。Store.mu 只是进程内锁，
+// MCP `mcp-codexui` 子进程（`schedule_create`/`schedule_edit`）。Store.mu 只是进程内锁，
 // 两个进程各自「读 V1 → 改 → 整份覆盖写」时后写者会把前者的改动吞掉；而且 mtime 精度
 // 与字节数相同的两次写入会让 `reloadLocked` 误判未变化而跳过重读。
 //

@@ -8,11 +8,11 @@
 //     「默认模型」——注入 ANTHROPIC_MODEL，CLI 始终以它为默认启动。
 //   - 不再有 opus/sonnet/haiku 之类的别名槽位：别名映射那套已废弃。
 //
-// 所有持久化文件统一落在 CCWEB_DATA_DIR 下。
+// 所有持久化文件统一落在 CODEXUI_DATA_DIR 下。
 package settings
 
 import (
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 	"encoding/json"
 	"errors"
 	"fmt"

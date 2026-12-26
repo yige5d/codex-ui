@@ -7,7 +7,7 @@
 
 16. **对话 id 是稳定 UUID**：新建由后端生成并同时用于 `--session-id`；打开旧对话
     **要起进程时**必须 `POST /api/session {resume:id}`（走 `store.startSession`），
-    不能用 ensure/create 顶替。localStorage 的 `ccweb-active-session` 存的就是这个 id。
+    不能用 ensure/create 顶替。localStorage 的 `codexui-active-session` 存的就是这个 id。
     **打开 ≠ 起进程**：`openConversation` 只回放历史，`POST /api/session` 只在发消息时发
     （见下面规则 17 的那一段）。
 
@@ -202,7 +202,7 @@
     并且**不受上面那条「已归档禁止点开」的限制**——「点开」本身就是恢复动作
     （后端 `Touch` 清掉墓碑，它随后自己回到侧栏）。
     当前对话被归档时**回到「新对话」页**（`openNewChatDraft()`——它同时清掉
-    `ccweb-active-session` 并写下 `ccweb-new-chat` 标记，见下面那条），**不要**自动打开
+    `codexui-active-session` 并写下 `codexui-new-chat` 标记，见下面那条），**不要**自动打开
     同工作区的下一条：那个「下一条」只是按最近活跃猜的，用户归档完想停下时却被拉进
     另一个对话、又起一个 claude 进程。
     **「新对话页」是草稿态：没有进程、没有 id。** `createSession` 只摆界面（不 spawn），
@@ -219,7 +219,7 @@
     **不要造一条假的 `ConversationInfo` 塞进 `conversations`**：它会流进排序、拖拽、菜单、
     归档/置顶那些都需要真实对话 id 的路径，漏一处就是一次 404。
     **`bootstrap` 只恢复上次打开的那一条，没有「回落到最近一条」**：`activeId === null`
-    分不清「用户要新对话」与「什么都没有」，所以它认 `ccweb-new-chat` 标记（且先判它）；
+    分不清「用户要新对话」与「什么都没有」，所以它认 `codexui-new-chat` 标记（且先判它）；
     恢复不出来（记忆里那条已归档 / 已删除 / 从没打开过）就摆草稿态新对话页。
     以前那里是 `savedConv ?? latestConversation(...)`，于是「记忆里的对话不存在了」的表现
     是**悄悄站进另一条旧对话**——用户接着说的话落在别人的上下文里，还把那一条顶到列表最前。
@@ -268,7 +268,7 @@
     Enter 与右下角发送按钮**共用偏好那一档**，`Ctrl/⌘+Enter` 永远用**另一档**。默认
     「排队发送」＝按 Enter 只调 `onQueue`（草稿清空，消息进输入框**上方**的待发送面板）、
     `Ctrl/⌘+Enter` 才是 `onSend`（立刻插话）；切到「插话发送」后两个手势互换。偏好只存本机
-    （`ccweb-busy-enter`，`lib/busyEnter.ts`）＋跨标签页同步，不进 `settings.json`。空闲时按
+    （`codexui-busy-enter`，`lib/busyEnter.ts`）＋跨标签页同步，不进 `settings.json`。空闲时按
     Enter / 发送按钮就是「立刻发」，只有队列里还压着暂停的消息时才排在队尾（否则新消息会
     插到前面那条之前；`enqueuePrompt` 在主手势入队后马上发队首，顺序不变），`Ctrl/⌘+Enter`
     永远**越过队列**直接发。面板每条**点正文就地展开
@@ -769,7 +769,7 @@
         git 看不见的路径（仓库内被 `.gitignore` 忽略的文件、仓库外文件、非仓库目录）由
         后端在 `assistant` 帧的 `tool_use` / `can_use_tool` 到达时捕获的「改前」整份
         内容 + 轮末再拍一次做行对比补上（`gateway/turn_capture.go`，单文件 ≤2MB、
-        每轮总额 ≤64MB，blob 在 `CCWEB_DATA_DIR/turn-changes/blobs/<id>/`）；Bash
+        每轮总额 ≤64MB，blob 在 `CODEXUI_DATA_DIR/turn-changes/blobs/<id>/`）；Bash
         直接改的 ignored / 仓库外文件仍看不到（与 DSH 同一条限制）。二进制 / 超限
         标 `binary` / `oversized`，卡片显示文字标签而不是 `+0 −0`。
       - **逐文件对比（review tab）**：卡片行 / 标题点击不再打开当前磁盘文件，而是
@@ -792,7 +792,7 @@
         才消费请求——只写 store 不打开侧栏的话点了列表行毫无反应（用户报过）。
         `ReviewPanel` 根节点必须是 `flex h-full min-h-0 flex-col`（挂载盒是普通块级
         `absolute inset-0`，只写 `flex-1` 不生效、差异区滚不动），并带
-        `pb-[calc(var(--ccweb-safe-bottom)+8px)]`（窄屏抽屉底边是屏幕底边，要躲
+        `pb-[calc(var(--codexui-safe-bottom)+8px)]`（窄屏抽屉底边是屏幕底边，要躲
         Home Indicator；值走变量，平板以上由 `RightSidebar` 清零）。
       - **思考链里的改文件工具路径永远打开 diff 面板，分两档**：Edit / Write /
         MultiEdit / NotebookEdit 且带这次补丁（`diff` 非空、无 `isError`、有结果）时，
@@ -844,7 +844,7 @@
         提交了多个 commit）。后端同时兜底：`turnGitEntry.ended` 只在会话回到 ready
         之后才允许算并落盘，轮中查询回 `available:false` 不冻结（`gateway/turn_changes.go`）。
       - git 侧基线**随每条会话落盘**（`gateway/turn_changes.go` 写
-        `CCWEB_DATA_DIR/turn-changes/<id>.json`，快照含 `size/mtime` stamp）：每轮 prompt
+        `CODEXUI_DATA_DIR/turn-changes/<id>.json`，快照含 `size/mtime` stamp）：每轮 prompt
         写进 stdin 之前落盘基线，轮末第一次有人问时把算好的结果一起写回。进程重启 /
         会话进程被空闲回收 / 重开历史对话之后都能拿到同一份答案——以前基线只在内存里、
         会话关闭即丢，重启后卡片退回工具推导，只剩 Write/Edit 看得见的文件（用户截图
@@ -862,8 +862,8 @@
       另带 `originalFile`）。**不要用 `removed === 0` 判新建**——纯插入的 Edit 同样是
       0 删除；也不要用工具名，`Write` 既能新建也能覆盖。拿不到结构化结果时**不标**，
       标错比不标更糟。
-    - 交付卡读 `lib/deliveries`，只认模型调用的 `mcp__ccweb__present_files`
-      （后端 `ccweb mcp-ccweb` 子命令）。**不要按扩展名从 Write/Edit 里猜交付**：
+    - 交付卡读 `lib/deliveries`，只认模型调用的 `mcp__codexui__present_files`
+      （后端 `codexui mcp-codexui` 子命令）。**不要按扩展名从 Write/Edit 里猜交付**：
       Bash / python-docx / pandoc 做出来的 Office 文档在 Write/Edit 里一个都看不到，
       而猜出来的「交付」会把调试截图、临时脚本一起算进去。Office / 图片 / PDF 没有
       增删行，硬塞进改动卡会让「已编辑 N 个文件」里一半的行没有数字。
@@ -887,9 +887,9 @@
       → `/api/fs/download` 带 cwd + 相对路径；工作区外 → `/api/fs/host-download` 绝对
       路径），飞牛 App 里走 APP 的「下载到本地」（见 `downloadFromUrl` 的 `isFnosApp`
       分流）。
-    - 服务名是 `ccweb`（原来叫 `ccweb-schedule`，启动时 `EnsureCcwebMCP` 把旧名
+    - 服务名是 `codexui`（原来叫 `codexui-schedule`，启动时 `EnsureCodexuiMCP` 把旧名
       `Delete` 掉）。**改名时前后端要一起动**：`lib/deliveries.PRESENT_FILES_TOOL`
-      与 `ToolCardHost` 的注册表键都写死了 `mcp__ccweb__present_files`。
+      与 `ToolCardHost` 的注册表键都写死了 `mcp__codexui__present_files`。
 
 43. **Bash 卡「有没有输出」按四条判据走，顺序不能换**（`lib/bashOutput`，唯一入口）。
     `tool_use_result` 的 `stdout` / `stderr` 是机读事实；`result` 那串文本是**界面

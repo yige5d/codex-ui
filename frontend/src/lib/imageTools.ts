@@ -1,7 +1,7 @@
-// 内置生图（`mcp__ccweb-image__*`）卡片的数据解析。
+// 内置生图（`mcp__codexui-image__*`）卡片的数据解析。
 //
 // 入参是我们自己定的 schema（prompt / size / output_path / image_path / mask_path），
-// 结果文案由 `backend/cmd/ccweb/mcpimage.go` 写死：
+// 结果文案由 `backend/cmd/codexui/mcpimage.go` 写死：
 //
 //	已生成图片并保存到：<路径>（模型：<模型>，尺寸 <尺寸>）。
 //	已编辑图片并保存到：<路径>（模型：<模型>）。
@@ -11,13 +11,13 @@
 import type { ToolItem } from "./model";
 import { clipText, toolFields, toolText, unknownInputJson } from "./toolArgs";
 
-/** 内置生图 MCP 服务前缀（后端 `gateway.ImageMCPServer` = `ccweb-image`）。 */
-export const IMAGE_TOOL_PREFIX = "mcp__ccweb-image__";
+/** 内置生图 MCP 服务前缀（后端 `gateway.ImageMCPServer` = `codexui-image`）。 */
+export const IMAGE_TOOL_PREFIX = "mcp__codexui-image__";
 
 /** 两个工具的全名（与后端 `mcpimage.go` 的常量一一对应）。 */
 export const IMAGE_TOOLS = {
-  generate: "mcp__ccweb-image__generate_image",
-  edit: "mcp__ccweb-image__edit_image",
+  generate: "mcp__codexui-image__generate_image",
+  edit: "mcp__codexui-image__edit_image",
 } as const;
 
 export const IMAGE_INPUT_KEYS: Record<string, readonly string[]> = {

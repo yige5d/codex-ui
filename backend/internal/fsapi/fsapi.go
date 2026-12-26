@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 预览与列举的默认上限。
@@ -366,7 +366,7 @@ func (r *Root) Write(rel string, content []byte, expectedMtimeMs int64) (File, e
 	// （用户工作区里那个 `link -> shared/x.txt` 从此不再跟着共享目录走）。
 	// 临时文件也必须建在真实路径的同目录——跨文件系统 Rename 会 EXDEV。
 	dir := filepath.Dir(real)
-	tmp, err := os.CreateTemp(dir, ".ccweb-write-*")
+	tmp, err := os.CreateTemp(dir, ".codexui-write-*")
 	if err != nil {
 		return File{}, err
 	}

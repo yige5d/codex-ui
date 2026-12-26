@@ -62,7 +62,7 @@ const { apiFetch } = vi.hoisted(() => {
               hash_full: "abc1234def5678",
               parents: ["ppp0000"],
               subject: "标题行",
-              author: "ccweb dev",
+              author: "codexui dev",
               date: "2026-11-19T16:08:57+08:00",
               refs: "",
             },
@@ -75,7 +75,7 @@ const { apiFetch } = vi.hoisted(() => {
           hash_full: "abc1234def5678",
           parents: ["ppp0000"],
           subject: "标题行",
-          author: "ccweb dev",
+          author: "codexui dev",
           author_email: "dev@example.com",
           date: "2026-11-19T16:08:57+08:00",
           refs: "",
@@ -171,13 +171,13 @@ describe("打开详情再返回时记住列表位置", () => {
 
 describe("移动端底部安全区", () => {
   // 手机上右侧栏是全屏抽屉：面板底边就是屏幕底边，最下面压着分支胶囊那一行，
-  // 不留安全区会被 Home Indicator 横在上面。留白走 `--ccweb-safe-bottom`
+  // 不留安全区会被 Home Indicator 横在上面。留白走 `--codexui-safe-bottom`
   // （平板以上由 `RightSidebar` 清零），所以这里钉的是变量而不是 `env()`。
   it("整列留出安全区，覆盖变更 / 历史 / diff / 提交详情四条渲染路径", async () => {
     render(<GitPanel cwd={CWD} active />);
     const root = (await screen.findByLabelText("暂存 src/a.ts")).closest("div.flex.h-full.min-h-0.flex-col") as HTMLElement;
     expect(root).toBeTruthy();
-    expect(root.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+8px)]");
+    expect(root.className).toContain("pb-[calc(var(--codexui-safe-bottom)+8px)]");
 
     // 专注 diff 时仍是这一个根节点（留白在列上，不在列表分支里）。
     fireEvent.click(screen.getByTitle("src/a.ts"));
@@ -289,7 +289,7 @@ describe("提交详情与差异分页", () => {
     await openCommit();
 
     expect(screen.getByRole("button", { name: "提交详情" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("ccweb dev")).toBeInTheDocument();
+    expect(screen.getByText("codexui dev")).toBeInTheDocument();
     expect(screen.getByText("abc1234def5678")).toBeInTheDocument();
     expect(screen.getByTitle("ppp0000")).toBeInTheDocument();
     // 正文只显示标题之外的部分：`%B` 的首行与 subject 重复，屏幕上「标题行」只出现一次。

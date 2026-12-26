@@ -3,7 +3,7 @@ package gateway
 import (
 	"strings"
 
-	"ccweb/backend/internal/schedule"
+	"codexui/backend/internal/schedule"
 )
 
 // 对话列表的两枚来源标记：这条对话是不是**从某个 IM 聊天投递出来的**、有没有

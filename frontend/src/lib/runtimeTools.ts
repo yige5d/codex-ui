@@ -1,4 +1,4 @@
-// 内置增强 MCP（`ccweb`）里两个运行时工具的字段解析与展示辅助（纯函数，无 React）。
+// 内置增强 MCP（`codexui`）里两个运行时工具的字段解析与展示辅助（纯函数，无 React）。
 //
 // 服务于三处：
 //   1. 审批卡正文（`describeToolInput` 的 runtime_register 专属分支）——把 bins / source_type
@@ -6,8 +6,8 @@
 //   2. `runtime_register` 结果卡片（解析「已注册自定义运行时 …」文本）；
 //   3. `runtime_list` 结果卡片（解析后端 JSON 快照成内置表 + 自定义清单）。
 
-export const RUNTIME_LIST_TOOL = "mcp__ccweb__runtime_list";
-export const RUNTIME_REGISTER_TOOL = "mcp__ccweb__runtime_register";
+export const RUNTIME_LIST_TOOL = "mcp__codexui__runtime_list";
+export const RUNTIME_REGISTER_TOOL = "mcp__codexui__runtime_register";
 
 export const RUNTIME_TOOLS = { list: RUNTIME_LIST_TOOL, register: RUNTIME_REGISTER_TOOL } as const;
 

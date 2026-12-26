@@ -13,7 +13,7 @@
   `--mcp-config` 带上服务）。
 - **它砍掉的是一整套能力面，不只是工具**：不加载 CLAUDE.md / 项目技能 / 斜杠命令 / 插件 /
   hook，**不连接任何 MCP 服务**（用户级 `.claude.json` 里的在 `init` 里根本不出现）。
-  所以内置搜索、自动化任务、内置浏览器（三个 `ccweb-*` 服务）在这一档全部不可用。
+  所以内置搜索、自动化任务、内置浏览器（三个 `codexui-*` 服务）在这一档全部不可用。
   **不要为此在对话区挂提示条**（见下面那条），能力面写在胶囊菜单的描述里。
 - **不认识的模式值一律折回标准**（`manager.NormalizeMode`）：模式是纯 UI 选择，为一个
   拼错的值让会话起不来不值得。`supportsFlag("--bare")` 不通过时也按标准起，`Info.Mode`
@@ -21,7 +21,7 @@
 - **别做成 DSH 那种可拼装的预设**：claude 这一侧没有「复制一份预设改改」的能力，
   `--bare` 是一个固定的档（工具集合硬编码）。想加「极简 + Grep」这种组合只能走
   `--tools`，而那**不是**极简模式（系统提示词仍是全量版，只省到 ~15 KB，实测）。
-- **PTC（程序化工具调用）在 ccweb 里不可用**：`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`
+- **PTC（程序化工具调用）在 codexui 里不可用**：`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`
   对非官方 `ANTHROPIC_BASE_URL` 直接回 `code_mode_refusal: "provider"`，带
   `ANTHROPIC_AUTH_TOKEN` 则是 `credentials`，只在官方直连 + 纯 `API_KEY` 才继续往下走。
   本项目的基础能力就是自定义中继，所以不要接它。
@@ -106,11 +106,11 @@
   `--mcp-config <内联 JSON>` + `--strict-mcp-config` + `--append-system-prompt`。
   目标是对齐 DSH 的 `chat` 预设：**一个本地工具都没有，只有联网搜索**（那边是
   `web_search` / `web_fetch` 两个工具 + 一句人设）。实测 2.1.337 首轮请求体
-  ~1.2 KB（极简 ~4.5 KB、标准 ~48 KB），工具表就 `mcp__ccweb-web__web_search` 与
-  `mcp__ccweb-web__web_fetch` 两条。`--bare` 单独存在时仍给 Bash/Edit/Read，
+  ~1.2 KB（极简 ~4.5 KB、标准 ~48 KB），工具表就 `mcp__codexui-web__web_search` 与
+  `mcp__codexui-web__web_fetch` 两条。`--bare` 单独存在时仍给 Bash/Edit/Read，
   **`--tools ""` 才是空集**；`--tools` 在 `--bare` 下生效。
 - **`--bare` 下 MCP 的 `instructions` 不会并进系统提示词**（实测：非 bare 的请求体
-  里有 `# MCP Server Instructions` 一段、bare 整段消失）。`ccweb-web` 的
+  里有 `# MCP Server Instructions` 一段、bare 整段消失）。`codexui-web` 的
   `webInstructions`（顶替了内置 WebSearch、免费档证据等级、抓不动怎么办）会一起丢
   ——所以 `--append-system-prompt` 必须带，那段文案在 `process.ChatSystemPrompt`。
 - **`--mcp-config` 由装配层给、不自己拼**（`gateway` 的 `SessionToolRules` 同一套
@@ -132,6 +132,6 @@
   `Info.Mode` 如实报 `standard`（与极简同一条降级）。
 - **聊天模式不授权附件目录**（`--add-dir` 不给）：没有文件工具，授权了也没人读。
 - **`schedule` / `bot` 的 `TaskSettings.Mode` / `BotDefaults.Mode` 白名单要认得
-  `chat`**（原来只认 `minimal`，不认识的一律清空为「跟随全局」）。`mcp-ccweb` 的
+  `chat`**（原来只认 `minimal`，不认识的一律清空为「跟随全局」）。`mcp-codexui` 的
   `schedule_create` / `schedule_edit` 的 `mode` enum 同样要加，否则模型建的聊天
   定时任务会被静默折回标准。

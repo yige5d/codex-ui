@@ -7,16 +7,16 @@
 10. 移动端输入区必须保留底部安全区；设置页底部操作栏同样要留安全区。
     **凡是移动端落在屏幕最下沿的一条横栏都要留**：输入卡、设置页底部按钮行、侧栏底部
     操作区，以及 `TerminalView` 的终端状态底栏（它在右侧栏里，用的是
-    `pb-[calc(var(--ccweb-safe-bottom)+4px)]` + `md:pb-1`，理由见 10.1）——它贴着屏幕
+    `pb-[calc(var(--codexui-safe-bottom)+4px)]` + `md:pb-1`，理由见 10.1）——它贴着屏幕
     下沿，不留的话 Home Indicator 直接压住「已连接 / shell / 目录」这行字（iPhone 上截图
     复现过）。`env()` 在桌面端为 0，别靠 `@supports` 猜。
-    **底部横栏统一读 `var(--ccweb-safe-bottom)`，不要写 `env(safe-area-inset-bottom)`**：
+    **底部横栏统一读 `var(--codexui-safe-bottom)`，不要写 `env(safe-area-inset-bottom)`**：
     这个变量默认就是 `env(safe-area-inset-bottom, 0px)`，另外还要由两处 JS 判定改写
     ——`md` 以上右侧栏清零（见 10.1）、软键盘弹起时全站清零（见 10.2）。直接写 `env()`
     的横栏这两条都吃不到。
-10.1 **右侧栏里的那份安全区读 `--ccweb-safe-bottom`，并且在 `md` 以上一律复位**
+10.1 **右侧栏里的那份安全区读 `--codexui-safe-bottom`，并且在 `md` 以上一律复位**
     （`FilesPanel` / `GitPanel` / `FileTabPanel` / `SubagentPanel` / 两个表格预览 /
-    `TerminalKeybar` / `TerminalView` 状态栏都已经是 `pb-[calc(var(--ccweb-safe-bottom)+8px)]`
+    `TerminalKeybar` / `TerminalView` 状态栏都已经是 `pb-[calc(var(--codexui-safe-bottom)+8px)]`
     这一族）。
     理由：那份留白的前提是「面板底边就是屏幕底边 **且** 设备真有一条压住内容的
     小横条」，平板上两条都不一定成立：
@@ -30,12 +30,12 @@
     `md:pb-2`、对话区 `md:pb-4`、对话框页脚 `md:pb-3` 一直如此，右侧栏当年
     「不按断点复位」，成了唯一的例外）。落地只有两处：`RightSidebar` 在 `<aside>`
     上写 `data-right-dock`，`styles.css` 里 `@media (width >= 48rem) { [data-right-dock]
-    { --ccweb-safe-bottom: 0px } }`。手机（< 768px）仍是全屏抽屉、面板底边真的贴着
+    { --codexui-safe-bottom: 0px } }`。手机（< 768px）仍是全屏抽屉、面板底边真的贴着
     屏幕底边，那时照旧留 inset。
     **别再把判据往下发**：七个组件各自判宽度，症状是「只有一个面板还空着」。
 
 10.2 **软键盘弹起后底部安全区必须归零**（`lib/keyboardInset.ts` + `styles.css` 的
-    `:root[data-keyboard-open="true"] { --ccweb-safe-bottom: 0px }`，`main.tsx` 里安装）。
+    `:root[data-keyboard-open="true"] { --codexui-safe-bottom: 0px }`，`main.tsx` 里安装）。
     原因：键盘弹起后 Home Indicator 已经被键盘盖住，可 WebKit 仍然把
     `env(safe-area-inset-bottom)` 报成 34px，输入框下方与键盘顶边之间就凭空多出一条
     白带（iPhone 飞牛 App / Safari 截图复现过）。`env()` 是运行期取值、覆盖不掉，只能由
@@ -52,7 +52,7 @@
       `focusout` 时视口仍明显矮于基线要保留原基线（焦点在两个输入框之间切换会先失焦
       再聚焦，此刻把矮高度记成新基线就再也认不出键盘）。
 
-    **新加落在屏幕最下沿的横栏必须读 `var(--ccweb-safe-bottom)`**，否则 10.1 和这一条
+    **新加落在屏幕最下沿的横栏必须读 `var(--codexui-safe-bottom)`**，否则 10.1 和这一条
     都管不到它。
 
 11. 不要加呼吸灯/无限 pulse 动画；状态点用静态圆点，流式光标也不闪烁。
@@ -303,7 +303,7 @@
 
 23. **左侧栏的「分组 / 排序 / 筛选」走 `lib/sidebarView.ts`**：分组（按工作区 / 按工作区树 /
     单列表）、排序（手动 / 最近更新）、筛选（隐藏已归档 / 全部 / 仅已归档）三种偏好存在
-    localStorage（`ccweb-sidebar-view`），手动顺序存在 `ccweb-session-order`
+    localStorage（`codexui-sidebar-view`），手动顺序存在 `codexui-session-order`
     （按工作区路径分键，单列表用 `__flat__`）。手动排序的入口有两个：桌面拖拽 +
     会话「更多」菜单里的上移/下移（触屏没有拖拽）。视图偏好是**每台设备**的，不进后端。
     **搜索在工具条里就地展开**（对齐 DSH 的 section 头）：点搜索按钮后标题「工作区」与
@@ -337,7 +337,7 @@
       不透明替身交给 `setDragImage`，`dragend` 时摘掉；拿不到 `setDragImage` 的 WebView
       静默回落到默认拖影。
     - **工作区行也能上下拖动排序**（本规则的后半段就是它的全部约定）：顺序存
-      `ccweb-workspace-order`（每台设备，按 `path`），只在「按工作区分组」下生效——
+      `codexui-workspace-order`（每台设备，按 `path`），只在「按工作区分组」下生效——
       树模式的层级由目录路径决定，拖了也没处放；**有查询词**时列表被过滤，同样不启用
       （只是点开了搜索框、还没输入时列表没变，显示顺序与拖拽都照旧）。
     - **工作区拖拽不能用 HTML5 DnD**：iOS/Android 上 `dragstart` 根本不触发，而触屏
@@ -512,7 +512,7 @@
       自动化任务 / 历史记录 / 插件页不受这条影响：它们的滚动容器**就是**带内边距那一层
       （`SETTINGS_PANE_SCROLL` / 各自手写的 `px-4`），滚动条本来就贴边。
 26.2 **功能区的固定 / 取消固定只缓存浏览器**（`lib/sidebarFeatures.ts`，键
-    `ccweb-sidebar-feature-hidden`）：入口清单与顺序在 `FEATURE_KEYS`，存的是**隐藏名单**
+    `codexui-sidebar-feature-hidden`）：入口清单与顺序在 `FEATURE_KEYS`，存的是**隐藏名单**
     （新入口默认出现），未知 id 一律忽略。
     - **图钉就在功能行的右侧**（对齐 DSH）：点它取消固定，该入口从主列表移到「更多」；
       「更多」不是固定管理面板，它就是被取消固定的入口的落脚处，**点条目照样进入**，

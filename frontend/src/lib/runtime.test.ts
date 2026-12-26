@@ -14,8 +14,8 @@ describe("runtimeBase", () => {
   afterEach(() => setBase(null));
 
   it("从 <base> 读取前缀并去掉尾斜杠", () => {
-    setBase("/app/ccweb/");
-    expect(runtimeBase()).toBe("/app/ccweb");
+    setBase("/app/codexui/");
+    expect(runtimeBase()).toBe("/app/codexui");
   });
 
   it("没有 <base> 时为空（根路径部署）", () => {
@@ -24,9 +24,9 @@ describe("runtimeBase", () => {
   });
 
   it("apiUrl 拼在 base 之后", () => {
-    setBase("/app/ccweb/");
-    expect(apiUrl("/api/info")).toBe("/app/ccweb/api/info");
-    expect(apiUrl("api/info")).toBe("/app/ccweb/api/info");
+    setBase("/app/codexui/");
+    expect(apiUrl("/api/info")).toBe("/app/codexui/api/info");
+    expect(apiUrl("api/info")).toBe("/app/codexui/api/info");
   });
 });
 
@@ -34,9 +34,9 @@ describe("wsUrl", () => {
   afterEach(() => setBase(null));
 
   it("带上 base、会话 id 与令牌", () => {
-    setBase("/app/ccweb/");
+    setBase("/app/codexui/");
     const u = wsUrl("sess 1", "tok&x");
-    expect(u).toContain("ws://localhost:3000/app/ccweb/ws?id=sess%201");
+    expect(u).toContain("ws://localhost:3000/app/codexui/ws?id=sess%201");
     expect(u).toContain("token=tok%26x");
   });
 
@@ -46,9 +46,9 @@ describe("wsUrl", () => {
   });
 
   it("会话 id 为空时是系统通道：不带 id，令牌用 ? 起头", () => {
-    setBase("/app/ccweb/");
-    expect(wsUrl("", "tok")).toBe("ws://localhost:3000/app/ccweb/ws?token=tok");
-    expect(wsUrl("", "")).toBe("ws://localhost:3000/app/ccweb/ws");
+    setBase("/app/codexui/");
+    expect(wsUrl("", "tok")).toBe("ws://localhost:3000/app/codexui/ws?token=tok");
+    expect(wsUrl("", "")).toBe("ws://localhost:3000/app/codexui/ws");
   });
 });
 

@@ -7,8 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationInfo } from "../transport/types";
 
-const ACTIVE_KEY = "ccweb-active-session";
-const DRAFT_KEY = "ccweb-new-chat";
+const ACTIVE_KEY = "codexui-active-session";
+const DRAFT_KEY = "codexui-new-chat";
 
 /** 后端那份对话列表，用例按需改。 */
 let conversations: ConversationInfo[] = [];
@@ -166,7 +166,7 @@ describe("bootstrap 对话列表失败", () => {
     vi.stubGlobal("WebSocket", FakeWS as unknown as typeof WebSocket);
   });
 
-  // 列表拉取失败不能当成「没有对话」：否则会清掉 ccweb-active-session 并摆成
+  // 列表拉取失败不能当成「没有对话」：否则会清掉 codexui-active-session 并摆成
   // 新对话页，刷新之后也回不到原对话。
   it("保留上次打开记录、不写草稿标记、报出错误", async () => {
     reset([conv("saved")], "saved");

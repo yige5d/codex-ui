@@ -4,7 +4,7 @@
 
 ## 端口访问、密码摘要与登录会话
 
-- **同一个 mux、两个根 handler**：`Handler()`（unix，`CCWEB_BASEURL` 前缀）与
+- **同一个 mux、两个根 handler**：`Handler()`（unix，`CODEXUI_BASEURL` 前缀）与
   `TCPHandler()`（TCP，根路径）。通道与有效 baseurl 都放进 request context
   （`channelOf(r)` / `s.baseOf(r)`），SPA 注入 `<base>`、`/api/info` 的 `base_url` /
   `auth_required` / `auth_mode` / `channel` 全部按请求回答——**不要**改回读全局 `Cfg.BaseURL`
@@ -16,7 +16,7 @@
   `Public` 只回 `tcp_password_set`。密码不能当 Bearer 用：唯一接受明文的是
   `POST /api/auth/login`，它校验摘要后发随机会话令牌（`Guard.NewSession`）。
   浏览器 localStorage 里存的是令牌，不是密码。
-- **会话表落盘、重启不掉登录**：`Guard.SetSessionStore(CCWEB_DATA_DIR/access_sessions.json)`
+- **会话表落盘、重启不掉登录**：`Guard.SetSessionStore(CODEXUI_DATA_DIR/access_sessions.json)`
   （网关 `New` 里接，0600、tmp+rename；文件里只存令牌的 SHA-256，不存原文）。
   以前会话只在进程内存里，**重启/升级应用就把所有设备踢下线**——那是踩过的坑：
   NAS 上更新一次版本，每台设备都要重输一次访问密码。
@@ -26,7 +26,7 @@
   `Guard.SetTTLSource(settings.Store.LoginTTL)` 现读；范围与步进的前端镜像在
   `lib/access.ts`（`clampLoginTTL`）。0（老配置）与越界值都在 `Open` 时回落默认——
   0 会让令牌一签发就过期，那是最难排查的静默故障。老版本硬编码的 7 天因此被收窄成 24 小时。
-  `CCWEB_AUTH_TOKEN` 仍然可以直接当 Bearer；`/api/auth/login` 也会原样接受它并回同一个值，
+  `CODEXUI_AUTH_TOKEN` 仍然可以直接当 Bearer；`/api/auth/login` 也会原样接受它并回同一个值，
   否则启用令牌的旧部署会卡在鉴权页（令牌本身只能当 Bearer，没法存成密码）。
 - **注销**：`POST /api/auth/logout` 只吊销请求里自带的会话令牌（无令牌/已失效也回 200，
   便于前端在任何情况下清本地凭据）。侧栏底部在 `info.auth_required` 时显示「退出登录」，
@@ -67,13 +67,13 @@
   AccessSettings 会用新密码重新登录换令牌；unix 通道用的是环境变量令牌，
   绝不能拿访问密码覆盖它（unix 不认它，覆盖等于把自己锁在外面）。服务重启**不再**让
   会话失效（令牌落盘），鉴权页只在令牌真的过期/被吊销时出现。
-- **想只绑本机用 `CCWEB_TCP_HOST=127.0.0.1`**（默认所有网卡）；TCP 是明文 HTTP，
+- **想只绑本机用 `CODEXUI_TCP_HOST=127.0.0.1`**（默认所有网卡）；TCP 是明文 HTTP，
   跨不可信网络要加 HTTPS 反代。
 
 
 - **登录限流要挡并发 PBKDF2，也要计入错误的环境变量令牌**：每个请求跑 21 万轮
   PBKDF2。除按来源的失败计数外，网关还有进程级并发闸（`maxConcurrentLoginChecks = 2`）；
-  只配 `CCWEB_AUTH_TOKEN`、没开端口密码时，登录页输错令牌也计入该来源失败次数，
+  只配 `CODEXUI_AUTH_TOKEN`、没开端口密码时，登录页输错令牌也计入该来源失败次数，
   以免被无限猜。
 - **反代/AI 审查补上的跨源围栏（只对 TCP 与调试通道）**：`Origin` 与 Host 主机名不一致
   （含 WS 升级、`Origin: null`）一律 403；认 `X-Forwarded-Host` 供反代改写 Host 的部署；

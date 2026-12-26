@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/settings"
 )
 
 // tcpState 是 TCP 直连通道的监听状态。

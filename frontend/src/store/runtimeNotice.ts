@@ -85,7 +85,7 @@ export function setRuntimesMissing(
   // 平台不支持时不提示「去装」——那按钮点了必然失败，只说事实（这一句
   // 由设置页负责），对话页不必挂横幅。
   const missing = st.supported && st.needed;
-  // 磁盘上有旧托管版本（升级 ccweb 之后钉的版本变了）不算「未安装」：
+  // 磁盘上有旧托管版本（升级 codexui 之后钉的版本变了）不算「未安装」：
   // 能力虽然同样不可用，但用户装过、只是要更新，文案说错会让人以为东西丢了。
   const outdated = missing && Boolean(st.node.outdated_version || st.python.outdated_version);
   applyRuntimeNotice({ runtimeCoreMissing: missing, runtimeCoreOutdated: outdated }, set, get);

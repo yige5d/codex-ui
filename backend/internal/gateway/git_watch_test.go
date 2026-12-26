@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/wsframe"
 )
 
 func gitCmd(t *testing.T, dir string, args ...string) {

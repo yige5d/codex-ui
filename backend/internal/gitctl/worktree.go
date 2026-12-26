@@ -195,7 +195,7 @@ func WorktreeNameErrorOf(err error) *WorktreeNameError {
 type CreateWorktreeOptions struct {
 	// Name 是分支名（ExistingBranch 非空时忽略 Name）。
 	Name string
-	// AutoNameSeed 非空且 Name 为空时，自动分支名取 "ccweb/"+AutoNameSeed
+	// AutoNameSeed 非空且 Name 为空时，自动分支名取 "codexui/"+AutoNameSeed
 	// （撞名再加 4 位随机短后缀）；两者都空时退回纯随机名。
 	AutoNameSeed string
 	// From 是完整 ref（refs/heads/... 或 refs/remotes/...）；空串 = 当前 HEAD。
@@ -262,9 +262,9 @@ func AddWorktree(ctx context.Context, cwd string, opts CreateWorktreeOptions) (C
 	} else {
 		if branch == "" {
 			if autoSeed != "" {
-				branch = uniqueAutoWorktreeBranch(ctx, root, "ccweb/"+autoSeed)
+				branch = uniqueAutoWorktreeBranch(ctx, root, "codexui/"+autoSeed)
 			} else {
-				branch = "ccweb/" + strings.ToLower(randomHex4()[:8])
+				branch = "codexui/" + strings.ToLower(randomHex4()[:8])
 			}
 		}
 		if err := ValidateBranchName(ctx, root, branch); err != nil {
@@ -317,7 +317,7 @@ func AddWorktree(ctx context.Context, cwd string, opts CreateWorktreeOptions) (C
 	}
 	sha = strings.TrimSpace(sha)
 
-	// 目录名仍由分支名派生（`/` 换成 `-`），只是分支本身改为 ccweb/<短码> 两段式。
+	// 目录名仍由分支名派生（`/` 换成 `-`），只是分支本身改为 codexui/<短码> 两段式。
 	dirName := strings.ReplaceAll(branch, "/", "-")
 	wtDir := filepath.Join(root, WorktreeDirRel, dirName)
 	// 已存在的目录一律拒绝，不覆盖用户数据；自动命名推导出的目录被撞时换后缀重试。
@@ -329,7 +329,7 @@ func AddWorktree(ctx context.Context, cwd string, opts CreateWorktreeOptions) (C
 			if attempt >= 7 {
 				return CreateWorktreeResult{}, &WorktreeNameError{Code: WTCodeDirExists, Branch: branch, Message: "git: 工作树目录已存在: " + wtDir}
 			}
-			branch = uniqueAutoWorktreeBranch(ctx, root, "ccweb/"+autoSeed+"-"+randomHex4()[:4])
+			branch = uniqueAutoWorktreeBranch(ctx, root, "codexui/"+autoSeed+"-"+randomHex4()[:4])
 			dirName = strings.ReplaceAll(branch, "/", "-")
 			wtDir = filepath.Join(root, WorktreeDirRel, dirName)
 		}
@@ -419,7 +419,7 @@ func ensureWorktreeExcluded(commonDir string) error {
 	if existing != "" && !strings.HasSuffix(existing, "\n") {
 		existing += "\n"
 	}
-	existing += "\n# ccweb managed worktrees\n" + needle + "\n"
+	existing += "\n# codexui managed worktrees\n" + needle + "\n"
 	return os.WriteFile(p, []byte(existing), 0o644)
 }
 
@@ -464,7 +464,7 @@ func RemoveWorktree(ctx context.Context, cwd, path string, force, deleteBranch b
 	}
 	// 只允许移除 .claude/worktrees/ 下的目录（面板托管池），其它手工 worktree 只列不删。
 	if !found.Managed {
-		return false, errors.New("git: 只能移除由 ccweb 托管的工作树（.claude/worktrees/ 下）")
+		return false, errors.New("git: 只能移除由 codexui 托管的工作树（.claude/worktrees/ 下）")
 	}
 	args := []string{"worktree", "remove"}
 	if force {

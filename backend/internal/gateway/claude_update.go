@@ -189,7 +189,7 @@ func (s *Server) BroadcastSettingsChanged() {
 // **三个写入方都要推**（少一个就有一类变化没人知道）：
 //   - gateway 的四个写接口（新建 / 修改 / 删除 / 暂停恢复，本进程）；
 //   - 调度循环的投递记账（`schedule.Runner` 的 OnChange 钩子 → 装配层接上来）；
-//   - `ccweb mcp-ccweb` 子进程（模型建的提醒，**另一个进程**直接写文件）——
+//   - `codexui mcp-codexui` 子进程（模型建的提醒，**另一个进程**直接写文件）——
 //     它没有 Hub，推不出来，只能靠主进程盯 `schedules.json` 的指纹（见
 //     `Server.StartSchedulesWatchLoop`）。
 func (s *Server) BroadcastSchedulesChanged() {

@@ -1,4 +1,4 @@
-// Package timeline 是 ccweb 的持久任务树：数据模型、加权进度计算、原子批量更新与落盘。
+// Package timeline 是 codexui 的持久任务树：数据模型、加权进度计算、原子批量更新与落盘。
 //
 // 对应 DSH 实验插件 @deepseek-ai/dsh-timeline 的 P0 子集：
 //   - 任务树（父子层级、权重、完成步数、状态、备注/详情）
@@ -6,7 +6,7 @@
 //   - 一次工具调用内的原子批量 patch
 //   - 按对话存储的 JSON 快照 + 迁移（/clear 换 id）
 //
-// 这里不依赖 HTTP / MCP / 会话层：模型工具（cmd/ccweb/mcp-timeline）与网关（只读查询）
+// 这里不依赖 HTTP / MCP / 会话层：模型工具（cmd/codexui/mcp-timeline）与网关（只读查询）
 // 都调用这个包，进度与校验只有这一份实现。
 package timeline
 
@@ -23,7 +23,7 @@ import (
 	"sort"
 	"strings"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 const (

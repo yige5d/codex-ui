@@ -4,7 +4,7 @@ package session
 import (
 	"errors"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // Prompt 发送一条用户文本消息。
@@ -147,7 +147,7 @@ func (s *Session) noteContent() {
 // 单设备上界面是本地清掉的，但别的设备看不到这个动作——所以清完还要广播
 // permission.resolved，否则那台设备上的卡片永远挂着。
 func (s *Session) Interrupt() error {
-	err := s.writeLine(protocol.ControlRequest("ccweb-interrupt", protocol.SubtypeInterrupt))
+	err := s.writeLine(protocol.ControlRequest("codexui-interrupt", protocol.SubtypeInterrupt))
 	if err == nil {
 		s.clearPermissions()
 	}
@@ -159,7 +159,7 @@ func (s *Session) SetModel(model string) error {
 	if model == "" {
 		return errors.New("session: model 为空")
 	}
-	return s.writeLine(protocol.SetModel("ccweb-model", model))
+	return s.writeLine(protocol.SetModel("codexui-model", model))
 }
 
 // StopTask 停止一个后台任务（子代理、后台命令）。
@@ -170,12 +170,12 @@ func (s *Session) StopTask(taskID string) error {
 	if taskID == "" {
 		return errors.New("session: task_id 为空")
 	}
-	return s.writeLine(protocol.StopTask("ccweb-stop-"+taskID, taskID))
+	return s.writeLine(protocol.StopTask("codexui-stop-"+taskID, taskID))
 }
 
 // BackgroundTasks 把前台任务转到后台；toolUseID 为空表示全部前台任务。
 func (s *Session) BackgroundTasks(toolUseID string) error {
-	return s.writeLine(protocol.BackgroundTasks("ccweb-bg-"+toolUseID, toolUseID))
+	return s.writeLine(protocol.BackgroundTasks("codexui-bg-"+toolUseID, toolUseID))
 }
 
 // forgetInterject 撤掉一条插话登记（写 stdin 失败时用）。

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/claudebin"
+	"codexui/backend/internal/claudebin"
 )
 
 type fakeChecker struct {

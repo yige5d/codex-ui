@@ -115,9 +115,9 @@ describe("shortcutDomContext", () => {
     cleanup();
   });
 
-  it("焦点在终端里（`.ccweb-term` 内）时标记出来", () => {
+  it("焦点在终端里（`.codexui-term` 内）时标记出来", () => {
     const term = document.createElement("div");
-    term.className = "ccweb-term";
+    term.className = "codexui-term";
     const inner = document.createElement("textarea");
     term.appendChild(inner);
     document.body.appendChild(term);

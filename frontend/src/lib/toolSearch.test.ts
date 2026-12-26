@@ -16,22 +16,22 @@ function search(over: Partial<ToolItem> = {}): ToolItem {
 }
 
 /** 实时流里 `tool_use_result` 落到 `structured` 的那一份（实测 2.1.325 的形状）。 */
-const STRUCTURED = { matches: ["mcp__ccweb-web__web_search"], query: "web_search", total_deferred_tools: 16 };
+const STRUCTURED = { matches: ["mcp__codexui-web__web_search"], query: "web_search", total_deferred_tools: 16 };
 
 /** 结果文本：`textOfContent` 认不出 `tool_reference` 的 `text`，会整块 JSON 化。 */
-const REFERENCE_TEXT = JSON.stringify([{ type: "tool_reference", tool_name: "mcp__ccweb-web__web_search" }]);
+const REFERENCE_TEXT = JSON.stringify([{ type: "tool_reference", tool_name: "mcp__codexui-web__web_search" }]);
 
 describe("toolSearchMatches", () => {
   it("优先读 tool_use_result 的 matches", () => {
     expect(toolSearchMatches(search({ structured: STRUCTURED, result: REFERENCE_TEXT, doneAt: 1 }))).toEqual([
-      "mcp__ccweb-web__web_search",
+      "mcp__codexui-web__web_search",
     ]);
   });
 
   // 回放里 `tool_use_result` 可能被裁掉（实测同一批转录里既有也有没有的那条）：
   // 那时要能从结果文本里把 tool_reference 块捞回来，否则回放里全是「没找到」。
   it("没有结构化结果时从结果文本里捞 tool_reference", () => {
-    expect(toolSearchMatches(search({ result: REFERENCE_TEXT, doneAt: 1 }))).toEqual(["mcp__ccweb-web__web_search"]);
+    expect(toolSearchMatches(search({ result: REFERENCE_TEXT, doneAt: 1 }))).toEqual(["mcp__codexui-web__web_search"]);
   });
 
   // 结果被 MAX_INLINE_JSON 截断时 JSON 解析会失败。截断只切末尾，所以**前面几条**的
@@ -40,7 +40,7 @@ describe("toolSearchMatches", () => {
     const full = JSON.stringify([
       { type: "tool_reference", tool_name: "TaskCreate" },
       { type: "tool_reference", tool_name: "TaskUpdate" },
-      { type: "tool_reference", tool_name: "mcp__ccweb-web__web_search" },
+      { type: "tool_reference", tool_name: "mcp__codexui-web__web_search" },
     ]);
     expect(toolSearchMatches(search({ result: full.slice(0, full.length - 10), doneAt: 1 }))).toEqual([
       "TaskCreate",
@@ -71,7 +71,7 @@ describe("toolSearchMatches", () => {
 
 describe("splitToolName", () => {
   it("MCP 工具拆成服务名与工具名", () => {
-    expect(splitToolName("mcp__ccweb-web__web_search")).toEqual({ server: "ccweb-web", tool: "web_search" });
+    expect(splitToolName("mcp__codexui-web__web_search")).toEqual({ server: "codexui-web", tool: "web_search" });
     expect(splitToolName("mcp__plugin_playwright_playwright__browser_navigate")).toEqual({
       server: "plugin_playwright_playwright",
       tool: "browser_navigate",

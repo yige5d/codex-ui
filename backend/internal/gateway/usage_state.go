@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
 )
 
 type usageTracker struct {

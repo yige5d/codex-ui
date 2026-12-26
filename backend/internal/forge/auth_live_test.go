@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 func TestGHAuthStatusWithFakeBinary(t *testing.T) {

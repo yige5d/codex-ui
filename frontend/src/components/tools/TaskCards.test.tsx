@@ -169,7 +169,7 @@ describe("TaskList 卡片", () => {
   });
 });
 
-describe("TodoWrite / mcp__ccweb__todo_write 快照卡片", () => {
+describe("TodoWrite / mcp__codexui__todo_write 快照卡片", () => {
   const snapshot = {
     todos: [
       { content: "读代码", status: "completed" },
@@ -178,7 +178,7 @@ describe("TodoWrite / mcp__ccweb__todo_write 快照卡片", () => {
     ],
   };
 
-  for (const name of ["TodoWrite", "mcp__ccweb__todo_write"]) {
+  for (const name of ["TodoWrite", "mcp__codexui__todo_write"]) {
     it(`${name} 按任务行渲染，不摊 JSON`, () => {
       render(
         <ToolCardHost
@@ -205,7 +205,7 @@ describe("TodoWrite / mcp__ccweb__todo_write 快照卡片", () => {
     render(
       <ToolCardHost
         item={tool({
-          name: "mcp__ccweb__todo_write",
+          name: "mcp__codexui__todo_write",
           input: { todos: [] },
           result: "任务清单已清空。",
           doneAt: 1,
@@ -221,7 +221,7 @@ describe("TodoWrite / mcp__ccweb__todo_write 快照卡片", () => {
     render(
       <ToolCardHost
         item={tool({
-          name: "mcp__ccweb__todo_write",
+          name: "mcp__codexui__todo_write",
           input: { todos: [{ content: "做", status: "weird" }] },
           result: "任务清单未更新：第 1 项 status 非法",
           isError: true,
@@ -238,7 +238,7 @@ describe("TodoWrite / mcp__ccweb__todo_write 快照卡片", () => {
       <ToolCardHost
         dense
         item={tool({
-          name: "mcp__ccweb__todo_write",
+          name: "mcp__codexui__todo_write",
           input: snapshot,
           result: "ok",
           doneAt: 1,

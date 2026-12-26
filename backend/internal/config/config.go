@@ -4,7 +4,7 @@
 // 直连 TCP 端口（端口在设置页里配置，默认 3141，挂在根路径）。
 // socket 路径、baseurl 与 TCP 绑定地址都来自环境变量（见下方 Config）。
 //
-// 唯一的第三条监听是**调试模式**（CCWEB_DEBUG_ADDR / --debug）：只绑回环、
+// 唯一的第三条监听是**调试模式**（CODEXUI_DEBUG_ADDR / --debug）：只绑回环、
 // 端口随机、免访问密码，见 Config.DebugAddr 的注释与 AGENTS.md 约定 1 的例外。
 package config
 
@@ -18,20 +18,20 @@ import (
 )
 
 // EnvPrefix 是所有环境变量的统一前缀。
-const EnvPrefix = "CCWEB_"
+const EnvPrefix = "CODEXUI_"
 
 // Config 是进程启动所需的全部配置。
 type Config struct {
-	// AdminSock 是唯一访问入口的 unix socket 路径（CCWEB_ADMIN_SOCK）。
+	// AdminSock 是唯一访问入口的 unix socket 路径（CODEXUI_ADMIN_SOCK）。
 	AdminSock string
-	// BaseURL 是网关暴露给前端的路径前缀，空表示挂在根路径（CCWEB_BASEURL）。
+	// BaseURL 是网关暴露给前端的路径前缀，空表示挂在根路径（CODEXUI_BASEURL）。
 	BaseURL string
-	// AuthToken 非空时要求 Bearer token 鉴权（CCWEB_AUTH_TOKEN）。
+	// AuthToken 非空时要求 Bearer token 鉴权（CODEXUI_AUTH_TOKEN）。
 	AuthToken string
-	// TCPHost 是直连 TCP 端口绑定的地址（CCWEB_TCP_HOST），空表示所有网卡。
+	// TCPHost 是直连 TCP 端口绑定的地址（CODEXUI_TCP_HOST），空表示所有网卡。
 	// 端口本身来自设置页（默认 3141），因为要在界面上可改、改完立即换监听。
 	TCPHost string
-	// DebugAddr 是调试通道的监听地址（CCWEB_DEBUG_ADDR / --debug）。
+	// DebugAddr 是调试通道的监听地址（CODEXUI_DEBUG_ADDR / --debug）。
 	//
 	// 空串 = 调试模式关闭（默认）。非空时**强制只绑回环**（见 NormalizeDebugAddr）：
 	// 这条通道免访问密码，暴露到局域网就等于把整个宿主文件系统探测面与
@@ -42,14 +42,22 @@ type Config struct {
 	// 端口写 0 表示由内核分配一个空闲端口（启动日志里会打印实际端口）。
 	// 它是**独立通道**：不读 TCP 访问密码、也不受「端口访问」开关影响。
 	DebugAddr string
-	// ProjectsRoot 是「新建会话时可选工作目录」的根（CCWEB_PROJECTS_ROOT）。
+	// ProjectsRoot 是「新建会话时可选工作目录」的根（CODEXUI_PROJECTS_ROOT）。
 	ProjectsRoot string
-	// DataDir 存放运行期产生的临时数据（CCWEB_DATA_DIR）。
+	// DataDir 存放运行期产生的临时数据（CODEXUI_DATA_DIR）。
 	DataDir string
-	// ClaudeVersions 是托管 claude 的版本目录（CCWEB_CLAUDE_VERSIONS）。
+	// CodexBin 是 codex 可执行文件路径（CODEXUI_CODEX_BIN）。空时从 CodexVersions
+	// 里解析最新版本；两者都没有时应用仍可启动，状态接口报 not_installed。
+	CodexBin string
+	// CodexHome 是派给 codex app-server 的 CODEX_HOME（CODEXUI_CODEX_HOME）：
+	// 登录态、config.toml 与 Thread 转录都落在这里。
+	CodexHome string
+	// CodexVersions 是托管 codex 二进制的版本目录（CODEXUI_CODEX_VERSIONS）。
+	CodexVersions string
+	// ClaudeVersions 是托管 claude 的版本目录（CODEXUI_CLAUDE_VERSIONS）。
 	// 每个版本一个子目录；磁盘紧张时可以直接删掉旧版本目录。
 	ClaudeVersions string
-	// ClaudeHome 是派给 claude 子进程的 HOME（CCWEB_CLAUDE_HOME）。
+	// ClaudeHome 是派给 claude 子进程的 HOME（CODEXUI_CLAUDE_HOME）。
 	// 默认落在数据目录下，使 claude 的会话转录、登录态与其它持久化文件集中可备份。
 	ClaudeHome string
 	// HistoryDir 是 claude 的会话转录根目录（`<ClaudeHome>/.claude/projects`）。
@@ -58,48 +66,48 @@ type Config struct {
 	// 否则分叉时复制的转录和 CLI 实际读写的就**不是同一份**（分叉出来的对话会
 	// 打开成空页，正是这条不一致的典型症状）。派生而不是双份配置，就没有跑偏的机会。
 	HistoryDir string
-	// SettingsFile 是持久化配置（含第三方端点与密钥）的路径（CCWEB_SETTINGS_FILE）。
+	// SettingsFile 是持久化配置（含第三方端点与密钥）的路径（CODEXUI_SETTINGS_FILE）。
 	SettingsFile string
-	// WorkspacesFile 是授权目录 / 当前工作区的持久化路径（CCWEB_WORKSPACES_FILE）。
+	// WorkspacesFile 是授权目录 / 当前工作区的持久化路径（CODEXUI_WORKSPACES_FILE）。
 	WorkspacesFile string
 	// ConversationsFile 是对话元数据（归档/删除/重命名/最近活跃）的持久化路径
-	// （CCWEB_CONVERSATIONS_FILE）。
+	// （CODEXUI_CONVERSATIONS_FILE）。
 	ConversationsFile string
-	// SchedulesFile 是自动化任务的持久化路径（CCWEB_SCHEDULES_FILE）。
-	// MCP 子命令 `ccweb mcp-ccweb` 读的是同一份文件。
+	// SchedulesFile 是自动化任务的持久化路径（CODEXUI_SCHEDULES_FILE）。
+	// MCP 子命令 `codexui mcp-codexui` 读的是同一份文件。
 	SchedulesFile string
 	// BotsFile 是 IM 机器人（钉钉 / QQ）的配置、聊天绑定与去重记录的持久化路径
-	// （CCWEB_BOTS_FILE）。
+	// （CODEXUI_BOTS_FILE）。
 	//
 	// 与 settings.json 分开：那份是「本机的全局设置」，机器人配置里有平台密钥
 	// （AppSecret / clientSecret），单独一份 0600 文件更容易收紧权限、也更容易
 	// 在界面上解释「删掉这个文件等于撤销所有绑定」。
 	BotsFile string
 	// BrowserDir 是内置浏览器运行时（playwright 包 + 内核，支持在线更新）的根目录
-	// （CCWEB_BROWSER_DIR）。MCP 子命令 `ccweb mcp-browser` 读同一份路径。
+	// （CODEXUI_BROWSER_DIR）。MCP 子命令 `codexui mcp-browser` 读同一份路径。
 	BrowserDir string
 	// OfficeDir 是内置 Office 运行时（libreoffice-kit + 预编译引擎，支持在线更新）的根目录
-	// （CCWEB_OFFICE_DIR）。MCP 子命令 `ccweb mcp-office` 读同一份路径。
+	// （CODEXUI_OFFICE_DIR）。MCP 子命令 `codexui mcp-office` 读同一份路径。
 	OfficeDir string
 	// OfficePreviewDir 是右侧栏 Office 预览（引擎转出来的 PDF）的缓存目录
-	// （CCWEB_OFFICE_PREVIEW_DIR）。
+	// （CODEXUI_OFFICE_PREVIEW_DIR）。
 	//
 	// 与 OfficeDir 分开：那边是**装什么引擎**（升级/删除由设置页管），这边是
 	// **转出来什么**（可再生、满了自动回收）。混在同一个目录里时，「删掉运行时」
 	// 会顺手把用户刚看过的文档缓存一起带走，而「清理缓存」又可能碰到引擎文件。
 	OfficePreviewDir string
 	// RuntimeDir 是托管语言运行时（Node.js 与 Python）的根目录
-	// （CCWEB_RUNTIME_DIR）。内置浏览器、Office 引擎、以及模型写 Office 脚本
+	// （CODEXUI_RUNTIME_DIR）。内置浏览器、Office 引擎、以及模型写 Office 脚本
 	// 用的 python 库都在这里——它们不再依赖系统 PATH 里碰巧存在的那一份。
 	RuntimeDir string
-	// PermissionMode 是新建会话的默认权限模式（CCWEB_PERMISSION_MODE）。
+	// PermissionMode 是新建会话的默认权限模式（CODEXUI_PERMISSION_MODE）。
 	PermissionMode string
-	// Model 是新建会话的默认模型（CCWEB_MODEL），空表示用 CLI 默认。
+	// Model 是新建会话的默认模型（CODEXUI_MODEL），空表示用 CLI 默认。
 	Model string
-	// TerminalShell 是右侧栏内置终端使用的 shell（CCWEB_TERMINAL_SHELL）。
+	// TerminalShell 是右侧栏内置终端使用的 shell（CODEXUI_TERMINAL_SHELL）。
 	// 空表示依次尝试 $SHELL / bash / sh。
 	TerminalShell string
-	// TrimSocket 是飞牛应用网关（apiscope）的 unix socket（CCWEB_TRIM_SOCKET）。
+	// TrimSocket 是飞牛应用网关（apiscope）的 unix socket（CODEXUI_TRIM_SOCKET）。
 	// 默认是平台固定路径；改它只用于测试与联调。
 	TrimSocket string
 	// TrimAppName 是本应用在飞牛里的 appname（TRIM_APPNAME，飞牛启动 cmd/main 时注入）。
@@ -185,7 +193,7 @@ func ValidPort(p int) bool {
 	return p >= 0 && p <= 65535
 }
 
-// trimEnvOr 读飞牛平台注入的环境变量（它们不带 CCWEB_ 前缀）。
+// trimEnvOr 读飞牛平台注入的环境变量（它们不带 CODEXUI_ 前缀）。
 func trimEnvOr(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -195,10 +203,10 @@ func trimEnvOr(key, def string) string {
 
 // defaultDataDir 返回默认的可写数据目录。
 func defaultDataDir() string {
-	return filepath.Join(os.TempDir(), "ccweb")
+	return filepath.Join(os.TempDir(), "codexui")
 }
 
-// debugAddrFromEnv 读 CCWEB_DEBUG_ADDR。
+// debugAddrFromEnv 读 CODEXUI_DEBUG_ADDR。
 //
 // 解析失败时**向上返回空串而不是吞掉**：这里不做错误处理，因为地址格式错误属于
 // 配置错误，应该在启动时明确报出来（由装配层调用 NormalizeDebugAddr 得到错误）。
@@ -258,7 +266,7 @@ func Load(version string) Config {
 		home = "/root"
 	}
 	dataDir := EnvOr("DATA_DIR", defaultDataDir())
-	// 兼容旧变量 CCWEB_HOME：显式给了就优先，否则统一落到数据目录下的 claude/。
+	// 兼容旧变量 CODEXUI_HOME：显式给了就优先，否则统一落到数据目录下的 claude/。
 	claudeHome := EnvOr("CLAUDE_HOME", EnvOr("HOME", filepath.Join(dataDir, "claude")))
 
 	baseURL := EnvOr("BASEURL", "")
@@ -268,13 +276,16 @@ func Load(version string) Config {
 	baseURL = strings.TrimRight(baseURL, "/")
 
 	return Config{
-		AdminSock:         EnvOr("ADMIN_SOCK", filepath.Join(dataDir, "ccweb.sock")),
+		AdminSock:         EnvOr("ADMIN_SOCK", filepath.Join(dataDir, "codexui.sock")),
 		BaseURL:           baseURL,
 		AuthToken:         EnvOr("AUTH_TOKEN", ""),
 		TCPHost:           EnvOr("TCP_HOST", ""),
 		DebugAddr:         debugAddrFromEnv(),
 		ProjectsRoot:      EnvOr("PROJECTS_ROOT", home),
 		DataDir:           dataDir,
+		CodexBin:          EnvOr("CODEX_BIN", ""),
+		CodexHome:         EnvOr("CODEX_HOME", filepath.Join(dataDir, "codex", "home")),
+		CodexVersions:     EnvOr("CODEX_VERSIONS", filepath.Join(dataDir, "codex", "versions")),
 		ClaudeHome:        claudeHome,
 		HistoryDir:        filepath.Join(claudeHome, ".claude", "projects"),
 		ClaudeVersions:    EnvOr("CLAUDE_VERSIONS", filepath.Join(dataDir, "claude", "versions")),
@@ -290,7 +301,7 @@ func Load(version string) Config {
 		PermissionMode:    EnvOr("PERMISSION_MODE", ""),
 		Model:             EnvOr("MODEL", ""),
 		TerminalShell:     EnvOr("TERMINAL_SHELL", ""),
-		TrimSocket:        trimEnvOr("CCWEB_TRIM_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
+		TrimSocket:        trimEnvOr("CODEXUI_TRIM_SOCKET", "/var/run/trim_open_gateway_apiscope.socket"),
 		TrimAppName:       trimEnvOr("TRIM_APPNAME", "ClaudeCode"),
 		TrimToken:         func() string { return os.Getenv("TRIM_API_TOKEN") },
 		Version:           version,

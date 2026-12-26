@@ -77,7 +77,7 @@ describe("设置 → CLI", () => {
     // 前缀豁免在前：它同属「只作用于新建会话」的一组，但性质特殊
     // （不改沙箱边界，只改问不问人）。
     expect(titles[9]).toContain("免审批命令前缀");
-    // 提交署名与非必要流量在整页最末：两者都不归 ccweb 执行，只是把 CLI 的
+    // 提交署名与非必要流量在整页最末：两者都不归 codexui 执行，只是把 CLI 的
     // 一个设置项转成开关（前者 attribution，后者 DISABLE_NONESSENTIAL_TRAFFIC），
     // 改完只影响新会话。
     expect(titles[10]).toContain("提交署名");

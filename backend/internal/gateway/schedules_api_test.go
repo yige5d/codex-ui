@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/hub"
-	"ccweb/backend/internal/schedule"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/hub"
+	"codexui/backend/internal/schedule"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/workspace"
 )
 
 // syncBuffer 是并发安全的写缓冲：会话的 writeLoop 在另一个 goroutine 里写。

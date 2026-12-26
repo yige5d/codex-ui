@@ -37,13 +37,13 @@ var dingtalkRegHost = "https://oapi.dingtalk.com"
 
 // dingtalkRegSource 是接入方标识（会出现在授权页上）。
 //
-// **必须是钉钉白名单里的值**：用自造的值（比如 "ccweb"）时，`init` 与 `begin`
+// **必须是钉钉白名单里的值**：用自造的值（比如 "codexui"）时，`init` 与 `begin`
 // 都照样返回成功，但授权页上是「**当前组织无法使用此接入方**」，扫了也白扫。
 // 实测白名单里认的值只有这几个（2026-11 实测）：
 //
 //	OPEN_CLAW / DING_DWS_CLAW / HERMES / OPENCLAW（任意大小写归一成带下划线的形式）
 //
-// 其余（ccweb / WORKBUDDY / CLAWDBOT / MOLTBOT …）会被静默丢掉 `source` 参数——
+// 其余（codexui / WORKBUDDY / CLAWDBOT / MOLTBOT …）会被静默丢掉 `source` 参数——
 // 而**丢掉 source 之后授权页仍然打不开**（那就是「当前组织无法使用此接入方」
 // 的来源）。所以这里用官方钉钉连接器的默认值 `DING_DWS_CLAW`：它是钉钉自己
 // 在 `dingtalk-openclaw-connector` 里写的那个，任何组织扫码都能走。

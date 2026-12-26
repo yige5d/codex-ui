@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 func (s *Session) handleLine(line []byte) {
@@ -243,7 +243,7 @@ func (s *Session) handleLine(line []byte) {
 		if env.Type == protocol.TypeAssistant {
 			// 子代理调时间线写工具的 tool_use id 先落归属表（stdout 早于 MCP tools/call），
 			// 供 mcp-timeline 按 toolUseId 拒绝子代理改写主对话任务树。进程环境里自带
-			// CCWEB_DATA_DIR；为空（如纯内存测试）时不写盘。
+			// CODEXUI_DATA_DIR；为空（如纯内存测试）时不写盘。
 			NoteSubagentTimelineToolUse(s.subToolsDataDir(), s.CurrentID(), env.Raw)
 		}
 		s.emitCLI(env)

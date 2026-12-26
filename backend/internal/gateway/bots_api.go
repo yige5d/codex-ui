@@ -21,13 +21,13 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/protocol"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/project"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/project"
 )
 
 // botDefaultsReq 是机器人收到消息时「新对话按什么设置起」。
@@ -474,12 +474,12 @@ func (s *Server) DeliverBotChat(ctx context.Context, req bot.DeliverRequest) (bo
 	}
 
 	// 群聊绑定可能还没写回（首次消息 / /new）：提前算出群记录键，给这次 spawn 的
-	// claude 子进程带上，mcp-ccweb 才能在同一次会话里就提供 group_history / group_file。
+	// claude 子进程带上，mcp-codexui 才能在同一次会话里就提供 group_history / group_file。
 	var groupEnv []string
 	if req.Kind == "group" && s.d.Bots != nil {
 		if owner, ok := s.d.Bots.Get(req.BotID); ok {
 			if key := bot.GroupHistoryKeyFor(owner, req.ChatID); key != "" {
-				groupEnv = []string{"CCWEB_GROUP_HISTORY_KEY=" + key}
+				groupEnv = []string{"CODEXUI_GROUP_HISTORY_KEY=" + key}
 			}
 		}
 	}

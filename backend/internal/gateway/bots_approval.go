@@ -15,8 +15,8 @@ import (
 	"errors"
 	"strings"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/bot"
 )
 
 // NotifyBotPermission 实现 bot.PermissionNotifier：把一条审批通知投到 IM。

@@ -1,6 +1,6 @@
 // 内置 MCP 子进程的工具用量记账辅助。
 //
-// `ccweb mcp-web` 与 `ccweb mcp-image` 是每个会话一个的独立进程：它们调上游
+// `codexui mcp-web` 与 `codexui mcp-image` 是每个会话一个的独立进程：它们调上游
 // API 产生的消耗不在 claude 转录里，所以自己往主进程的用量账本目录追加记录
 // （internal/usagestat 的 tools-*.jsonl）。这里只负责拼路径、判断统计开关与
 // 把搜索结果里的 usage 折成事件字段；写盘失败只记 stderr，绝不影响工具调用。
@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/search"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/search"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/usagestat"
 )
 
-// toolUsageDir 返回主进程同一个用量账本目录（`CCWEB_DATA_DIR/usage`）。
+// toolUsageDir 返回主进程同一个用量账本目录（`CODEXUI_DATA_DIR/usage`）。
 func toolUsageDir() string {
 	return filepath.Join(config.Load(version).DataDir, "usage")
 }
@@ -39,7 +39,7 @@ func recordToolUsage(cur settings.Settings, ev usagestat.ToolEvent) {
 		ev.ConversationID = strings.TrimSpace(os.Getenv(envConversationID))
 	}
 	if err := usagestat.AppendToolEvent(toolUsageDir(), ev); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb: 记录工具用量失败: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui: 记录工具用量失败: %v\n", err)
 	}
 }
 

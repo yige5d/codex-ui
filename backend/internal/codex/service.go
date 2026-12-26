@@ -1,0 +1,226 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+)
+
+// Service 管理一个常驻 app-server 连接，并对外提供状态快照。
+//
+// 懒启动：第一份快照请求到来时才拉起进程并握手；失败后下一次请求会重试。
+type Service struct {
+	bin   string
+	home  string
+	model string
+
+	mu      sync.Mutex
+	client  *Client
+	init    InitializeResponse
+	started bool
+	lastErr error
+}
+
+// NewService 构造服务。bin 为空或不存在时快照会报 not_installed。
+func NewService(bin, home string) *Service {
+	return &Service{bin: bin, home: home}
+}
+
+// Status 是 GET /api/codex/status 的快照。
+type Status struct {
+	State     string          `json:"state"` // ready | not_installed | error
+	Bin       string          `json:"bin,omitempty"`
+	Home      string          `json:"home,omitempty"`
+	Version   string          `json:"version,omitempty"`
+	UserAgent string          `json:"user_agent,omitempty"`
+	Platform  string          `json:"platform,omitempty"`
+	Account   json.RawMessage `json:"account,omitempty"`
+	// RequiresOpenAIAuth 为 true 表示当前没有可用认证，需要登录或配 API key。
+	RequiresOpenAIAuth *bool        `json:"requires_openai_auth,omitempty"`
+	Models             []ModelBrief `json:"models,omitempty"`
+	Error              string       `json:"error,omitempty"`
+}
+
+// ModelBrief 是 model/list 的摘要。
+type ModelBrief struct {
+	ID            string `json:"id"`
+	DisplayName   string `json:"display_name,omitempty"`
+	IsDefault     bool   `json:"is_default,omitempty"`
+	DefaultEffort string `json:"default_reasoning_effort,omitempty"`
+}
+
+// Snapshot 返回当前状态。首次调用会拉起进程并握手；握手成功后再查询账户与模型列表。
+func (s *Service) Snapshot(ctx context.Context) Status {
+	st := Status{Bin: s.bin, Home: s.home}
+	if s.bin == "" {
+		st.State = "not_installed"
+		st.Error = "未配置 codex 二进制（CODEXUI_CODEX_BIN 或 CODEXUI_CODEX_VERSIONS）"
+		return st
+	}
+	// 快速判断文件存在，避免在锁里等失败。
+	if _, err := statExec(s.bin); err != nil {
+		st.State = "not_installed"
+		st.Error = fmt.Sprintf("codex 二进制不存在: %s", s.bin)
+		return st
+	}
+
+	if err := s.ensure(ctx); err != nil {
+		st.State = "error"
+		st.Error = err.Error()
+		return st
+	}
+
+	s.mu.Lock()
+	init := s.init
+	client := s.client
+	s.mu.Unlock()
+
+	st.State = "ready"
+	st.Version = VersionFromUserAgent(init.UserAgent)
+	st.UserAgent = init.UserAgent
+	st.Platform = init.PlatformOS
+	if init.CodexHome != "" {
+		st.Home = init.CodexHome
+	}
+
+	// 账户与模型查询失败不影响「握手成功」这个结论，只是字段留空并带上错误。
+	acctCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	var acct struct {
+		Account            json.RawMessage `json:"account"`
+		RequiresOpenAIAuth bool            `json:"requiresOpenaiAuth"`
+	}
+	if raw, err := client.Request(acctCtx, "account/read", map[string]any{"refreshToken": false}); err == nil {
+		if json.Unmarshal(raw, &acct) == nil {
+			st.Account = acct.Account
+			req := acct.RequiresOpenAIAuth
+			st.RequiresOpenAIAuth = &req
+		}
+	} else {
+		st.Error = "account/read: " + err.Error()
+	}
+
+	modelCtx, cancel2 := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel2()
+	if raw, err := client.Request(modelCtx, "model/list", map[string]any{"limit": 100}); err == nil {
+		var list struct {
+			Data []struct {
+				ID            string `json:"id"`
+				DisplayName   string `json:"displayName"`
+				IsDefault     bool   `json:"isDefault"`
+				DefaultEffort string `json:"defaultReasoningEffort"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(raw, &list) == nil {
+			for _, m := range list.Data {
+				st.Models = append(st.Models, ModelBrief{
+					ID:            m.ID,
+					DisplayName:   m.DisplayName,
+					IsDefault:     m.IsDefault,
+					DefaultEffort: m.DefaultEffort,
+				})
+			}
+		}
+	} else if st.Error == "" {
+		st.Error = "model/list: " + err.Error()
+	}
+	return st
+}
+
+// ensure 保证有一个握手完成的连接。调用方在 Snapshot 内串行等待。
+func (s *Service) ensure(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client != nil && s.client.Alive() {
+		return nil
+	}
+	// 旧连接已死，清掉再重连。
+	if s.client != nil {
+		_ = s.client.Close()
+		s.client = nil
+		s.started = false
+	}
+	client := NewClient(s.bin, s.home)
+	startCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	init, err := client.Start(startCtx)
+	if err != nil {
+		s.lastErr = err
+		s.started = false
+		return err
+	}
+	s.client = client
+	s.init = init
+	s.started = true
+	s.lastErr = nil
+	return nil
+}
+
+// Close 停止底层 app-server。
+func (s *Service) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client != nil {
+		_ = s.client.Close()
+		s.client = nil
+		s.started = false
+	}
+}
+
+// VersionFromUserAgent 从 `codex-ui/0.180.0 (...)` 里取 codex 版本。
+func VersionFromUserAgent(userAgent string) string {
+	for i := 0; i < len(userAgent); i++ {
+		if userAgent[i] == '/' {
+			j := i + 1
+			for j < len(userAgent) && userAgent[j] != ' ' && userAgent[j] != '(' {
+				j++
+			}
+			if j > i+1 {
+				return userAgent[i+1 : j]
+			}
+		}
+	}
+	return ""
+}
+
+// ResolveBin 确定 codex 二进制：显式给了就用它；否则在托管版本目录里取
+// 字典序最大的一个版本（目录布局 `<versions>/<版本>/codex`）。
+func ResolveBin(explicit, versionsDir string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if versionsDir == "" {
+		return ""
+	}
+	entries, err := os.ReadDir(versionsDir)
+	if err != nil {
+		return ""
+	}
+	best := ""
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if e.Name() > best {
+			best = e.Name()
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/%s/codex", versionsDir, best)
+}
+
+func statExec(path string) (os.FileInfo, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if st.IsDir() || st.Mode().Perm()&0o111 == 0 {
+		return nil, fmt.Errorf("不是可执行文件")
+	}
+	return st, nil
+}

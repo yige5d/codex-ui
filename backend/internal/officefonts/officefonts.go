@@ -17,7 +17,7 @@
 // `LANG=zh_CN` 都纠正不了它（实测），结果是**日文变体字形**（「直」「骨」等写法与
 // 简体不同）。把它抽成独立 OTF 之后引擎就只有一个选择，实测选中 NotoSerifCJKsc。
 //
-// 产物落在 CCWEB_OFFICE_DIR/fonts/<版本>/，由 officebin 通过 `--font-directory`
+// 产物落在 CODEXUI_OFFICE_DIR/fonts/<版本>/，由 officebin 通过 `--font-directory`
 // 传给引擎（**不能靠宿主 fontconfig**：引擎会生成一份私有 fonts.conf，注释里写明
 // 「不声明字体目录，宿主字体被排除」，实测改 ~/.config/fontconfig 无效）。
 package officefonts
@@ -44,9 +44,9 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/debindex"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/debindex"
+	"codexui/backend/internal/netproxy"
 )
 
 var (
@@ -91,7 +91,7 @@ const maxDebBytes = 200 << 20
 
 // userAgent 是下载标识。**必须发**：实测部分镜像对空 UA 直接回 403
 // （curl 默认有 UA 所以看不出问题，而 Go 的 client 不发时请求头里就没有这一项）。
-const userAgent = "ccweb-office-fonts"
+const userAgent = "codexui-office-fonts"
 
 // fontMirrorBase 是字体 deb 与 Debian 索引的下载根（清华源）。与 sandboxbin 分开：
 // 那边装的是可执行文件（USTC 镜像），这边是字体。

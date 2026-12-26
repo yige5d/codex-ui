@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/officebin"
+	"codexui/backend/internal/officebin"
 )
 
 // 工具清单必须与 callTool 的分支一一对应：多一个没实现、少一个模型就用不上。

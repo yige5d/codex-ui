@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 缓存格式版本号：提取规则或二进制布局变化时递增，旧缓存自动作废重建。

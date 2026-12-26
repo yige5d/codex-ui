@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/runtimebin"
-	"ccweb/backend/internal/sandboxbin"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/runtimebin"
+	"codexui/backend/internal/sandboxbin"
 )
 
 func TestBuiltinCapabilitiesAndIDs(t *testing.T) {

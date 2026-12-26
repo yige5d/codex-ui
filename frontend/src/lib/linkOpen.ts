@@ -9,7 +9,7 @@
 // 不进 `settings.json`，换台设备各调各的。
 import { useSyncExternalStore } from "react";
 
-const KEY = "ccweb-link-open";
+const KEY = "codexui-link-open";
 
 /** `tab` = 右侧栏的浏览器标签（默认）；`browser` = 浏览器新标签页（改造之前的行为）。 */
 export type LinkOpenTarget = "tab" | "browser";

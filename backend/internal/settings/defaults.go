@@ -56,7 +56,7 @@ const (
 // TCP 登录会话的有效期（小时）。
 //
 // 访问密码登录后换来的令牌能活多久：面板常驻在浏览器标签里，太短会天天重输密码；
-// 而会话表是落盘的（`authz.Guard` 写 CCWEB_DATA_DIR，重启进程不再踢人），
+// 而会话表是落盘的（`authz.Guard` 写 CODEXUI_DATA_DIR，重启进程不再踢人），
 // 所以有效期是它唯一的时间边界，必须让用户自己定。
 // 12–72、步进 12（12/24/36/48/60/72），默认 24：一天一换，够用又不会长期有效。
 // 步进只约束界面：手改配置文件写 30 小时仍然有效。
@@ -282,7 +282,7 @@ func DefaultPermissionMode(sandboxEnabled bool) string {
 
 // StoredDefaultPermissionMode 返回该套档位里**存过**的默认值；空串 = 从没设过。
 //
-// 保留「空」这个取值是刻意的：调用方还要在它后面垫环境变量（`CCWEB_PERMISSION_MODE`）
+// 保留「空」这个取值是刻意的：调用方还要在它后面垫环境变量（`CODEXUI_PERMISSION_MODE`）
 // 与内置默认，只剩最后一级时才该用 DefaultPermissionMode。
 func (v Settings) StoredDefaultPermissionMode(sandboxEnabled bool) string {
 	var mode string

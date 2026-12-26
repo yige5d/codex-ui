@@ -17,8 +17,8 @@ const STATUS: SearchStatus = {
   search_bing_market: "",
   attached: true,
   disabled: false,
-  server_name: "ccweb-web",
-  command: "/bin/ccweb",
+  server_name: "codexui-web",
+  command: "/bin/codexui",
   mcp_supported: true,
 };
 

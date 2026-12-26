@@ -143,7 +143,7 @@
   （Play 独立更新，实际设备都远超）；**Safari/iOS 要到 26.2**，而 iOS 的 WKWebView 版本
   锁死在系统版本上——所以退化路径必须留着。
   `supportsScrollEnd()` **每次现问、不缓存成模块级常量**：**jsdom 声称支持却从不派发**，
-  测试要在加载之后把它抹掉（`test-setup.ts` 的 `__ccwebNoScrollEnd`），缓存的话 import
+  测试要在加载之后把它抹掉（`test-setup.ts` 的 `__codexuiNoScrollEnd`），缓存的话 import
   那一刻就定死了。踩过：一个「收起后保位」的用例因为收尾永远不发生而挂。
 - **跳转（轨迹 / 刻度）后解除跟随**：落点离底部超过容差就 `release()`，否则下一帧
   流式内容会把视口拽回底部（「点了闪一下又弹回最新」）。
@@ -214,7 +214,7 @@
   shiki 那块 400KB 比入口包的一半还大，`setTimeout(0)` 等于在首屏刚画完那一帧抢带宽。
   代价是「用户恰在这几秒里打开一段代码」会先看到纯文本——这是刻意取舍，语法到位后
   由 `subscribeGrammarLoaded` 重渲染。
-- **测试里高亮默认关掉**（`test-setup.ts` 的 `__ccwebNoHighlight`，与 `__ccwebNoScrollEnd`
+- **测试里高亮默认关掉**（`test-setup.ts` 的 `__codexuiNoHighlight`，与 `__codexuiNoScrollEnd`
   同一个模式）：shiki 是懒加载的，chunk 到位后 `useSyncExternalStore` 把所有代码块从
   纯文本重渲染成一堆 token `<span>`。别的文件里断言纯文本的用例（`getByText("ls -la")`
   这类）就会随 chunk 何时回来而**偶发翻红**（全量跑与单文件跑时机不同）。

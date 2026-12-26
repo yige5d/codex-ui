@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/gitctl"
 )
 
 // gitReq 是 Git 面板 POST 的统一请求体。

@@ -55,8 +55,8 @@ function useLazyMount(flag: boolean): boolean {
   return mounted || flag;
 }
 
-const COLLAPSE_KEY = "ccweb-sidebar-collapsed";
-const RIGHT_OPEN_KEY = "ccweb-right-open";
+const COLLAPSE_KEY = "codexui-sidebar-collapsed";
+const RIGHT_OPEN_KEY = "codexui-right-open";
 
 function readCollapsed(): boolean {
   try {
@@ -168,8 +168,8 @@ function AppShell() {
       else setSettingsTab(undefined);
       setSettingsOpen(true);
     };
-    window.addEventListener("ccweb:open-settings", onOpen);
-    return () => window.removeEventListener("ccweb:open-settings", onOpen);
+    window.addEventListener("codexui:open-settings", onOpen);
+    return () => window.removeEventListener("codexui:open-settings", onOpen);
   }, []);
   const workspaceMounted = useLazyMount(workspaceOpen);
   const viewMounted = useLazyMount(view !== null);

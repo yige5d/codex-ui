@@ -1,4 +1,4 @@
-// 内置 MCP 搜索服务：`ccweb mcp-web`。
+// 内置 MCP 搜索服务：`codexui mcp-web`。
 //
 // 为什么是 MCP 而不是 Claude Code 的 plugin：claude 的 plugin 要走 marketplace 与
 // `claude plugin` 安装，本项目没有那条链路；而 MCP 是本项目已经管起来的东西
@@ -21,11 +21,11 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/fetch"
-	"ccweb/backend/internal/search"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/fetch"
+	"codexui/backend/internal/search"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/usagestat"
 )
 
 // 工具名与 claude 侧的最终名字无关（会是 mcp__<server>__web_search），
@@ -59,7 +59,7 @@ const webInstructions = "内置联网搜索（web_search / web_fetch），顶替
 	"（DuckDuckGo / Bing），结果里会标明这次是哪个来源给的。" +
 	"免费档只有标题、链接和一两句摘要，没有模型向摘要，够不够用要自己判断，不够就 web_fetch 具体链接。" +
 	"web_fetch 也有免费兜底（直连抓取），但那一档**不执行 JavaScript、不解析 PDF、只认 UTF-8**：" +
-	"结果里会标出来源，内容只有骨架或编码不对时改用内置浏览器 ccweb-browser 兜底——" +
+	"结果里会标出来源，内容只有骨架或编码不对时改用内置浏览器 codexui-browser 兜底——" +
 	"browser_open 打开搜索结果页或已知链接，browser_text 取正文，点进结果前先 browser_snapshot 拿 ref；" +
 	"用完 browser_close。两条路都不通就如实说「这次没联网查到」，不要凭记忆补全。"
 
@@ -97,8 +97,8 @@ type toolContent struct {
 
 // settingsFile 返回主进程那份 settings.json 的路径。
 //
-// 直接复用 config.Load 的解析规则，不再手拼一份：注册时我们只传 CCWEB_DATA_DIR
-// （自建部署可能改过数据目录，也可能另给了 CCWEB_SETTINGS_FILE），两处各拼一次
+// 直接复用 config.Load 的解析规则，不再手拼一份：注册时我们只传 CODEXUI_DATA_DIR
+// （自建部署可能改过数据目录，也可能另给了 CODEXUI_SETTINGS_FILE），两处各拼一次
 // 迟早会漂移。**尤其不能用相对路径兜底**：子进程的 cwd 是用户的工作区，
 // `data/settings.json` 会去读工作区里那个文件，读不到就报「未启用」，
 // 用户完全看不出是路径错了。
@@ -117,7 +117,7 @@ func loadSearchSettings() (settings.Settings, error) {
 
 // proxySource 返回「当前代理」的取值函数，逐次现读设置。
 //
-// 子命令是**独立进程**：主进程那套 SetProxySource（cmd/ccweb 里接 settings）不会
+// 子命令是**独立进程**：主进程那套 SetProxySource（cmd/codexui 里接 settings）不会
 // 继承过来，而 http.ProxyFromEnvironment 只读进程启动时的环境变量。不在这里接上，
 // 界面配了代理、设置页「测试连接」也通，模型真正调 web_search 时却连不出去。
 func proxySource() func() string {
@@ -154,7 +154,7 @@ func runMCPWeb() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-web: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-web: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0
@@ -185,7 +185,7 @@ func handleRPC(req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-web", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-web", "version": version},
 			"instructions":    webInstructions,
 		}}, true
 	case "notifications/initialized", "initialized", "notifications/cancelled":
@@ -340,7 +340,7 @@ func fetchOptions(cur settings.Settings) fetch.Options {
 		Timeout:   20 * time.Second,
 		MaxChars:  maxFetchText,
 		Proxy:     cur.ProxyURL,
-		UserAgent: "ccweb/" + version + " (web_fetch)",
+		UserAgent: "codexui/" + version + " (web_fetch)",
 	}
 }
 
@@ -421,7 +421,7 @@ func freeSearchResult(cur settings.Settings, query string, count int, note strin
 		b.WriteString(a)
 	}
 	b.WriteString("\n可以：换个说法再试一次（免费引擎对长查询很不友好，2–6 个关键词最好）；" +
-		"要读具体页面用内置浏览器 ccweb-browser（browser_open / browser_text）；" +
+		"要读具体页面用内置浏览器 codexui-browser（browser_open / browser_text）；" +
 		"都没有就如实说「这次没联网查到」，不要凭记忆补全。")
 	// 全是网络错误时再补一句代理提示：国内直连 DuckDuckGo 是 TCP 黑洞，
 	// 没配代理的话这条链注定走不通，而用户看到「网络错误」并不知道该去设置里填代理。

@@ -8,15 +8,15 @@ import (
 	"strconv"
 	"strings"
 
-	"ccweb/backend/internal/project"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/project"
+	"codexui/backend/internal/workspace"
 )
 
 // workspacesPayload 是前端启动与切换工作区所需的完整视图。
 type workspacesPayload struct {
 	Workspaces []workspace.Entry `json:"workspaces"`
 	Current    string            `json:"current"`
-	// Root 是 CCWEB_PROJECTS_ROOT，目录选择器把它作为默认起点。
+	// Root 是 CODEXUI_PROJECTS_ROOT，目录选择器把它作为默认起点。
 	Root string `json:"root"`
 }
 

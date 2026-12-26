@@ -21,7 +21,7 @@
 export const AUTH_CALLBACK_PATH = "/callback";
 
 /** 回调页 → 原页面的消息类型（只认自己发的那种）。 */
-export const AUTH_MESSAGE = "ccweb:dir-auth";
+export const AUTH_MESSAGE = "codexui:dir-auth";
 
 /** 授权结果状态；`success` 才代表飞牛真的写了授权。 */
 export type AuthStatus = "success" | "cancel" | "error";

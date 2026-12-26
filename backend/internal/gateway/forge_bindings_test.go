@@ -3,8 +3,8 @@ package gateway
 import (
 	"testing"
 
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/forge"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/forge"
 )
 
 func TestMergeSessionBindingsAndDismiss(t *testing.T) {

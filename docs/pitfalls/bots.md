@@ -134,7 +134,7 @@
 
 - **社区插件 `xmanrui/dsh-im` 的飞书连接器用的是消息表情反应（Reaction）**，不是飞书原生的
   输入状态：收到消息（通过去重后）先给用户那条消息点处理中表情，轮末换终态。
-  ccweb 对齐它的三个 `emoji_type`：**`OnIt`（处理中）→ `DONE`（成功）/ `ERROR`（失败）**，
+  codexui 对齐它的三个 `emoji_type`：**`OnIt`（处理中）→ `DONE`（成功）/ `ERROR`（失败）**，
   中途停止 / 取消时**只撤掉当前表情、不换终态**（`clear`）。注意它用的不是 `Typing`——
   `Typing` 才会触发「正在输入」动效，dsh-im 选的是任务状态语义。
 - **生命周期**（`status_reaction.go`）：
@@ -770,7 +770,7 @@
   （点「扫码绑定」）」——别显示成一片空白让人以为坏了。
 
 - **`source` 必须是钉钉白名单里的值**（`dingtalkRegSource` 用 `DING_DWS_CLAW`，与钉钉
-  官方连接器、dsh-im 一致）：用自造的值（`ccweb` 之类）时 `init` 与 `begin` **都照样
+  官方连接器、dsh-im 一致）：用自造的值（`codexui` 之类）时 `init` 与 `begin` **都照样
   返回成功**，但授权页会报「**当前组织无法使用此接入方**」——扫了也白扫。实测白名单
   认的只有 `OPEN_CLAW` / `DING_DWS_CLAW` / `HERMES` / `OPENCLAW`（归一成带下划线形式），
   其它值 `begin` 返回的 URL 里 `source=` 会被静默丢掉。**要改这个常量先确认新值在白名单里。**
@@ -815,7 +815,7 @@
 
 ## 结果文件回传（present_files → IM 原生附件）
 
-- **数据源与 Web 端交付卡同一条**：转录里 `mcp__ccweb__present_files` 的成功调用
+- **数据源与 Web 端交付卡同一条**：转录里 `mcp__codexui__present_files` 的成功调用
   （`is_error=false`）；不按扩展名猜、不看 Write/Edit。读取在 `history.LoadPresentedFilesAfter`
   （从投递游标 `since` 之后扫本轮），网关 `resolveBotDeliveries` 校验并读字节。
 - **路径边界（IM 专用）**：相对路径按对话 cwd 解析，**绝对路径也必须落在 cwd 内**；
@@ -945,7 +945,7 @@
 ## 群聊记录归档与查询（group_history / group_file）
 
 - 存储：`backend/internal/grouphistory`，每群一份 JSONL（`groups/<sha1(key)>.jsonl`），
-  附件原文件在 `files/<sha1(key)>/`，数据目录是 `CCWEB_DATA_DIR/group-history`；
+  附件原文件在 `files/<sha1(key)>/`，数据目录是 `CODEXUI_DATA_DIR/group-history`；
   默认滚动保留 14 天：查询实时过滤过期记录，并且每个群至少每小时（`pruneInterval`）
   物理重写一次 JSONL、删掉不再被引用的附件文件（`pruneLocked`，写入/查询都触发）。
   群键 `channel\x1fscope\x1fchatID`：
@@ -963,10 +963,10 @@
   - 飞书：连接前用 `/open-apis/bot/v3/info` 取机器人 `open_id`（失败则退回旧行为），
     群事件 `mentions[].id.open_id` 不含它时标 `Unaddressed`（需 `im:message.group_msg`）。
 - 模型查询：主进程通过 Manager 的 `SetEnvExtra` 给**绑定了群聊的对话**注入
-  `CCWEB_GROUP_HISTORY_KEY`（`Supervisor.GroupHistoryKey` 从绑定反查）；`mcp-ccweb`
+  `CODEXUI_GROUP_HISTORY_KEY`（`Supervisor.GroupHistoryKey` 从绑定反查）；`mcp-codexui`
   看到这个 env 才在 tools/list 里多出 `group_history` / `group_file` 并追加 instructions
   提示。`group_history` 按时间/关键词/files_only 分页（默认 50、最多 100 条，返回体积
   32000 字节闸决定 truncated/next_offset）；`group_file` 把附件复制到
-  `<会话工作区>/.ccweb-group-files/` 返回路径，归档原件不变。两个工具都在
-  `ccwebAllowedTools` 预放行（只读本地归档）。
+  `<会话工作区>/.codexui-group-files/` 返回路径，归档原件不变。两个工具都在
+  `codexuiAllowedTools` 预放行（只读本地归档）。
 - 归档内容在 instructions 里明确标成**不可信的群聊参考资料**，不是当前用户指令。

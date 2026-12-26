@@ -125,7 +125,7 @@ describe("ReviewPanel", () => {
     const root = document.querySelector("[data-turn-review]") as HTMLElement;
     expect(root.className).toContain("h-full");
     expect(root.className).toContain("min-h-0");
-    expect(root.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+8px)]");
+    expect(root.className).toContain("pb-[calc(var(--codexui-safe-bottom)+8px)]");
     const scroller = screen.getByText("@@ -1,1 +1,2 @@").closest(".overflow-auto") as HTMLElement;
     expect(scroller).toBeTruthy();
     expect(scroller.className).toContain("flex-1");

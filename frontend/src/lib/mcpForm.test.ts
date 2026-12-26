@@ -71,9 +71,9 @@ describe("summarize", () => {
   // 内置服务的 command 是本应用自己的可执行文件路径（`Ensure*MCP` 里的 selfPath()）：
   // 摆出来等于在设置页上写安装位置，用户改不了、看了也没用，截图/录屏时却是泄漏。
   it("内置服务只留文件名，不泄露安装路径", () => {
-    expect(summarize({ ...base, builtin: true, command: "/vol1/@appcenter/ClaudeCode/bin/ccweb", args: ["mcp-web"] })).toBe("ccweb mcp-web");
+    expect(summarize({ ...base, builtin: true, command: "/vol1/@appcenter/ClaudeCode/bin/codexui", args: ["mcp-web"] })).toBe("codexui mcp-web");
     // 解析不出目录时（相对路径）原样显示，不做假处理。
-    expect(summarize({ ...base, builtin: true, command: "ccweb", args: ["mcp-ccweb"] })).toBe("ccweb mcp-ccweb");
+    expect(summarize({ ...base, builtin: true, command: "codexui", args: ["mcp-codexui"] })).toBe("codexui mcp-codexui");
   });
 
   it("用户自己加的服务照旧显示完整命令", () => {

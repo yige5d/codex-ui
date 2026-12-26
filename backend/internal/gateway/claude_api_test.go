@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/claudebin"
+	"codexui/backend/internal/claudebin"
 )
 
 // fakeDeploy 实现 ClaudeDeployer：网关测试不碰网络、不碰真实版本目录。

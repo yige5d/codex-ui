@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 var (

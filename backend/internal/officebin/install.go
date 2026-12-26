@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // SetProxySource 接上「当前代理」的取值函数（与 claudebin / browserbin 同一个理由：
@@ -31,7 +31,7 @@ var proxySource = func() string { return "" }
 //
 // 为什么需要它：这条 MCP 服务是**装好才注册**的（见 gateway.EnsureOfficeMCP）。
 // 安装是在后台跑的，网关没有别的时机知道「现在可以注册了」——不接这个钩子，
-// 用户点完下载、看到「已就绪」，MCP 列表里却还是空的，得等到下次重启 ccweb。
+// 用户点完下载、看到「已就绪」，MCP 列表里却还是空的，得等到下次重启 codexui。
 // 回调在任务状态落定之后才跑（那时 Installed() 已经是 true），并且只报结果，
 // 不让安装流程因为注册失败而变成「安装失败」——那是两件事。
 func (m *Manager) SetReadyHook(fn func()) {
@@ -292,7 +292,7 @@ func (m *Manager) install(ctx context.Context, job *installJob, kit, engine stri
 	// package.json 自己写：npm 没有它也能装，但会顺手造一个，日志里那句
 	// 「重新运行时 npm install 会装别的」对人是个谜。
 	manifest := map[string]any{
-		"name":    "ccweb-office-runtime",
+		"name":    "codexui-office-runtime",
 		"private": true,
 		"version": "0.0.0",
 	}
@@ -455,7 +455,7 @@ func (m *Manager) verifyInstall(dir string, versions, integrity map[string]strin
 // installEnv 是给 npm 的环境。
 //
 // HOME 必须可写（npm 会在里面找配置、放日志），而 claude 子进程的 HOME 就是
-// CCWEB_CLAUDE_HOME，通常可写——但设置里没配数据目录时它也可能是只读挂载，
+// CODEXUI_CLAUDE_HOME，通常可写——但设置里没配数据目录时它也可能是只读挂载，
 // 所以额外给一个运行时目录下的 HOME 兜底。TMPDIR 同理：引擎解压要临时空间，
 // 而那台机器上 /tmp 可能是很小的 tmpfs。
 func (m *Manager) installEnv(reg, dir string) []string {

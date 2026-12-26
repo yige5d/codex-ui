@@ -52,7 +52,7 @@ var larkRegHTTP = &http.Client{Timeout: 15 * time.Second}
 const larkRegArchetype = "PersonalAgent"
 
 // larkRegSource 是接入方标识（会出现在授权页 URL 的 source 参数里）。
-const larkRegSource = "ccweb"
+const larkRegSource = "codexui"
 
 // larkBindUserScopes 是扫码创建应用时顺带申请的用户身份权限（智能体代发要用）。
 //

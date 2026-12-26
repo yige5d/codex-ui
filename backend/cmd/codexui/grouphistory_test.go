@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/grouphistory"
+	"codexui/backend/internal/grouphistory"
 )
 
-func TestMCPCcwebGroupHistoryTools(t *testing.T) {
+func TestMCPCodexuiGroupHistoryTools(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dir)
+	t.Setenv("CODEXUI_DATA_DIR", dir)
 	key := grouphistory.Key("telegram", "", "-1001:42")
-	t.Setenv("CCWEB_GROUP_HISTORY_KEY", key)
+	t.Setenv("CODEXUI_GROUP_HISTORY_KEY", key)
 	cwd := t.TempDir()
-	t.Setenv("CCWEB_SESSION_CWD", cwd)
+	t.Setenv("CODEXUI_SESSION_CWD", cwd)
 	st := grouphistory.New(filepath.Join(dir, "group-history"))
 	now := time.Now()
 	if err := st.Append(key, grouphistory.Incoming{
@@ -32,7 +32,7 @@ func TestMCPCcwebGroupHistoryTools(t *testing.T) {
 	}
 
 	// 有群键时工具清单多出 group_history / group_file，instructions 也带上提示。
-	resp, _ := handleCcwebRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "tools/list"})
+	resp, _ := handleCodexuiRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "tools/list"})
 	result, _ := resp.Result.(map[string]any)
 	tools, _ := result["tools"].([]map[string]any)
 	names := map[string]bool{}
@@ -43,20 +43,20 @@ func TestMCPCcwebGroupHistoryTools(t *testing.T) {
 	if len(tools) != 10 || !names["group_history"] || !names["group_file"] {
 		t.Fatalf("tools = %d %v", len(tools), names)
 	}
-	initResp, _ := handleCcwebRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "initialize"})
+	initResp, _ := handleCodexuiRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "initialize"})
 	initResult, _ := initResp.Result.(map[string]any)
 	if instr, _ := initResult["instructions"].(string); !strings.Contains(instr, "group_history") {
 		t.Fatalf("instructions 缺少群记录提示: %q", instr)
 	}
 
-	text, isErr := callCcwebMCP(t, "group_history", map[string]any{"keyword": "松林"})
+	text, isErr := callCodexuiMCP(t, "group_history", map[string]any{"keyword": "松林"})
 	if isErr {
 		t.Fatalf("查询失败: %s", text)
 	}
 	if !strings.Contains(text, "代号松林-8426") || !strings.Contains(text, "m1:0") {
 		t.Fatalf("查询结果 = %s", text)
 	}
-	text, isErr = callCcwebMCP(t, "group_file", map[string]any{"attachment_id": "m1:0"})
+	text, isErr = callCodexuiMCP(t, "group_file", map[string]any{"attachment_id": "m1:0"})
 	if isErr {
 		t.Fatalf("取群文件失败: %s", text)
 	}
@@ -79,15 +79,15 @@ func TestMCPCcwebGroupHistoryTools(t *testing.T) {
 	}
 }
 
-func TestMCPCcwebGroupToolsAbsentWithoutScope(t *testing.T) {
-	t.Setenv("CCWEB_GROUP_HISTORY_KEY", "")
-	resp, _ := handleCcwebRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "tools/list"})
+func TestMCPCodexuiGroupToolsAbsentWithoutScope(t *testing.T) {
+	t.Setenv("CODEXUI_GROUP_HISTORY_KEY", "")
+	resp, _ := handleCodexuiRPC(rpcRequest{ID: json.RawMessage(`1`), Method: "tools/list"})
 	result, _ := resp.Result.(map[string]any)
 	tools, _ := result["tools"].([]map[string]any)
 	if len(tools) != 8 {
 		t.Fatalf("无群绑定时工具数 = %d", len(tools))
 	}
-	if _, isErr := callCcwebMCP(t, "group_history", map[string]any{}); !isErr {
+	if _, isErr := callCodexuiMCP(t, "group_history", map[string]any{}); !isErr {
 		t.Fatal("没有群键时 group_history 应报错")
 	}
 }

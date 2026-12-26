@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // 飞书用户身份授权（智能体代发）的 HTTP 接口：开关 / 清空 / 凭据校验与 token 不回传。

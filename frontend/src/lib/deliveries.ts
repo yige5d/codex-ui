@@ -5,14 +5,14 @@
 // python-docx、pandoc、截图脚本做出来的东西在 Write/Edit 里一个都看不到。按扩展名
 // 猜出来的「交付」还会把调试截图、中间产物一起算进去。
 //
-// 所以数据只有一条来源：模型自己声明的 **`mcp__ccweb__present_files`**（后端
-// `ccweb mcp-ccweb` 子命令，见 `backend/cmd/ccweb/mcpccweb.go`）。
+// 所以数据只有一条来源：模型自己声明的 **`mcp__codexui__present_files`**（后端
+// `codexui mcp-codexui` 子命令，见 `backend/cmd/codexui/mcpcodexui.go`）。
 // 入参就是 `{files: [{path, description?}]}`，回放历史对话时同样读得到——不需要后端
 // 另存一份「本轮交付」，也就不会出现「转录里有、卡片数据里没有」的第二真源。
 //
 // 口径与 `lib/turnChanges` 一致：只算**已返回且没报错**的调用（失败的那种什么都没交付）。
 // 与 DSH 的 `present` 同一个思路（模型显式声明 + 服务端校验文件确实存在），差别是我们
-// 把它挂在已有的 `ccweb` MCP 服务里、而不是单独一条服务；工作区外的路径也放行（交付物
+// 把它挂在已有的 `codexui` MCP 服务里、而不是单独一条服务；工作区外的路径也放行（交付物
 // 落在 /tmp 或 Downloads 很正常），点开时按「在工作区内 → 右侧栏预览；否则 → 工具卡片
 // 那一套（图片就地弹窗 / 其余交宿主文件管理器）」分流。
 import { absolutePath, relativeToWorkspace } from "./filePath";
@@ -21,11 +21,11 @@ import type { Item, ToolItem } from "./model";
 /**
  * 声明交付文件的工具名。
  *
- * 服务名固定是 `ccweb`（`internal/gateway/schedules_api.go` 的 `mcpCcwebServer`），
+ * 服务名固定是 `codexui`（`internal/gateway/schedules_api.go` 的 `mcpCodexuiServer`），
  * 工具名是 `present_files`。这条常量在两个地方被引用（这里与工具卡片注册表），
  * 改名时两边都要动。
  */
-export const PRESENT_FILES_TOOL = "mcp__ccweb__present_files";
+export const PRESENT_FILES_TOOL = "mcp__codexui__present_files";
 
 /** 本轮交付的一个文件。 */
 export interface DeliveredFile {

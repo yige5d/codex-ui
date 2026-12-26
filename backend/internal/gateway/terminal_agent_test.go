@@ -13,11 +13,11 @@ import (
 	"sync"
 	"testing"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/sandboxbin"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/terminal"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/sandboxbin"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/terminal"
 )
 
 type recordingHubClient struct {
@@ -72,11 +72,11 @@ func TestTerminalToolsPreAllowedHybridPolicy(t *testing.T) {
 		t.Fatalf("TerminalToolRules = %v", rules)
 	}
 	for _, want := range []string{
-		"mcp__ccweb-terminal__terminal_open",
-		"mcp__ccweb-terminal__terminal_send",
-		"mcp__ccweb-terminal__terminal_read",
-		"mcp__ccweb-terminal__terminal_list",
-		"mcp__ccweb-terminal__terminal_close",
+		"mcp__codexui-terminal__terminal_open",
+		"mcp__codexui-terminal__terminal_send",
+		"mcp__codexui-terminal__terminal_read",
+		"mcp__codexui-terminal__terminal_list",
+		"mcp__codexui-terminal__terminal_close",
 	} {
 		found := false
 		for _, got := range rules {
@@ -98,7 +98,7 @@ func TestEnsureTerminalMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatalf("默认 EnsureTerminalMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, TerminalMCPServer); err == nil {
-		t.Fatal("默认关闭时不应注册 ccweb-terminal")
+		t.Fatal("默认关闭时不应注册 codexui-terminal")
 	}
 
 	on := true
@@ -118,10 +118,10 @@ func TestEnsureTerminalMCPDefaultOffAndToggle(t *testing.T) {
 	if !got.AlwaysLoad {
 		t.Fatal("持久终端服务必须 alwaysLoad")
 	}
-	if got.Env["CCWEB_DATA_DIR"] != srv.d.Cfg.DataDir {
+	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)
 	}
-	if _, ok := got.Env["CCWEB_AUTH_TOKEN"]; ok {
+	if _, ok := got.Env["CODEXUI_AUTH_TOKEN"]; ok {
 		t.Fatalf("MCP 配置不应写入访问令牌: %v", got.Env)
 	}
 	if !isBuiltinMcp(mcp.ScopeUser, TerminalMCPServer) {
@@ -145,7 +145,7 @@ func TestEnsureTerminalMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatalf("关闭后 EnsureTerminalMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, TerminalMCPServer); err == nil {
-		t.Fatal("关闭后不应残留 ccweb-terminal")
+		t.Fatal("关闭后不应残留 codexui-terminal")
 	}
 }
 
@@ -291,12 +291,12 @@ func TestInternalTerminalAPIAuthChannelAndLifecycle(t *testing.T) {
 		t.Fatalf("外对话 list 不应包含该终端: %d %s", rec.Code, text)
 	}
 	// send + read。
-	rec, text = call("/api/internal/terminals/send", `{"conversation":"conv-1","id":`+quoteJSON(created.ID)+`,"text":"echo ccweb-agent-ok"}`)
+	rec, text = call("/api/internal/terminals/send", `{"conversation":"conv-1","id":`+quoteJSON(created.ID)+`,"text":"echo codexui-agent-ok"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("send = %d %s", rec.Code, text)
 	}
 	rec, text = call("/api/internal/terminals/read", `{"conversation":"conv-1","id":`+quoteJSON(created.ID)+`,"count":100}`)
-	if rec.Code != http.StatusOK || !strings.Contains(text, "ccweb-agent-ok") {
+	if rec.Code != http.StatusOK || !strings.Contains(text, "codexui-agent-ok") {
 		t.Fatalf("read = %d %s", rec.Code, text)
 	}
 	// 外对话不能 send/read/close。
@@ -405,7 +405,7 @@ func TestInternalTerminalSandboxedBwrapEndToEnd(t *testing.T) {
 	}
 	// 沙箱内：工作区可写、根只读。
 	rec, text = post("/api/internal/terminals/send",
-		`{"conversation":"conv-sbx","id":`+quoteJSON(created.ID)+`,"text":"echo sbx-ok; touch sbx-write-ok; touch /etc/ccweb-nope 2>/dev/null || echo root-ro-ok"}`)
+		`{"conversation":"conv-sbx","id":`+quoteJSON(created.ID)+`,"text":"echo sbx-ok; touch sbx-write-ok; touch /etc/codexui-nope 2>/dev/null || echo root-ro-ok"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("send = %d %s", rec.Code, text)
 	}
@@ -422,7 +422,7 @@ func TestInternalTerminalSandboxedBwrapEndToEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "sbx-write-ok")); err != nil {
 		t.Fatalf("工作区应可写: %v", err)
 	}
-	if _, err := os.Stat("/etc/ccweb-nope"); err == nil {
+	if _, err := os.Stat("/etc/codexui-nope"); err == nil {
 		t.Fatal("沙箱内不应能写 /etc")
 	}
 	post("/api/internal/terminals/close", `{"conversation":"conv-sbx","id":`+quoteJSON(created.ID)+`}`)

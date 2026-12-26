@@ -197,71 +197,71 @@ describe("toolLabel", () => {
   // 语义与内置工具一一对应的那几个给中文名：这条服务本来就是内置 `WebSearch` 的
   // 替代品（会话里 `--disallowedTools WebSearch,WebFetch` 把它们换掉了）。
   it("MCP 的联网工具给中文名", () => {
-    expect(toolLabel("mcp__ccweb-web__web_search", zh)).toBe("联网搜索");
-    expect(toolLabel("mcp__ccweb-web__web_fetch", zh)).toBe("网页抓取");
+    expect(toolLabel("mcp__codexui-web__web_search", zh)).toBe("联网搜索");
+    expect(toolLabel("mcp__codexui-web__web_fetch", zh)).toBe("网页抓取");
     // 别的服务里的同名工具一视同仁：认的是短名。
     expect(toolLabel("mcp__a2a__web_search", zh)).toBe("联网搜索");
   });
 
   // 内置浏览器那一组是本项目自己的服务，工具名与行为一一对应（见
-  // `backend/cmd/ccweb/mcpbrowser.go` 的常量表，10 个一个不多一个不少）。
+  // `backend/cmd/codexui/mcpbrowser.go` 的常量表，10 个一个不多一个不少）。
   it("内置浏览器的操作各有中文说法", () => {
-    expect(toolLabel("mcp__ccweb-browser__browser_open", zh)).toBe("打开网页");
-    expect(toolLabel("mcp__ccweb-browser__browser_close", zh)).toBe("关闭浏览器");
-    expect(toolLabel("mcp__ccweb-browser__browser_click", zh)).toBe("点击元素");
-    expect(toolLabel("mcp__ccweb-browser__browser_type", zh)).toBe("填写输入");
-    expect(toolLabel("mcp__ccweb-browser__browser_press", zh)).toBe("按键");
-    expect(toolLabel("mcp__ccweb-browser__browser_screenshot", zh)).toBe("网页截图");
-    expect(toolLabel("mcp__ccweb-browser__browser_snapshot", zh)).toBe("页面快照");
-    expect(toolLabel("mcp__ccweb-browser__browser_text", zh)).toBe("读取网页正文");
-    expect(toolLabel("mcp__ccweb-browser__browser_eval", zh)).toBe("执行页面脚本");
-    expect(toolLabel("mcp__ccweb-browser__browser_status", zh)).toBe("浏览器状态");
+    expect(toolLabel("mcp__codexui-browser__browser_open", zh)).toBe("打开网页");
+    expect(toolLabel("mcp__codexui-browser__browser_close", zh)).toBe("关闭浏览器");
+    expect(toolLabel("mcp__codexui-browser__browser_click", zh)).toBe("点击元素");
+    expect(toolLabel("mcp__codexui-browser__browser_type", zh)).toBe("填写输入");
+    expect(toolLabel("mcp__codexui-browser__browser_press", zh)).toBe("按键");
+    expect(toolLabel("mcp__codexui-browser__browser_screenshot", zh)).toBe("网页截图");
+    expect(toolLabel("mcp__codexui-browser__browser_snapshot", zh)).toBe("页面快照");
+    expect(toolLabel("mcp__codexui-browser__browser_text", zh)).toBe("读取网页正文");
+    expect(toolLabel("mcp__codexui-browser__browser_eval", zh)).toBe("执行页面脚本");
+    expect(toolLabel("mcp__codexui-browser__browser_status", zh)).toBe("浏览器状态");
   });
 
   // 收录只认短名：没进表的一律回短名（`调用工具 stat`），不猜。
   it("表里没有的 MCP 工具仍回短名", () => {
-    expect(toolLabel("mcp__ccweb-browser__browser_future", zh)).toBe("browser_future");
+    expect(toolLabel("mcp__codexui-browser__browser_future", zh)).toBe("browser_future");
   });
 
-  // 自动化任务的三个工具（与 `present_files` 同在 `ccweb` 服务下，名字认的是短名）。
+  // 自动化任务的三个工具（与 `present_files` 同在 `codexui` 服务下，名字认的是短名）。
   it("自动化任务的三个工具各有中文说法", () => {
-    expect(toolLabel("mcp__ccweb__schedule_list", zh)).toBe("列出自动化任务");
-    expect(toolLabel("mcp__ccweb__schedule_create", zh)).toBe("新建自动化任务");
-    expect(toolLabel("mcp__ccweb__schedule_edit", zh)).toBe("修改自动化任务");
+    expect(toolLabel("mcp__codexui__schedule_list", zh)).toBe("列出自动化任务");
+    expect(toolLabel("mcp__codexui__schedule_create", zh)).toBe("新建自动化任务");
+    expect(toolLabel("mcp__codexui__schedule_edit", zh)).toBe("修改自动化任务");
   });
 
   it("历史会话搜索 / 读取各有中文说法", () => {
-    expect(toolLabel("mcp__ccweb__session_search", zh)).toBe("搜索历史会话");
-    expect(toolLabel("mcp__ccweb__session_read", zh)).toBe("读取历史会话");
+    expect(toolLabel("mcp__codexui__session_search", zh)).toBe("搜索历史会话");
+    expect(toolLabel("mcp__codexui__session_read", zh)).toBe("读取历史会话");
   });
 
-  it("ccweb 的任务清单工具走与 TodoWrite 相同的摘要", () => {
-    expect(toolLabel("mcp__ccweb__todo_write", zh)).toBe("更新任务清单");
-    expect(toolSummary(tool({ name: "mcp__ccweb__todo_write", input: { todos: [{}, {}] } }))).toBe("[2]");
-    expect(toolSummary(tool({ name: "mcp__ccweb__todo_write", input: { todos: [] } }))).toBe("");
+  it("codexui 的任务清单工具走与 TodoWrite 相同的摘要", () => {
+    expect(toolLabel("mcp__codexui__todo_write", zh)).toBe("更新任务清单");
+    expect(toolSummary(tool({ name: "mcp__codexui__todo_write", input: { todos: [{}, {}] } }))).toBe("[2]");
+    expect(toolSummary(tool({ name: "mcp__codexui__todo_write", input: { todos: [] } }))).toBe("");
   });
 
-  // 内置 Office 的四个工具（与 backend/cmd/ccweb/mcpoffice.go 的常量表一一对应）。
+  // 内置 Office 的四个工具（与 backend/cmd/codexui/mcpoffice.go 的常量表一一对应）。
   //
   // 这一步最要紧的是别让「渲染」被读成「生成」：这条服务的工具**都只读不写**
   // （渲染成图片、转格式、重算公式），生成文档是 Python 库在 Bash 里跑的脚本。
   // 所以四个名字里没有「生成」「写入」「创建」这类词。
   it("Office 的五个工具各有中文说法", () => {
-    expect(toolLabel("mcp__ccweb-office__office_create", zh)).toBe("生成 Office 文档");
-    expect(toolLabel("mcp__ccweb-office__office_render", zh)).toBe("渲染文档预览");
-    expect(toolLabel("mcp__ccweb-office__office_convert", zh)).toBe("转换文档格式");
-    expect(toolLabel("mcp__ccweb-office__office_recalculate", zh)).toBe("重算表格公式");
-    expect(toolLabel("mcp__ccweb-office__office_env", zh)).toBe("检查 Office 环境");
+    expect(toolLabel("mcp__codexui-office__office_create", zh)).toBe("生成 Office 文档");
+    expect(toolLabel("mcp__codexui-office__office_render", zh)).toBe("渲染文档预览");
+    expect(toolLabel("mcp__codexui-office__office_convert", zh)).toBe("转换文档格式");
+    expect(toolLabel("mcp__codexui-office__office_recalculate", zh)).toBe("重算表格公式");
+    expect(toolLabel("mcp__codexui-office__office_env", zh)).toBe("检查 Office 环境");
   });
 
   // 只有 office_create 会产出文件；另外三个是只读的（渲染 / 转格式 / 重算），
   // 它们的名字里出现「生成」会让用户以为调一下就有新文件。
   it("只读工具的名字里不含「生成」", () => {
     for (const name of [
-      "mcp__ccweb-office__office_render",
-      "mcp__ccweb-office__office_convert",
-      "mcp__ccweb-office__office_recalculate",
-      "mcp__ccweb-office__office_env",
+      "mcp__codexui-office__office_render",
+      "mcp__codexui-office__office_convert",
+      "mcp__codexui-office__office_recalculate",
+      "mcp__codexui-office__office_env",
     ]) {
       const label = toolLabel(name, zh);
       for (const word of ["生成", "创建", "写入", "新建"]) {
@@ -272,7 +272,7 @@ describe("toolLabel", () => {
 
   // 表里没有的 Office 工具（以后加了新的）仍旧回短名，不猜。
   it("Office 表里没有的工具仍回短名", () => {
-    expect(toolLabel("mcp__ccweb-office__office_unknown", zh)).toBe("office_unknown");
+    expect(toolLabel("mcp__codexui-office__office_unknown", zh)).toBe("office_unknown");
   });
 });
 
@@ -298,21 +298,21 @@ describe("toolCallTitle", () => {
 
   // 收录过的 MCP 工具自己就是一句人话，不该再叠一层「调用工具」。
   it("收录过的 MCP 工具不加「调用工具」前缀", () => {
-    expect(toolCallTitle("mcp__ccweb-office__office_render", zh)).toBe("渲染文档预览");
-    expect(toolCallTitle("mcp__ccweb-office__office_env", zh)).toBe("检查 Office 环境");
-    expect(toolCallTitle("mcp__ccweb-browser__browser_open", zh)).toBe("打开网页");
+    expect(toolCallTitle("mcp__codexui-office__office_render", zh)).toBe("渲染文档预览");
+    expect(toolCallTitle("mcp__codexui-office__office_env", zh)).toBe("检查 Office 环境");
+    expect(toolCallTitle("mcp__codexui-browser__browser_open", zh)).toBe("打开网页");
   });
 
   // 收录过短名的 MCP 工具不补前缀：`联网搜索` 已经是一句「在做什么」。
   it("收录过的 MCP 工具不加前缀", () => {
-    expect(toolCallTitle("mcp__ccweb-web__web_search", zh)).toBe("联网搜索");
-    expect(toolCallTitle("mcp__ccweb-web__web_fetch", zh)).toBe("网页抓取");
+    expect(toolCallTitle("mcp__codexui-web__web_search", zh)).toBe("联网搜索");
+    expect(toolCallTitle("mcp__codexui-web__web_fetch", zh)).toBe("网页抓取");
   });
 
   it("英文界面同样区分两档", () => {
     expect(toolCallTitle("Bash", en)).toBe("Bash");
     expect(toolCallTitle("mcp__fs__stat", en)).toBe("Call tool stat");
     // 收录过的 MCP 短名在英文界面回短名（`web_search` 就是最短说明）。
-    expect(toolCallTitle("mcp__ccweb-web__web_search", en)).toBe("web_search");
+    expect(toolCallTitle("mcp__codexui-web__web_search", en)).toBe("web_search");
   });
 });

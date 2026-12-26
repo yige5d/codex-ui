@@ -63,10 +63,10 @@ beforeEach(() => {
   useSidebarStore.setState({ openTerminalRequests: [] });
   vi.mocked(askConfirm).mockReset();
   // 「繁忙时的发送行为」是模块级缓存的偏好：每个用例从默认的「排队」开始。
-  localStorage.removeItem("ccweb-busy-enter");
+  localStorage.removeItem("codexui-busy-enter");
   resetBusyEnterCache();
   // 「链接在侧栏打开」同理：默认开。
-  localStorage.removeItem("ccweb-link-open");
+  localStorage.removeItem("codexui-link-open");
   resetLinkOpenCache();
 });
 
@@ -1183,7 +1183,7 @@ describe("托管运行时缺失的提示", () => {
     expect(screen.getByText(/托管运行时未安装（Node\.js \/ Python）/)).toBeInTheDocument();
   });
 
-  // 升级 ccweb 后钉的版本变了、旧托管版本还在：横幅要说「需要更新」，不能说「未安装」。
+  // 升级 codexui 后钉的版本变了、旧托管版本还在：横幅要说「需要更新」，不能说「未安装」。
   it("只有旧版本时横幅说需要更新", () => {
     useAppStore.setState({ runtimesMissing: true, runtimesOutdated: true } as never);
     setup("c1", [conv({ messages: 1 })], [session("c1")]);

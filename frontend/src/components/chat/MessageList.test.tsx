@@ -610,7 +610,7 @@ describe("MessageList 过程展示", () => {
       ts: 0,
       kind: "tool",
       toolUseId: id,
-      name: "mcp__ccweb-web__web_search",
+      name: "mcp__codexui-web__web_search",
       input: { query: "来点新闻" },
     });
     const first = search("s1");
@@ -630,7 +630,7 @@ describe("MessageList 过程展示", () => {
       ts: 0,
       kind: "tool",
       toolUseId: id,
-      name: "mcp__ccweb-web__web_search",
+      name: "mcp__codexui-web__web_search",
       input: { query: "来点新闻" },
       result: "ok",
     });
@@ -1696,7 +1696,7 @@ describe("本轮文件变动卡片", () => {
         ts: 0,
         kind: "tool",
         toolUseId: "tu2",
-        name: "mcp__ccweb__present_files",
+        name: "mcp__codexui__present_files",
         input: { files: [{ path: "/w/out/账单.xlsx", description: "本月账单" }] },
         result: "已声明以下文件为本轮交付",
         doneAt: 2,
@@ -1721,7 +1721,7 @@ describe("本轮文件变动卡片", () => {
         ts: 0,
         kind: "tool",
         toolUseId: "tu1",
-        name: "mcp__ccweb__present_files",
+        name: "mcp__codexui__present_files",
         input: { files: [{ path: "/w/out/a.pptx" }] },
         result: "ok",
         doneAt: 1,

@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/http"
 
-	"ccweb/backend/internal/authz"
+	"codexui/backend/internal/authz"
 )
 
 // handleLogout 注销调用方持有的登录会话。
@@ -66,7 +66,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "请求体解析失败: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	// 旧的 CCWEB_AUTH_TOKEN 部署也要能从鉴权页登录：令牌本身就是凭据，
+	// 旧的 CODEXUI_AUTH_TOKEN 部署也要能从鉴权页登录：令牌本身就是凭据，
 	// 这里原样发回给前端存进 localStorage（它仍按 Bearer 校验）。
 	if s.d.Guard.EnvTokenMatches(req.Password) {
 		s.logins.Succeed(source)

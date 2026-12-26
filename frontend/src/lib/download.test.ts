@@ -55,7 +55,7 @@ afterEach(() => {
   setUA(realUA);
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
-  localStorage.removeItem("ccweb-token");
+  localStorage.removeItem("codexui-token");
 });
 
 describe("downloadFromUrl", () => {
@@ -160,7 +160,7 @@ describe("downloadDirectoryArchive", () => {
   });
 
   it("archiveStreamUrl 把 token 放进 query", () => {
-    localStorage.setItem("ccweb-token", "tok-9");
+    localStorage.setItem("codexui-token", "tok-9");
     expect(archiveStreamUrl("job-1")).toContain("/api/fs/download/archive?id=job-1");
     expect(archiveStreamUrl("job-1")).toContain("token=tok-9");
   });
@@ -171,7 +171,7 @@ describe("downloadFile", () => {
   // token 只能放 query（iframe 带不上 Authorization 头）。
   it("飞牛 App 里走隐藏 iframe，并把 token 放进 query", async () => {
     setUA(FNOS_APP_UA);
-    localStorage.setItem("ccweb-token", "tok-abc");
+    localStorage.setItem("codexui-token", "tok-abc");
     vi.stubGlobal("fetch", vi.fn(async () => response({ size: 3 })));
 
     await downloadFile("/api/history/export?id=s1", "claude-session-s1.zip");
@@ -186,7 +186,7 @@ describe("downloadFile", () => {
 
   it("普通浏览器里走 fetch + blob（token 走 Authorization 头）", async () => {
     setUA("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120");
-    localStorage.setItem("ccweb-token", "tok-abc");
+    localStorage.setItem("codexui-token", "tok-abc");
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => response({ size: 3 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -242,12 +242,12 @@ describe("downloadUrlFor", () => {
   // 带 token 时它必须落在 query（`<a>` / iframe 带不上 Authorization 头）——同
   // `fsDownloadUrl` 与 `hostDownloadUrl` 那一条口径。
   it("有令牌时把 token 放进 query", () => {
-    localStorage.setItem("ccweb-token", "tok-123");
+    localStorage.setItem("codexui-token", "tok-123");
     try {
       expect(downloadUrlFor(`${CWD}/a.pdf`, CWD)).toContain("token=tok-123");
       expect(downloadUrlFor("/tmp/a.pdf", CWD)).toContain("token=tok-123");
     } finally {
-      localStorage.removeItem("ccweb-token");
+      localStorage.removeItem("codexui-token");
     }
   });
 });

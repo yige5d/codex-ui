@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/browserbin"
+	"codexui/backend/internal/browserbin"
 )
 
 // 工具名与驱动命令必须一一对应：多一个工具没有实现、少一个模型就用不上。

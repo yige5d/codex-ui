@@ -1,0 +1,414 @@
+// Package codex 驱动常驻的 `codex app-server` 子进程。
+//
+// app-server 走 stdio 上的换行分隔 JSON-RPC：每行一条 JSON 消息，响应与通知都没有
+// `jsonrpc` 字段；客户端用 `initialize` 开握手，随后可以复用同一个连接处理所有
+// Thread。本包只负责进程生命周期与请求/响应分发，Thread/Turn 的领域语义在上层。
+package codex
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// ErrNotInstalled 表示找不到可执行的 codex 二进制。
+var ErrNotInstalled = errors.New("codex 二进制不存在")
+
+// Client 是一个 `codex app-server` 连接。
+type Client struct {
+	bin  string
+	home string
+
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	stderr *ringBuffer
+
+	wmu    sync.Mutex // 串行化 stdin 写入
+	nextID atomic.Int64
+
+	pmu     sync.Mutex
+	pending map[string]chan response
+
+	closeOnce sync.Once
+	closed    chan struct{}
+	readDone  chan struct{}
+
+	// onNotification 处理服务端主动推送（M0 只留接口，上层后续接）。
+	onNotification func(method string, params json.RawMessage)
+}
+
+type response struct {
+	Result json.RawMessage
+	Error  *rpcError
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
+}
+
+func (e *rpcError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" {
+		return fmt.Sprintf("codex app-server: %s (code %d)", e.Message, e.Code)
+	}
+	return fmt.Sprintf("codex app-server: error code %d", e.Code)
+}
+
+type wireMessage struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+	Result json.RawMessage `json:"result"`
+	Error  *rpcError       `json:"error"`
+}
+
+// NewClient 准备一个尚未启动的连接。home 是 CODEX_HOME。
+func NewClient(bin, home string) *Client {
+	return &Client{
+		bin:      bin,
+		home:     home,
+		pending:  make(map[string]chan response),
+		closed:   make(chan struct{}),
+		readDone: make(chan struct{}),
+	}
+}
+
+// SetNotificationHandler 注册服务端通知回调。必须在 Start 之前调用。
+func (c *Client) SetNotificationHandler(fn func(method string, params json.RawMessage)) {
+	c.onNotification = fn
+}
+
+// Start 启动进程并完成 initialize / initialized 握手。
+func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
+	var out InitializeResponse
+	if c.bin == "" {
+		return out, ErrNotInstalled
+	}
+	if st, err := os.Stat(c.bin); err != nil || st.IsDir() {
+		return out, fmt.Errorf("%w: %s", ErrNotInstalled, c.bin)
+	}
+	if c.home != "" {
+		if err := os.MkdirAll(c.home, 0o700); err != nil {
+			return out, fmt.Errorf("创建 CODEX_HOME 失败: %w", err)
+		}
+	}
+	cmd := exec.Command(c.bin, "app-server")
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+c.home)
+	// 独立进程组：关闭时把 app-server 派生的子进程一并收掉。
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return out, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return out, err
+	}
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return out, err
+	}
+	if err := cmd.Start(); err != nil {
+		return out, fmt.Errorf("启动 codex app-server 失败: %w", err)
+	}
+	c.cmd = cmd
+	c.stdin = stdin
+	c.stderr = newRingBuffer(8 << 10)
+	go c.drainStderr(stderrPipe)
+	go c.readLoop(stdout)
+
+	params := map[string]any{
+		"clientInfo": map[string]any{
+			"name":    "codex-ui",
+			"title":   "Codex UI",
+			"version": ClientVersion,
+		},
+		"capabilities": map[string]any{
+			"experimentalApi":    true,
+			"requestAttestation": false,
+		},
+	}
+	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	raw, err := c.Request(initCtx, "initialize", params)
+	if err != nil {
+		c.Close()
+		return out, fmt.Errorf("codex app-server initialize 失败: %w%s", err, c.stderrTail())
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		c.Close()
+		return out, fmt.Errorf("解析 initialize 响应失败: %w", err)
+	}
+	if err := c.Notify("initialized", nil); err != nil {
+		c.Close()
+		return out, err
+	}
+	return out, nil
+}
+
+// ClientVersion 是 initialize 里报的客户端版本。
+const ClientVersion = "0.1.0"
+
+// InitializeResponse 是 initialize 的回包。
+type InitializeResponse struct {
+	UserAgent      string `json:"userAgent"`
+	CodexHome      string `json:"codexHome"`
+	PlatformFamily string `json:"platformFamily"`
+	PlatformOS     string `json:"platformOs"`
+}
+
+// Request 发一条 JSON-RPC 请求并等待响应。
+func (c *Client) Request(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	id := c.nextID.Add(1)
+	key := fmt.Sprintf("%d", id)
+	ch := make(chan response, 1)
+	c.pmu.Lock()
+	select {
+	case <-c.closed:
+		c.pmu.Unlock()
+		return nil, c.closedErr()
+	default:
+	}
+	c.pending[key] = ch
+	c.pmu.Unlock()
+
+	msg := map[string]any{"id": id, "method": method}
+	if params != nil {
+		msg["params"] = params
+	}
+	if err := c.writeLine(msg); err != nil {
+		c.pmu.Lock()
+		delete(c.pending, key)
+		c.pmu.Unlock()
+		return nil, err
+	}
+	select {
+	case r, ok := <-ch:
+		if !ok {
+			return nil, c.closedErr()
+		}
+		if r.Error != nil {
+			return nil, r.Error
+		}
+		return r.Result, nil
+	case <-ctx.Done():
+		c.pmu.Lock()
+		delete(c.pending, key)
+		c.pmu.Unlock()
+		return nil, ctx.Err()
+	case <-c.closed:
+		return nil, c.closedErr()
+	}
+}
+
+// Notify 发一条 JSON-RPC 通知（无响应）。
+func (c *Client) Notify(method string, params any) error {
+	msg := map[string]any{"method": method}
+	if params != nil {
+		msg["params"] = params
+	}
+	return c.writeLine(msg)
+}
+
+func (c *Client) writeLine(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	select {
+	case <-c.closed:
+		return c.closedErr()
+	default:
+	}
+	if _, err := c.stdin.Write(b); err != nil {
+		return fmt.Errorf("写入 codex app-server 失败: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) readLoop(r io.Reader) {
+	defer close(c.readDone)
+	br := bufio.NewReaderSize(r, 64<<10)
+	for {
+		line, err := br.ReadBytes('\n')
+		if len(line) > 0 {
+			c.handleLine(line)
+		}
+		if err != nil {
+			c.shutdown(fmt.Errorf("codex app-server 连接结束: %w", err))
+			return
+		}
+	}
+}
+
+func (c *Client) handleLine(line []byte) {
+	var msg wireMessage
+	if err := json.Unmarshal(line, &msg); err != nil {
+		return
+	}
+	if msg.Method != "" {
+		if len(msg.ID) > 0 && string(msg.ID) != "null" {
+			// 服务端发起的请求（审批等）：M0 还没有订阅者，明确回 unsupported，
+			// 不让对端干等。
+			c.writeRaw(map[string]any{
+				"id":    msg.ID,
+				"error": map[string]any{"code": -32601, "message": "unsupported by codex-ui M0"},
+			})
+			return
+		}
+		if c.onNotification != nil {
+			c.onNotification(msg.Method, msg.Params)
+		}
+		return
+	}
+	if len(msg.ID) == 0 {
+		return
+	}
+	key := string(trimQuotes(msg.ID))
+	c.pmu.Lock()
+	ch, ok := c.pending[key]
+	if ok {
+		delete(c.pending, key)
+	}
+	c.pmu.Unlock()
+	if !ok {
+		return
+	}
+	ch <- response{Result: msg.Result, Error: msg.Error}
+}
+
+func (c *Client) writeRaw(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	b = append(b, '\n')
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	_, _ = c.stdin.Write(b)
+}
+
+func (c *Client) drainStderr(r io.Reader) {
+	buf := make([]byte, 4096)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 && c.stderr != nil {
+			c.stderr.Write(buf[:n])
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (c *Client) stderrTail() string {
+	if c.stderr == nil {
+		return ""
+	}
+	s := c.stderr.String()
+	if s == "" {
+		return ""
+	}
+	return "；stderr: " + s
+}
+
+func (c *Client) closedErr() error {
+	return fmt.Errorf("codex app-server 已关闭%s", c.stderrTail())
+}
+
+func (c *Client) shutdown(cause error) {
+	c.closeOnce.Do(func() {
+		close(c.closed)
+		c.pmu.Lock()
+		for k, ch := range c.pending {
+			close(ch)
+			delete(c.pending, k)
+		}
+		c.pmu.Unlock()
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGTERM)
+			_ = c.cmd.Process.Kill()
+			_ = c.cmd.Wait()
+		}
+	})
+}
+
+// Close 结束子进程并等待读循环退出。
+func (c *Client) Close() error {
+	c.closeOnce.Do(func() {
+		close(c.closed)
+		c.pmu.Lock()
+		for k, ch := range c.pending {
+			close(ch)
+			delete(c.pending, k)
+		}
+		c.pmu.Unlock()
+		if c.stdin != nil {
+			_ = c.stdin.Close()
+		}
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGTERM)
+			_ = c.cmd.Process.Kill()
+			_ = c.cmd.Wait()
+		}
+	})
+	return nil
+}
+
+// Alive 表示连接是否仍然可用。
+func (c *Client) Alive() bool {
+	select {
+	case <-c.closed:
+		return false
+	default:
+		return true
+	}
+}
+
+func trimQuotes(b []byte) []byte {
+	if len(b) >= 2 && b[0] == '"' && b[len(b)-1] == '"' {
+		return b[1 : len(b)-1]
+	}
+	return b
+}
+
+// ringBuffer 保留 stderr 末尾的有限字节，失败时随错误一起报出。
+type ringBuffer struct {
+	mu  sync.Mutex
+	max int
+	buf []byte
+}
+
+func newRingBuffer(max int) *ringBuffer { return &ringBuffer{max: max} }
+
+func (r *ringBuffer) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.buf = append(r.buf, p...)
+	if len(r.buf) > r.max {
+		r.buf = r.buf[len(r.buf)-r.max:]
+	}
+	return len(p), nil
+}
+
+func (r *ringBuffer) String() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return string(append([]byte(nil), r.buf...))
+}

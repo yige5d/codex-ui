@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/usagestat"
 )
 
 // newUsageServer 造一个带用量账本的测试网关，并预置一份转录。

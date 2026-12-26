@@ -176,10 +176,10 @@ export function SubagentPanel({ sessionId, agentId }: { sessionId: string; agent
    */
   const merged = useMemo(() => mergeSubagentChat(items, live ?? []), [items, live]);
 
-  // 底部安全区走 `--ccweb-safe-bottom`（平板以上由 `RightSidebar` 清零，见
+  // 底部安全区走 `--codexui-safe-bottom`（平板以上由 `RightSidebar` 清零，见
   // frontend/docs/pitfalls/ui-motion-settings.md 10.1）：手机窄屏抽屉贴着屏幕底边，
   // 不留的话 iPhone 的 Home Indicator 会压住最后一条消息 /「加载更多」。
-  const rootClass = "flex h-full min-h-0 flex-col pb-[calc(var(--ccweb-safe-bottom)+8px)]";
+  const rootClass = "flex h-full min-h-0 flex-col pb-[calc(var(--codexui-safe-bottom)+8px)]";
   if (state === "loading") {
     return (
       <div className={`${rootClass} items-center justify-center text-[12px] text-muted pointer-coarse:text-[13px]`}>

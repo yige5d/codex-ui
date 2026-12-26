@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 var testPNG = []byte{

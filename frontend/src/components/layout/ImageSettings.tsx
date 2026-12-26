@@ -1,7 +1,7 @@
 // 「设置 → MCP → 内置生图」：从已添加的模型里选一个生图模型。
 //
 // 它与内置搜索 / 浏览器那几块同属「内置能力」一排，折叠形态一致。**默认停用**：
-// 设置里没有选模型时，服务 `ccweb-image` 不会注册进 claude 的 mcpServers；
+// 设置里没有选模型时，服务 `codexui-image` 不会注册进 claude 的 mcpServers；
 // 在这里选好模型保存后，后端 EnsureImageMCP 立刻写入注册，不用重开会话。
 // 凭据与端点复用「模型」页里该提供商的配置，这里不收集任何密钥。
 import { useState } from "react";
@@ -14,7 +14,7 @@ import { IconAlert, IconImage } from "../common/Icons";
 import { useSettingsSaveToast } from "./settings/SettingsToast";
 
 /** 后端 gateway.ImageMCPServer 的名字（也是工具名前缀）。 */
-const IMAGE_MCP_SERVER = "ccweb-image";
+const IMAGE_MCP_SERVER = "codexui-image";
 
 function encodeModel(provider: string, model: string): string {
   return JSON.stringify([provider, model]);
@@ -82,7 +82,7 @@ export function ImageSettings() {
       return;
     }
     saveToast.saved();
-    // 后端按新选择增删 `ccweb-image`；刷新下方用户级列表，让它立刻出现/消失。
+    // 后端按新选择增删 `codexui-image`；刷新下方用户级列表，让它立刻出现/消失。
     const store = useMcpStore.getState();
     void store.load(store.cwd);
   };

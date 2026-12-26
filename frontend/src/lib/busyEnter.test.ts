@@ -33,7 +33,7 @@ describe("繁忙时的发送行为偏好", () => {
 
   it("写入后落库，重新读缓存也是新值", () => {
     setBusyEnter("steer");
-    expect(localStorage.getItem("ccweb-busy-enter")).toBe("steer");
+    expect(localStorage.getItem("codexui-busy-enter")).toBe("steer");
     resetBusyEnterCache();
     expect(busyEnter()).toBe("steer");
   });
@@ -55,23 +55,23 @@ describe("繁忙时的发送行为偏好", () => {
     const fn = vi.fn();
     const off = subscribeBusyEnter(fn);
 
-    localStorage.setItem("ccweb-busy-enter", "steer");
-    window.dispatchEvent(new StorageEvent("storage", { key: "ccweb-busy-enter" }));
+    localStorage.setItem("codexui-busy-enter", "steer");
+    window.dispatchEvent(new StorageEvent("storage", { key: "codexui-busy-enter" }));
     expect(fn).toHaveBeenCalledTimes(1);
     expect(busyEnter()).toBe("steer");
 
     // 别的键不相关，不能白刷一遍
-    window.dispatchEvent(new StorageEvent("storage", { key: "ccweb-process-view" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "codexui-process-view" }));
     expect(fn).toHaveBeenCalledTimes(1);
 
     // 没订阅者之后不再挂监听
     off();
-    window.dispatchEvent(new StorageEvent("storage", { key: "ccweb-busy-enter" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "codexui-busy-enter" }));
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("盘上是不认识的值时当没设置过", () => {
-    localStorage.setItem("ccweb-busy-enter", "priority");
+    localStorage.setItem("codexui-busy-enter", "priority");
     resetBusyEnterCache();
     expect(busyEnter()).toBe(DEFAULT_BUSY_ENTER_BEHAVIOR);
   });
@@ -126,15 +126,15 @@ describe("跨标签监听在多人订阅/卸载顺序下不失效", () => {
     const offB = subscribeBusyEnter(b);
 
     offA();
-    localStorage.setItem("ccweb-busy-enter", "steer");
-    window.dispatchEvent(new StorageEvent("storage", { key: "ccweb-busy-enter" }));
+    localStorage.setItem("codexui-busy-enter", "steer");
+    window.dispatchEvent(new StorageEvent("storage", { key: "codexui-busy-enter" }));
     expect(a).not.toHaveBeenCalled();
     expect(b).toHaveBeenCalledTimes(1);
     expect(busyEnter()).toBe("steer");
 
     offB();
-    localStorage.setItem("ccweb-busy-enter", "queue");
-    window.dispatchEvent(new StorageEvent("storage", { key: "ccweb-busy-enter" }));
+    localStorage.setItem("codexui-busy-enter", "queue");
+    window.dispatchEvent(new StorageEvent("storage", { key: "codexui-busy-enter" }));
     expect(b).toHaveBeenCalledTimes(1);
   });
 });

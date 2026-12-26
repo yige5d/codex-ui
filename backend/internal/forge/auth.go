@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 // ErrNotInstalled 表示对应平台的托管 CLI 还没安装。

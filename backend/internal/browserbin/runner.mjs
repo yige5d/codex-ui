@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * runner.mjs — 内置浏览器 MCP 的驱动层（由 `ccweb mcp-browser` 用 node 启动）。
+ * runner.mjs — 内置浏览器 MCP 的驱动层（由 `codexui mcp-browser` 用 node 启动）。
  *
- * 分工：Go 侧（ccweb mcp-browser）负责 MCP 协议、工具描述、进程与超时；这个脚本
+ * 分工：Go 侧（codexui mcp-browser）负责 MCP 协议、工具描述、进程与超时；这个脚本
  * 只负责「让浏览器做事」——内核与版本由 playwright 管理（下载、启动参数、无头 profile）。
  *
  * 内核固定是 Chromium 的 headless shell（为什么只有它、为什么不去掉 Firefox，见
@@ -29,9 +29,9 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(HERE, '_resolve.js'));
 
-const REF_ATTR = 'data-ccweb-ref';
+const REF_ATTR = 'data-codexui-ref';
 const DEFAULT_TIMEOUT = 30000;
-const IDLE_EXIT_MS = Number(process.env.CCWEB_BROWSER_IDLE_MS || 600000);
+const IDLE_EXIT_MS = Number(process.env.CODEXUI_BROWSER_IDLE_MS || 600000);
 
 let pw = null;
 let browser = null;
@@ -381,7 +381,7 @@ const commands = {
   async screenshot(args) {
     const p = await currentPage();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const target = String((args && args.path) || path.join('.ccweb-browser', `shot-${stamp}.png`));
+    const target = String((args && args.path) || path.join('.codexui-browser', `shot-${stamp}.png`));
     const out = path.isAbsolute(target) ? target : path.resolve(process.cwd(), target);
     // 截图落点必须在工作区里（Go 侧也挡一次，这里是第二道）：这十个工具是预放行的，
     // path 又是模型给的，任意落点等于给它一个「覆盖工作区外任意可写文件」的口子。
@@ -514,7 +514,7 @@ function startStdin() {
       });
     }
   });
-  // EOF = 调用方（ccweb mcp-browser）不在了：等手上那条命令跑完再收尾。
+  // EOF = 调用方（codexui mcp-browser）不在了：等手上那条命令跑完再收尾。
   // 不等的话「一次管道喂几条命令」会丢掉最后一条的响应（命令还没 in-flight 完，
   // 进程已经退出）。上限 8 秒：真卡住时不能因为它永远不退出。
   const drainThenExit = () => {

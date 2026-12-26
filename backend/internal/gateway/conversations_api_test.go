@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
 )
 
 func withConversationStore(t *testing.T, srv *Server) *conversation.Store {

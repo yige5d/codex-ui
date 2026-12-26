@@ -17,17 +17,17 @@ import (
 	"testing/fstest"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/attachstore"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/hub"
-	"ccweb/backend/internal/project"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/skills"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/attachstore"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/hub"
+	"codexui/backend/internal/project"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/skills"
+	"codexui/backend/internal/workspace"
 )
 
 type fakeMgr struct {
@@ -423,12 +423,12 @@ func TestCloseSessionRequiresID(t *testing.T) {
 }
 
 func TestBaseURLStripsPrefix(t *testing.T) {
-	h := withBaseURL("/app/ccweb", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := withBaseURL("/app/codexui", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(r.URL.Path))
 	}))
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/ccweb/api/info", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/codexui/api/info", nil))
 	if rec.Body.String() != "/api/info" {
 		t.Fatalf("剥离后路径 = %q", rec.Body.String())
 	}
@@ -448,12 +448,12 @@ func TestBaseURLStripsPrefix(t *testing.T) {
 // 而且 301 会被 webview 长期缓存，之后连新凭据也带不上。
 func TestBaseURLServesBarePrefixWithoutRedirect(t *testing.T) {
 	var gotPath, gotQuery string
-	h := withBaseURL("/app/ccweb", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := withBaseURL("/app/codexui", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
 	}))
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/ccweb?token=abc&x=1", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/codexui?token=abc&x=1", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, want 200（不得重定向）", rec.Code)
 	}
@@ -470,14 +470,14 @@ func TestBaseURLServesBarePrefixWithoutRedirect(t *testing.T) {
 
 func TestRewriteBase(t *testing.T) {
 	in := `<html><head><meta charset="utf-8"></head><body><script src="./assets/index-abc.js"></script><link href="./assets/app.css"></body></html>`
-	out := string(rewriteBase([]byte(in), "/app/ccweb"))
-	if !strings.Contains(out, `<base href="/app/ccweb/">`) {
+	out := string(rewriteBase([]byte(in), "/app/codexui"))
+	if !strings.Contains(out, `<base href="/app/codexui/">`) {
 		t.Fatalf("缺少 base 标签: %s", out)
 	}
-	if !strings.Contains(out, `src="/app/ccweb/assets/index-abc.js"`) {
+	if !strings.Contains(out, `src="/app/codexui/assets/index-abc.js"`) {
 		t.Fatalf("assets 未改写: %s", out)
 	}
-	if !strings.Contains(out, `href="/app/ccweb/assets/app.css"`) {
+	if !strings.Contains(out, `href="/app/codexui/assets/app.css"`) {
 		t.Fatalf("css 未改写: %s", out)
 	}
 }
@@ -549,10 +549,10 @@ func min(a, b int) int {
 func TestBarePrefixServesIndexWithoutRedirect(t *testing.T) {
 	useSPAFS(t, "<html><head></head><body>app</body></html>")
 	srv, _ := newTestServer(t, "")
-	srv.d.Cfg.BaseURL = "/app/ccweb"
+	srv.d.Cfg.BaseURL = "/app/codexui"
 
 	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/ccweb?token=abc", nil))
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/codexui?token=abc", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, want 200（不得重定向）", rec.Code)
 	}
@@ -562,7 +562,7 @@ func TestBarePrefixServesIndexWithoutRedirect(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Fatalf("Content-Type = %q", ct)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, `<base href="/app/ccweb/">`) {
+	if body := rec.Body.String(); !strings.Contains(body, `<base href="/app/codexui/">`) {
 		t.Fatalf("index.html 缺少注入的 base：%s", body)
 	}
 }
@@ -1734,7 +1734,7 @@ func TestResumeSessionFallsBackToRequestedMode(t *testing.T) {
 }
 
 // 退出时必须关掉 unix listener：net.UnixListener 的 unlink 只在 Close 时发生，
-// 而 ccweb 的退出路径是 os.Exit（不跑 defer）。不关的话 socket 文件会留在磁盘上、
+// 而 codexui 的退出路径是 os.Exit（不跑 defer）。不关的话 socket 文件会留在磁盘上、
 // 却没有任何进程在听——前置网关连上去被拒，用户看到 502 且只能靠重启恢复。
 // 见 docs/pitfalls/gateway-socket.md。
 func TestCloseUnixRemovesSocketFile(t *testing.T) {
@@ -1805,7 +1805,7 @@ func TestListenAndServeRefusesWhenSocketTaken(t *testing.T) {
 
 // 监听成功后必须在数据目录写下本进程 pid：飞牛启动闸脚本的 status() 读
 // ${TRIM_PKGVAR}/app.pid（= DataDir/app.pid）做 kill -0 判活，而它用 shell 的 `$!`
-// 落盘。一旦 ccweb 在别处 fork/exec，`$!` 指向的中间进程先退，真身仍服务但脚本判
+// 落盘。一旦 codexui 在别处 fork/exec，`$!` 指向的中间进程先退，真身仍服务但脚本判
 // 「没运行」→ 每次点「启用」都再拉一个新实例 → 撞 socket 锁秒退（退 1）刷屏。
 // 服务自报真身，脚本层 start 幂等即恢复。（不影响 fnOS UI 的启用/停用状态。）
 func TestListenAndServeWritesPidFile(t *testing.T) {

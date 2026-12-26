@@ -1,5 +1,5 @@
 // 任务清单系列卡片：Tasks API 四条（`TaskCreate` / `TaskUpdate` / `TaskGet` / `TaskList`）
-// 与整份快照工具（`TodoWrite` / `mcp__ccweb__todo_write`）。
+// 与整份快照工具（`TodoWrite` / `mcp__codexui__todo_write`）。
 //
 // 为什么要有专属卡片：兜底卡片会把入参摊成小块、结果整段塞进 `<pre>`——
 //   - `TaskCreate` 的 `{subject, description, activeForm}` 里真正要看的是「建了哪条」；

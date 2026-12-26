@@ -1,4 +1,4 @@
-// Command ccweb 是 Claude Code 的可视化 Web 控制台服务端。
+// Command codexui 是 Claude Code 的可视化 Web 控制台服务端。
 //
 // 形态：单二进制（内嵌前端）。两条入口并存：unix socket 由前置网关按 baseurl
 // 反代（本机可信入口，免密），直连 TCP 端口默认 3141、挂在根路径，可在设置页
@@ -20,92 +20,93 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/attachstore"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/claudebin"
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/customruntime"
-	"ccweb/backend/internal/envpath"
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/gateway"
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/grouphistory"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/hub"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/officebin"
-	"ccweb/backend/internal/officefonts"
-	"ccweb/backend/internal/officepreview"
-	"ccweb/backend/internal/plugin"
-	"ccweb/backend/internal/runtimebin"
-	"ccweb/backend/internal/sandboxbin"
-	"ccweb/backend/internal/schedule"
-	"ccweb/backend/internal/search"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/skills"
-	"ccweb/backend/internal/trimapi"
-	"ccweb/backend/internal/usagestat"
-	"ccweb/backend/internal/workspace"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/attachstore"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/codex"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/customruntime"
+	"codexui/backend/internal/envpath"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/gateway"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/grouphistory"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/hub"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/officebin"
+	"codexui/backend/internal/officefonts"
+	"codexui/backend/internal/officepreview"
+	"codexui/backend/internal/plugin"
+	"codexui/backend/internal/runtimebin"
+	"codexui/backend/internal/sandboxbin"
+	"codexui/backend/internal/schedule"
+	"codexui/backend/internal/search"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/skills"
+	"codexui/backend/internal/trimapi"
+	"codexui/backend/internal/usagestat"
+	"codexui/backend/internal/workspace"
 )
 
 // version 由 -ldflags "-X main.version=..." 注入。
 var version = "dev"
 
 func main() {
-	// 子命令：`ccweb mcp-web` 是内置 MCP 搜索服务（stdio JSON-RPC）。
+	// 子命令：`codexui mcp-web` 是内置 MCP 搜索服务（stdio JSON-RPC）。
 	// 必须在装配 HTTP 服务之前拦下——它只读 stdin/stdout，不需要 socket、配置或日志。
 	// 注意 stdout 是协议通道，这个分支里任何输出都必须走 stderr。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-web" {
 		os.Exit(runMCPWeb())
 	}
-	// `ccweb mcp-ccweb` 是 ccweb 自己的通用增强入口：自动化任务三种工具 + 交付文件
+	// `codexui mcp-codexui` 是 codexui 自己的通用增强入口：自动化任务三种工具 + 交付文件
 	// 声明（schema 与实现都在子命令里）。旧名 `mcp-schedule` 不再接受——旧配置由
-	// `EnsureCcwebMCP` 在启动时摘掉，留一个只认旧名的分支就多一条永远测不到的路径。
-	if len(os.Args) > 1 && os.Args[1] == "mcp-ccweb" {
-		os.Exit(runMCPCcweb())
+	// `EnsureCodexuiMCP` 在启动时摘掉，留一个只认旧名的分支就多一条永远测不到的路径。
+	if len(os.Args) > 1 && os.Args[1] == "mcp-codexui" {
+		os.Exit(runMCPCodexui())
 	}
-	// `ccweb mcp-browser` 是内置浏览器的模型入口：MCP 协议在这里，浏览器交给
+	// `codexui mcp-browser` 是内置浏览器的模型入口：MCP 协议在这里，浏览器交给
 	// 随包释放的 runner.mjs（node + playwright）驱动，运行时由 browserbin 托管。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-browser" {
 		os.Exit(runMCPBrowser())
 	}
-	// `ccweb mcp-office` 是内置 Office 能力的模型入口：渲染 / 转格式 / 重算公式，
+	// `codexui mcp-office` 是内置 Office 能力的模型入口：渲染 / 转格式 / 重算公式，
 	// 引擎（libreoffice-kit）由 officebin 托管下载。与浏览器不同的是它**不默认注册**：
 	// 运行时 260MB，没装时每次会话启动都要等一次连接超时，所以在 MCP 卡里按需拉取。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-office" {
 		os.Exit(runMCPOffice())
 	}
-	// `ccweb mcp-image` 是内置生图的模型入口：文生图与改图（OpenAI 兼容
+	// `codexui mcp-image` 是内置生图的模型入口：文生图与改图（OpenAI 兼容
 	// images/generations 与 images/edits），凭据复用「模型」页已添加的提供商。
 	// 服务默认停用，在 MCP 页选了生图模型后由 gateway.EnsureImageMCP 注册。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-image" {
 		os.Exit(runMCPImage())
 	}
-	// `ccweb mcp-timeline` 是时间线的模型入口：持久任务树 + 加权进度。
+	// `codexui mcp-timeline` 是时间线的模型入口：持久任务树 + 加权进度。
 	// 默认停用，设置里打开后由 gateway.EnsureTimelineMCP 注册。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-timeline" {
 		os.Exit(runMCPTimeline())
 	}
-	// `ccweb mcp-terminal` 是持久终端的模型入口：terminal_* 工具通过本机 unix
+	// `codexui mcp-terminal` 是持久终端的模型入口：terminal_* 工具通过本机 unix
 	// socket 调主进程的终端注册表。默认停用，设置里打开后由 EnsureTerminalMCP 注册。
 	if len(os.Args) > 1 && os.Args[1] == "mcp-terminal" {
 		os.Exit(runMCPTerminal())
 	}
 	// `--debug[=地址]` 打开调试通道（只绑回环、免访问密码）。要在读配置**之前**
 	// 剥掉：它可能带一个地址值，先剥离才不会让后面的参数解析看到它。
-	// 地址优先级：命令行 > CCWEB_DEBUG_ADDR（见 debugAddr）。
+	// 地址优先级：命令行 > CODEXUI_DEBUG_ADDR（见 debugAddr）。
 	debugArg := config.ParseArgsDebug(os.Args[1:])
 
-	logger := log.New(os.Stdout, "[ccweb] ", log.LstdFlags)
+	logger := log.New(os.Stdout, "[codexui] ", log.LstdFlags)
 
 	cfg := config.Load(version)
-	// 调试地址**两条来源都过同一道规范化**（命令行与 CCWEB_DEBUG_ADDR）。
+	// 调试地址**两条来源都过同一道规范化**（命令行与 CODEXUI_DEBUG_ADDR）。
 	//
 	// 只在命令行那一支做规范化是不够的：环境变量是部署脚本的入口，同样可能写着
 	// `0.0.0.0:8080`。漏掉这一步时表现是「调试模式开了、但绑定被 gateway 拒绝，
@@ -145,14 +146,14 @@ func main() {
 
 	h := hub.New()
 
-	// 持久化配置：第三方端点 / 密钥 / 默认模型。文件落在 CCWEB_DATA_DIR 下。
+	// 持久化配置：第三方端点 / 密钥 / 默认模型。文件落在 CODEXUI_DATA_DIR 下。
 	store, err := settings.Open(cfg.SettingsFile)
 	if err != nil {
 		logger.Printf("启动失败: %v", err)
 		os.Exit(1)
 	}
 
-	// 授权目录 + 当前工作区：首次启动把 CCWEB_PROJECTS_ROOT 作为默认工作区。
+	// 授权目录 + 当前工作区：首次启动把 CODEXUI_PROJECTS_ROOT 作为默认工作区。
 	wsStore, err := workspace.Open(cfg.WorkspacesFile, cfg.ProjectsRoot)
 	if err != nil {
 		logger.Printf("启动失败: %v", err)
@@ -213,6 +214,9 @@ func main() {
 		os.Exit(1)
 	}
 	resolveClaude := claudeMgr.BinPath
+
+	// 常驻 codex app-server：懒启动，第一份状态请求到来时才拉起并握手。
+	codexSvc := codex.NewService(codex.ResolveBin(cfg.CodexBin, cfg.CodexVersions), cfg.CodexHome)
 
 	// 代理设置要能覆盖三类出站：claude 子进程（manager 注入环境变量）、
 	// 面板自己的 HTTP（拉模型/探测/下载 claude）、以及 spawn 出来的 git。
@@ -625,7 +629,7 @@ func main() {
 		Schedules:     scheduleStore,
 		Bots:          botStore,
 		// 个人技能挂在 claude 子进程的 HOME 下：process.CleanEnv 会把 HOME 改成
-		// CCWEB_CLAUDE_HOME，所以这里不能用自己的 ~/.claude/skills。
+		// CODEXUI_CLAUDE_HOME，所以这里不能用自己的 ~/.claude/skills。
 		Skills:  skills.New(filepath.Join(cfg.ClaudeHome, ".claude", "skills")),
 		Mcp:     mcpMgr,
 		Browser: browserMgr,
@@ -647,6 +651,7 @@ func main() {
 		// 应用自己的安装目录 / 数据目录不许撤销授权：授权一撤，运行中的进程连
 		// 自己的二进制都读不到（安装包固有目录，界面里也不给撤销按钮）。
 		DirsProtected: gateway.ProtectedDirs(cfg.DataDir, cfg.ClaudeHome),
+		Codex:         codexSvc,
 		Claude:        claudeMgr,
 		ProjectsRoot:  cfg.ProjectsRoot,
 		ClaudeVersion: probeClaudeVersion(mgr.Binary()),
@@ -655,11 +660,11 @@ func main() {
 	}, logger)
 	srvRef.Store(srv)
 
-	// ccweb 自己的通用工具入口（自动化任务 + 交付文件声明）：注册成用户级 MCP 服务
-	// （幂等，配置没变就不动 .claude.json；顺带把改名前的 `ccweb-schedule` 摘掉）。
+	// codexui 自己的通用工具入口（自动化任务 + 交付文件声明）：注册成用户级 MCP 服务
+	// （幂等，配置没变就不动 .claude.json；顺带把改名前的 `codexui-schedule` 摘掉）。
 	// 失败只记日志：注册不上不影响面板自己用，最多是模型看不到那几个工具。
-	if err := srv.EnsureCcwebMCP(); err != nil {
-		logger.Printf("注册内置 ccweb MCP 失败: %v", err)
+	if err := srv.EnsureCodexuiMCP(); err != nil {
+		logger.Printf("注册内置 codexui MCP 失败: %v", err)
 	}
 	// 内置浏览器：同样注册成用户级服务（运行时没装也能注册，工具会提示去设置里安装）。
 	if err := srv.EnsureBrowserMCP(); err != nil {
@@ -672,7 +677,7 @@ func main() {
 	}
 	// 安装是在后台跑的，网关没有别的时机知道「现在可以注册了」。不接这个钩子，
 	// 用户点完「下载并启用」、界面写着「已就绪」，MCP 列表里却还是空的——
-	// 得等到下次重启 ccweb 才出现。钩子只报结果：注册失败不能反过来把
+	// 得等到下次重启 codexui 才出现。钩子只报结果：注册失败不能反过来把
 	// 一次成功的安装说成失败，那是两件事。
 	officeMgr.SetReadyHook(func() {
 		if err := srv.EnsureOfficeMCP(); err != nil {
@@ -711,21 +716,21 @@ func main() {
 		out := append(ghToolMgr.SharedConfigEnv(), glabToolMgr.SharedConfigEnv()...)
 		if botSup != nil {
 			if key := botSup.GroupHistoryKey(id); key != "" {
-				out = append(out, "CCWEB_GROUP_HISTORY_KEY="+key)
+				out = append(out, "CODEXUI_GROUP_HISTORY_KEY="+key)
 			}
 		}
 		return out
 	})
 	if botStore != nil {
 		botSup = bot.NewSupervisor(botStore, botDeliverer{srv}, cfg.HistoryDir, logger)
-		// 群聊记录归档：存数据目录下，供对话里的 mcp-ccweb 工具按会话绑定读取。
+		// 群聊记录归档：存数据目录下，供对话里的 mcp-codexui 工具按会话绑定读取。
 		botSup.SetGroupHistory(grouphistory.New(filepath.Join(cfg.DataDir, "group-history")))
 
 		srv.SetBotSupervisor(botSup)
 		botSup.Start()
 	}
 
-	// **启动时不预热任何对话**（没有 `CCWEB_AUTO_START` 了）。
+	// **启动时不预热任何对话**（没有 `CODEXUI_AUTO_START` 了）。
 	//
 	// 以前这里会挑当前工作区「最近一条」对话直接 `mgr.ResumeWithModel` 把进程拉起来，
 	// 理由只是「让首屏更快」。代价与「打开历史 = 看，不是跑」直接冲突：重启一次
@@ -745,7 +750,7 @@ func main() {
 	startClaudeUpdateWatch(watchCtx, claudeMgr, srv, claudeUpdateInterval, logger)
 
 	go scheduleRunner.Start(watchCtx)
-	// 自动化任务文件的变更监视：覆盖「别的设备改了」与「模型通过 mcp-ccweb 建了任务」
+	// 自动化任务文件的变更监视：覆盖「别的设备改了」与「模型通过 mcp-codexui 建了任务」
 	// 这两类没有经过本进程写接口的变化（见 gateway.StartSchedulesWatchLoop）。
 	go srv.StartSchedulesWatchLoop(watchCtx)
 	// 用量统计的后台定时扫描（没启用时它自己会立刻返回）。
@@ -768,6 +773,7 @@ func main() {
 			botSup.Stop()
 		}
 		mgr.CloseAll()
+		codexSvc.Close()
 		srv.CloseTerminals()
 		srv.CloseUnix()
 		os.Exit(0)

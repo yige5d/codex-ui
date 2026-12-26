@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/officebin"
-	"ccweb/backend/internal/runtimebin"
-	"ccweb/backend/internal/sandboxbin"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/officebin"
+	"codexui/backend/internal/runtimebin"
+	"codexui/backend/internal/sandboxbin"
 )
 
 // 七个内置运行时 id（前端按 id 渲染标题/描述/删除确认文案与警告）。

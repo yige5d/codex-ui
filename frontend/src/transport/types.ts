@@ -209,7 +209,7 @@ export interface McpServer {
   /** 这条配置实际写在哪个文件（排错用）。 */
   config_path: string;
   /**
-   * true = 由 ccweb 自己注册并维护（`ccweb` / `ccweb-browser` / `ccweb-web`）。
+   * true = 由 codexui 自己注册并维护（`codexui` / `codexui-browser` / `codexui-web`）。
    *
    * 后端每次启动都会把它写回配置，所以界面不给「删除」按钮（接口也会拒绝）；
    * 想暂时关掉用「停用」，那个状态是留在本应用暂存文件里的，重启后保持。
@@ -553,7 +553,7 @@ export interface ModelSpec {
  *
  * claude CLI 的两个环境变量各绑一个请求头：ANTHROPIC_API_KEY → `x-api-key`，
  * ANTHROPIC_AUTH_TOKEN → `Authorization: Bearer`。同一个密钥只能走其中一个，
- * 因为对话请求由 CLI 发出、ccweb 无法在 401 之后换头重试。
+ * 因为对话请求由 CLI 发出、codexui 无法在 401 之后换头重试。
  */
 export type AuthMethod = "x-api-key" | "bearer";
 
@@ -906,7 +906,7 @@ export interface WorkspaceEntry {
 export interface WorkspacesPayload {
   workspaces: WorkspaceEntry[];
   current: string;
-  /** CCWEB_PROJECTS_ROOT，目录选择器的默认起点。 */
+  /** CODEXUI_PROJECTS_ROOT，目录选择器的默认起点。 */
   root: string;
 }
 
@@ -1685,7 +1685,7 @@ export interface BrowserStatus {
   error: string;
   source: string;
   /**
-   * 磁盘上**别的** playwright 版本目录（升级 ccweb 之后留下的）。
+   * 磁盘上**别的** playwright 版本目录（升级 codexui 之后留下的）。
    *
    * 运行时按版本分目录：升级二进制之后当前版本那份是空的、`installed` 为 false，
    * 界面这时说「未安装」会让人以为自己记错了。这份列表说明真相，并让用户能把
@@ -1733,7 +1733,7 @@ export interface OfficeStatus {
   /** 当前动作（「正在下载 Office 引擎 …」），进度条上方那行字。 */
   note: string;
   error: string;
-  /** 磁盘上**别的** kit 版本目录（升级 ccweb 之后留下的）。 */
+  /** 磁盘上**别的** kit 版本目录（升级 codexui 之后留下的）。 */
   stale_versions: string[];
   running: boolean;
   /** 当前版本占用的字节数（0 表示没装）。 */
@@ -1880,7 +1880,7 @@ export interface RuntimeNode {
   /** `node -v` 的实测输出；与 version 对得上才可信。 */
   version_actual: string;
   size_bytes: number;
-  /** 当前钉死版本没装、但磁盘上还留着旧托管版本时的旧版本号（升级 ccweb 之后）。 */
+  /** 当前钉死版本没装、但磁盘上还留着旧托管版本时的旧版本号（升级 codexui 之后）。 */
   outdated_version: string;
   /** 最近一次检查更新在 26.x 线里发现的最新版本（还没查过时为空）。 */
   latest?: string;

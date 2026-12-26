@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 转录里内联图片的外置。
@@ -41,16 +41,16 @@ import (
 //
 // ## 不改行的语义
 //
-// 改写只动 `source.data` 一个字段：把它清空，并在同一个对象里补 `ccweb_sha256`。
-// `type` / `media_type` 原样保留，所以**老前端**（不认识 `ccweb_sha256`）拿到的是一个
+// 改写只动 `source.data` 一个字段：把它清空，并在同一个对象里补 `codexui_sha256`。
+// `type` / `media_type` 原样保留，所以**老前端**（不认识 `codexui_sha256`）拿到的是一个
 // `data` 为空的 image 块——它会当成「没有图片」跳过，而不是崩掉。
 
 // imageRefKey 是外置图片在 image 块 source 上的标记字段。
 //
 // 前端 `normalize` 认它：有它就把 `data` 丢掉、改用 `/api/history/image` 的地址。
-// 名字带项目前缀（`ccweb_`）而不是 `sha256`：这是**我们加的字段**，不是 CLI 的，
+// 名字带项目前缀（`codexui_`）而不是 `sha256`：这是**我们加的字段**，不是 CLI 的，
 // 将来 CLI 若自己也加一个同名字段就不会互相顶掉。
-const imageRefKey = "ccweb_sha256"
+const imageRefKey = "codexui_sha256"
 
 // maxInlineImageBytes 是单张图外置的上限。
 //
@@ -262,7 +262,7 @@ func externalizeImageBlock(block map[string]json.RawMessage, store *imageStore) 
 	}
 	// `data` 清空而不是删掉：前端 `imagesOfContent` / `userImagesOf` 都要求
 	// `data` 是字符串才会继续，删掉字段会让它们走「没有图片」那条路——而图片
-	// 明明在。留着空串 + `ccweb_sha256`，新旧前端都能给出正确结论。
+	// 明明在。留着空串 + `codexui_sha256`，新旧前端都能给出正确结论。
 	src["data"] = json.RawMessage(`""`)
 	refJSON, _ := json.Marshal(sha)
 	src[imageRefKey] = refJSON

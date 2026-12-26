@@ -50,20 +50,20 @@ func assertUnderDataDir(t *testing.T, cfg Config) {
 }
 
 func TestLoadOverrides(t *testing.T) {
-	t.Setenv(EnvPrefix+"ADMIN_SOCK", "/run/ccweb/app.sock")
-	t.Setenv(EnvPrefix+"BASEURL", "app/ccweb/")
+	t.Setenv(EnvPrefix+"ADMIN_SOCK", "/run/codexui/app.sock")
+	t.Setenv(EnvPrefix+"BASEURL", "app/codexui/")
 	t.Setenv(EnvPrefix+"AUTH_TOKEN", "tok")
 	t.Setenv(EnvPrefix+"PERMISSION_MODE", "acceptEdits")
 	t.Setenv(EnvPrefix+"MODEL", "sonnet")
-	t.Setenv(EnvPrefix+"DATA_DIR", "/var/lib/ccweb")
+	t.Setenv(EnvPrefix+"DATA_DIR", "/var/lib/codexui")
 
 	cfg := Load("v2")
-	if cfg.AdminSock != "/run/ccweb/app.sock" {
+	if cfg.AdminSock != "/run/codexui/app.sock" {
 		t.Fatalf("AdminSock = %q", cfg.AdminSock)
 	}
 	// baseurl 必须归一成「前导斜杠 + 无尾斜杠」，否则与 withBaseURL 的剥离逻辑对不上。
-	if cfg.BaseURL != "/app/ccweb" {
-		t.Fatalf("BaseURL = %q, want /app/ccweb", cfg.BaseURL)
+	if cfg.BaseURL != "/app/codexui" {
+		t.Fatalf("BaseURL = %q, want /app/codexui", cfg.BaseURL)
 	}
 	if cfg.AuthToken != "tok" {
 		t.Fatalf("cfg = %+v", cfg)
@@ -72,13 +72,13 @@ func TestLoadOverrides(t *testing.T) {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 	// 未显式指定时，claude 的家目录与配置文件都跟着数据目录走
-	if cfg.ClaudeHome != "/var/lib/ccweb/claude" {
+	if cfg.ClaudeHome != "/var/lib/codexui/claude" {
 		t.Fatalf("ClaudeHome = %q", cfg.ClaudeHome)
 	}
-	if cfg.SettingsFile != "/var/lib/ccweb/settings.json" {
+	if cfg.SettingsFile != "/var/lib/codexui/settings.json" {
 		t.Fatalf("SettingsFile = %q", cfg.SettingsFile)
 	}
-	if cfg.WorkspacesFile != "/var/lib/ccweb/workspaces.json" {
+	if cfg.WorkspacesFile != "/var/lib/codexui/workspaces.json" {
 		t.Fatalf("WorkspacesFile = %q", cfg.WorkspacesFile)
 	}
 }

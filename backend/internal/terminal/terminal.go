@@ -86,7 +86,7 @@ func hasAnyLocale(env []string) bool {
 	return false
 }
 
-// AgentEnv 构造 agent 终端 shell 的环境：不继承主进程的凭据与 CCWEB_* 变量，
+// AgentEnv 构造 agent 终端 shell 的环境：不继承主进程的凭据与 CODEXUI_* 变量，
 // 固定 TERM / 分页器，并把 HISTFILE 指向 /dev/null（不污染人的 shell 历史）。
 func AgentEnv(cwd string) []string {
 	src := os.Environ()
@@ -97,7 +97,7 @@ func AgentEnv(cwd string) []string {
 			key = kv[:i]
 		}
 		switch {
-		case strings.HasPrefix(key, "CCWEB_"),
+		case strings.HasPrefix(key, "CODEXUI_"),
 			strings.HasPrefix(key, "ANTHROPIC_"),
 			strings.HasPrefix(key, "CLAUDE_CODE_"),
 			key == "CLAUDECODE", key == "TRIM_API_TOKEN",

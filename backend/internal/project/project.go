@@ -132,7 +132,7 @@ func CheckWritable(dir string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(abs, ".ccweb-probe-*")
+	f, err := os.CreateTemp(abs, ".codexui-probe-*")
 	if err != nil {
 		return fmt.Errorf("project: 目录不可写: %w", err)
 	}

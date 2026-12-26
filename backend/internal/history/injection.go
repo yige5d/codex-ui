@@ -236,7 +236,7 @@ func injectionNames(attType string, att json.RawMessage) []string {
 	}
 	switch attType {
 	case "mcp_instructions_delta":
-		// `{"addedNames":["ccweb-browser"],"addedBlocks":[…]}`：连上了哪几个服务。
+		// `{"addedNames":["codexui-browser"],"addedBlocks":[…]}`：连上了哪几个服务。
 		var rec struct {
 			AddedNames []string `json:"addedNames"`
 		}

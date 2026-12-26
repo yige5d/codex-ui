@@ -135,11 +135,11 @@ describe("taskEntries", () => {
     expect(taskEntries(items)).toEqual([]);
   });
 
-  it("mcp__ccweb__todo_write 与 TodoWrite 同一套整份快照语义", () => {
+  it("mcp__codexui__todo_write 与 TodoWrite 同一套整份快照语义", () => {
     const items: Item[] = [
       t({ input: { subject: "旧任务" }, result: "Task #1 created successfully" }),
       t({
-        name: "mcp__ccweb__todo_write",
+        name: "mcp__codexui__todo_write",
         input: {
           todos: [
             { content: "读代码", status: "completed" },
@@ -154,8 +154,8 @@ describe("taskEntries", () => {
     ]);
     expect(
       taskEntries([
-        t({ name: "mcp__ccweb__todo_write", input: { todos: [{ content: "读代码", status: "in_progress" }] } }),
-        t({ name: "mcp__ccweb__todo_write", input: { todos: [] } }),
+        t({ name: "mcp__codexui__todo_write", input: { todos: [{ content: "读代码", status: "in_progress" }] } }),
+        t({ name: "mcp__codexui__todo_write", input: { todos: [] } }),
       ]),
     ).toEqual([]);
   });
@@ -358,16 +358,16 @@ describe("跨轮卡住的 in_progress 降级成待完成（只影响展示）", 
     expect(taskDisplayEntries(items).map((e) => e.status)).toEqual(["in_progress"]);
   });
 
-  it("mcp__ccweb__todo_write 的快照也算本轮认领，不会把进行中降级", () => {
+  it("mcp__codexui__todo_write 的快照也算本轮认领，不会把进行中降级", () => {
     const items: Item[] = [
       ask("u1", 0),
       t({
-        name: "mcp__ccweb__todo_write",
+        name: "mcp__codexui__todo_write",
         input: { todos: [{ content: "写后端", status: "in_progress" }] },
       }),
       ask("u2", 9),
       t({
-        name: "mcp__ccweb__todo_write",
+        name: "mcp__codexui__todo_write",
         input: { todos: [{ content: "写后端", status: "in_progress" }] },
       }),
     ];

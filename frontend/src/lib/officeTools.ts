@@ -1,4 +1,4 @@
-// Office（`mcp__ccweb-office__*`）与自动化任务（`mcp__ccweb__schedule_*`）卡片的数据解析。
+// Office（`mcp__codexui-office__*`）与自动化任务（`mcp__codexui__schedule_*`）卡片的数据解析。
 //
 // **和后端文案的耦合关系写在这里，改文案的人要看到**：
 //   - `office_*` 的结果是几段固定开头的中文（`已生成 docx：<路径>` / `已渲染 N 张图` /
@@ -16,18 +16,18 @@ import { toolFields, toolOptions, toolText, unknownInputJson, type ToolOption } 
 
 /** 五个 Office 工具的全名（后端 `mcpoffice.go`）。 */
 export const OFFICE_TOOLS = {
-  create: "mcp__ccweb-office__office_create",
-  render: "mcp__ccweb-office__office_render",
-  convert: "mcp__ccweb-office__office_convert",
-  recalculate: "mcp__ccweb-office__office_recalculate",
-  env: "mcp__ccweb-office__office_env",
+  create: "mcp__codexui-office__office_create",
+  render: "mcp__codexui-office__office_render",
+  convert: "mcp__codexui-office__office_convert",
+  recalculate: "mcp__codexui-office__office_recalculate",
+  env: "mcp__codexui-office__office_env",
 } as const;
 
-/** 三个自动化任务工具的全名（后端 `mcpccweb.go`，服务名是 `ccweb`）。 */
+/** 三个自动化任务工具的全名（后端 `mcpcodexui.go`，服务名是 `codexui`）。 */
 export const SCHEDULE_TOOLS = {
-  create: "mcp__ccweb__schedule_create",
-  list: "mcp__ccweb__schedule_list",
-  edit: "mcp__ccweb__schedule_edit",
+  create: "mcp__codexui__schedule_create",
+  list: "mcp__codexui__schedule_list",
+  edit: "mcp__codexui__schedule_edit",
 } as const;
 
 export const OFFICE_INPUT_KEYS: Record<string, readonly string[]> = {

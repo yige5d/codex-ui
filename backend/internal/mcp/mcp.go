@@ -1,7 +1,7 @@
 // Package mcp 管理 claude 的 MCP server 配置。
 //
 // 为什么改文件而不是调 CLI：claude 读的就是这两份配置——
-//   - 用户级：$HOME/.claude.json 的 mcpServers（本项目里 HOME 是 CCWEB_CLAUDE_HOME）
+//   - 用户级：$HOME/.claude.json 的 mcpServers（本项目里 HOME 是 CODEXUI_CLAUDE_HOME）
 //   - 项目级：<工作区>/.mcp.json 的 mcpServers（跟随仓库，可入库共享）
 //
 // 而 `claude mcp add` 是交互式 CLI，本应用把 claude 当常驻子进程跑，没有终端给它。
@@ -25,7 +25,7 @@ import (
 	"strings"
 	"sync"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 作用域。与界面的「用户级 / 项目级」一一对应。
@@ -86,8 +86,8 @@ type Server struct {
 	AlwaysLoad bool              `json:"always_load,omitempty"`
 	Disabled   bool              `json:"disabled"`
 	ConfigPath string            `json:"config_path"`
-	// Builtin 表示这条服务由 ccweb 自己注册、由启动流程维护（目前只有自动化任务的
-	// ccweb）。它不是配置文件里的字段，也不由本包判定：网关列出结果时打标，
+	// Builtin 表示这条服务由 codexui 自己注册、由启动流程维护（目前只有自动化任务的
+	// codexui）。它不是配置文件里的字段，也不由本包判定：网关列出结果时打标，
 	// 界面据此不给「删除」按钮，DELETE 接口也拒绝——删了下次启动照样被写回，
 	// 中间那段时间只是白丢掉工具。
 	Builtin bool `json:"builtin,omitempty"`
@@ -124,7 +124,7 @@ type Manager struct {
 	mu sync.Mutex
 }
 
-// New 构造管理器。userConfig 通常是 <CCWEB_CLAUDE_HOME>/.claude.json；
+// New 构造管理器。userConfig 通常是 <CODEXUI_CLAUDE_HOME>/.claude.json；
 // disabledFile 是本应用自己的停用暂存（放在数据目录，不污染 claude 的配置）。
 func New(userConfig, disabledFile string) *Manager {
 	return &Manager{userConfig: userConfig, disabled: disabledFile}

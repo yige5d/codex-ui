@@ -1,4 +1,4 @@
-// Office（`mcp__ccweb-office__*`）与自动化任务（`mcp__ccweb__schedule_*`）的卡片。
+// Office（`mcp__codexui-office__*`）与自动化任务（`mcp__codexui__schedule_*`）的卡片。
 //
 // **为什么合并成一张**：这八个工具的结果都是「后端写给模型的一段说明 + 一个路径」，
 // 过程里读者要的只有两件事——「动的是哪个文件 / 哪条任务」和「成了没有」。

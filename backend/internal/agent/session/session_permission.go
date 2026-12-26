@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // PermissionReply 是一次审批的完整决定。

@@ -66,7 +66,7 @@ describe("ProcessGroup", () => {
         ts: 0,
         kind: "tool",
         toolUseId: "tu1",
-        name: "mcp__ccweb-web__web_search",
+        name: "mcp__codexui-web__web_search",
         input: { query: "来点新闻" },
       },
     ];

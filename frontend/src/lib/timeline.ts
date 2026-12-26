@@ -9,14 +9,14 @@ import type {
 
 /** 时间线 MCP 的五个工具名（与后端 `TimelineMCPServer` 对齐）。 */
 export const TIMELINE_TOOLS = {
-  tree: "mcp__ccweb-timeline__timeline_tree",
-  tasks: "mcp__ccweb-timeline__timeline_tasks",
-  pull: "mcp__ccweb-timeline__timeline_pull",
-  read: "mcp__ccweb-timeline__timeline_read",
-  reply: "mcp__ccweb-timeline__timeline_reply",
+  tree: "mcp__codexui-timeline__timeline_tree",
+  tasks: "mcp__codexui-timeline__timeline_tasks",
+  pull: "mcp__codexui-timeline__timeline_pull",
+  read: "mcp__codexui-timeline__timeline_read",
+  reply: "mcp__codexui-timeline__timeline_reply",
 } as const;
 
-export const TIMELINE_PREFIX = "mcp__ccweb-timeline__";
+export const TIMELINE_PREFIX = "mcp__codexui-timeline__";
 
 const STATUS_LABELS: Record<TimelineStatus, { zh: string; en: string }> = {
   pending: { zh: "待开始", en: "To do" },

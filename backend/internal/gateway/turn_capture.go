@@ -10,11 +10,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 	"strings"
 	"sync"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 文件工具改动的「改前内容」捕获（对齐 DSH workspace-changes 的 whole-file capture）。
@@ -285,7 +285,7 @@ func (s *Server) ObserveTurnFrame(sid, cliType string, raw json.RawMessage) {
 	}
 	if cliType == "user" {
 		// EnterWorktree / ExitWorktree 改变 CLI 当前目录时，同步会话的 CurrentCwd 并落盘，
-		// 这样进程被空闲回收或 ccweb 重启后，恢复时 --resume 仍指向转录真正所在的目录。
+		// 这样进程被空闲回收或 codexui 重启后，恢复时 --resume 仍指向转录真正所在的目录。
 		if cwd, ok := protocol.WorktreeCwdOf(raw); ok {
 			s.noteSessionCwdChange(sid, cwd)
 		}

@@ -4,11 +4,11 @@
 package manager
 
 import (
-	"ccweb/backend/internal/agent/process"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/agent/process"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/settings"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -25,30 +25,30 @@ var ErrTooMany = errors.New("manager: 常驻会话数已达上限，请先关闭
 
 // envConversationID 是我们注入给 claude 子进程的「当前对话 id」。
 //
-// 用途只有一个：`ccweb mcp-ccweb` 子进程靠它知道模型此刻在哪条对话里，从而支持
+// 用途只有一个：`codexui mcp-codexui` 子进程靠它知道模型此刻在哪条对话里，从而支持
 // 「把当前对话当自动化任务的执行位置」（`schedule_create` 的 target=current）。
-// 名字带 CCWEB_ 前缀，是因为它由本应用定义、不属于 CLI 的任何约定。
+// 名字带 CODEXUI_ 前缀，是因为它由本应用定义、不属于 CLI 的任何约定。
 //
-// **读它的地方（cmd/ccweb/mcpccweb.go）只做一件事**：把值原样当对话 id 用。
+// **读它的地方（cmd/codexui/mcpcodexui.go）只做一件事**：把值原样当对话 id 用。
 // 所以这里注入的必须与 `Info.ID` / 转录文件名 / conversations.json 是同一个值——
-// 中途 `/clear` 换了 id 的会话，进程里那份是旧的，`mcpccweb` 那边会顺着
+// 中途 `/clear` 换了 id 的会话，进程里那份是旧的，`mcpcodexui` 那边会顺着
 // `superseded_by` 墓碑走到新 id；走不到就**明确报错**，不会悄悄退回「新建对话」
 // （那等于把用户说的「这个对话」换成另一条）。
-const envConversationID = "CCWEB_CONVERSATION_ID"
+const envConversationID = "CODEXUI_CONVERSATION_ID"
 
-// envTodoWrite 告诉 `ccweb mcp-ccweb`：这条会话用内置增强 MCP 的 `todo_write`
+// envTodoWrite 告诉 `codexui mcp-codexui`：这条会话用内置增强 MCP 的 `todo_write`
 // 工具维护任务清单。由主进程在 spawn 时注入，只有「时间线没有接管任务清单且
-// ccweb MCP 已注册」的会话才带。
+// codexui MCP 已注册」的会话才带。
 //
-// 值与 cmd/ccweb/mcpccweb.go 的 envTodoWrite 相同；两条命令各自独立，不互相引用。
-const envTodoWrite = "CCWEB_TODO_WRITE"
+// 值与 cmd/codexui/mcpcodexui.go 的 envTodoWrite 相同；两条命令各自独立，不互相引用。
+const envTodoWrite = "CODEXUI_TODO_WRITE"
 
 // envSessionCWD 是我们注入给 claude 子进程的「当前会话工作区」。
 //
-// `ccweb mcp-image` 子进程靠它把生成的图片默认写到当前工作区（而不是 claude 拉起
-// MCP 时的某个未知 cwd），并把 output_path 限制在工作区内。与 CCWEB_CONVERSATION_ID
+// `codexui mcp-image` 子进程靠它把生成的图片默认写到当前工作区（而不是 claude 拉起
+// MCP 时的某个未知 cwd），并把 output_path 限制在工作区内。与 CODEXUI_CONVERSATION_ID
 // 同一条路：由主进程注入到 claude 的环境里，再被 stdio MCP 子进程继承。
-const envSessionCWD = "CCWEB_SESSION_CWD"
+const envSessionCWD = "CODEXUI_SESSION_CWD"
 
 // ModelRef 是「按哪一家 / 哪个模型 / 哪个推理强度起进程」。
 //
@@ -110,7 +110,7 @@ type Manager struct {
 	// 装配层接上（见 SetChatMCPConfig）：搜索被停用时返回空串 → 聊天模式零工具。
 	chatMCPConfig func() string
 	// envExtra 返回额外注入给 claude 子进程的环境变量（KEY=VALUE）。
-	// 目前用于当前对话是群聊机器人绑定时注入 CCWEB_GROUP_HISTORY_KEY。
+	// 目前用于当前对话是群聊机器人绑定时注入 CODEXUI_GROUP_HISTORY_KEY。
 	envExtra func(sessionID string) []string
 	// sessionEnv 是「只给这一次 spawn」的额外环境变量（键是会话 id）。
 	// 新对话的绑定要到投递返回后才写回，spawn 时按 id 反查绑定还查不到；由网关在
@@ -246,7 +246,7 @@ func (m *Manager) Rename(oldID, newID string) bool {
 // 将来的 nil 解引用都算）。以前 delete 与 close(done) 都写在 fn() 之后，panic 展开
 // 时两者都不执行 → `m.creating[key]` 永久残留 → 之后所有同 id / 同 cwd 的
 // Resume / StartFresh / Ensure 都卡在 `<-prev.done` 上（没有超时），HTTP 请求永久
-// 挂起，该 id 再也起不来进程，只能重启 ccweb。
+// 挂起，该 id 再也起不来进程，只能重启 codexui。
 //
 // panic 本身照旧向上抛（那是编程错误，不该被吞），但走到这里的等待者会被放行、
 // 拿到零值 Info 与 errCreatePanicked。
@@ -664,7 +664,7 @@ func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, perm
 		permissionMode = cfgSet.StoredDefaultPermissionMode(sandboxEnabled)
 	}
 	if permissionMode == "" {
-		// 设置里从没设过：还有 `CCWEB_PERMISSION_MODE` 这一层（README 里列着它），
+		// 设置里从没设过：还有 `CODEXUI_PERMISSION_MODE` 这一层（README 里列着它），
 		// 再没有才落到该套的内置默认。
 		permissionMode = m.cfg.PermissionMode
 	}
@@ -783,14 +783,14 @@ func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, perm
 	}
 	// 任务清单：优先用内置增强 MCP 的 alwaysLoad `todo_write`（CLI 内置的 Tasks API
 	// 是延迟加载的，模型只看到裸名字、几乎不会主动用；那一套已被 sessionToolRules
-	// 放进 deny，避免两套清单并存）。ccweb MCP 不可用时才回退 CLI 内置任务工具：
+	// 放进 deny，避免两套清单并存）。codexui MCP 不可用时才回退 CLI 内置任务工具：
 	// `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` 只开能力、不改行为，旧版本不认识它会忽略。
 	if mcpTodoWrite {
 		env = append(env, envTodoWrite+"=1")
 	} else if !taskToolsBlocked(denyTools) {
 		env = append(env, "CLAUDE_CODE_ENABLE_TODO_TOOLS=1")
 	}
-	// 这条会话的对话 id，给 `ccweb mcp-ccweb` 子进程认「当前对话」用：
+	// 这条会话的对话 id，给 `codexui mcp-codexui` 子进程认「当前对话」用：
 	// 自动化任务要支持「把当前对话当执行位置」，而模型调 schedule_create 时
 	// 只有它知道自己在哪条对话里。
 	//

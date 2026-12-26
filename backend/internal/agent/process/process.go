@@ -5,7 +5,7 @@
 package process
 
 import (
-	"ccweb/backend/internal/envpath"
+	"codexui/backend/internal/envpath"
 	"encoding/json"
 	"strings"
 )
@@ -64,7 +64,7 @@ type Options struct {
 	// 切过去之后才自动放行。
 	AllowBypassPermissions bool
 	// AllowedTools 是**本会话预先放行**的工具名（跳过审批面板）。内置搜索注册后
-	// 用它让模型直接调 mcp__ccweb-web__web_search，不必每搜一次弹一次审批。
+	// 用它让模型直接调 mcp__codexui-web__web_search，不必每搜一次弹一次审批。
 	AllowedTools []string
 	// DisallowedTools 是**本会话禁用**的工具名。内置搜索注册后用它挡掉 claude 自带的
 	// WebSearch/WebFetch：这两个在自建中转下走服务端工具，通常调不通，却会以裸名字
@@ -81,7 +81,7 @@ type Options struct {
 	//
 	// 与本项目其它能力的关系（**界面上不挂提示条**，能力面写在模式菜单的描述里，
 	// 见根 AGENTS.md 坑库 docs/pitfalls/session-modes.md（4.24）；这里只是给改代码的人看清楚代价）：
-	//   - 内置搜索 / 内置增强 / 内置浏览器（三个 `ccweb-*` MCP 服务）全部不可用；
+	//   - 内置搜索 / 内置增强 / 内置浏览器（三个 `codexui-*` MCP 服务）全部不可用；
 	//   - `--allowedTools` 里那些 MCP 工具名仍然照传不误，只是没有对应服务，不会报错；
 	//   - 任务清单工具（TaskCreate…）**加不回来**：`--bare` 的集合是封闭的，
 	//     `--tools`/`--allowedTools` 都补不进去（实测）；
@@ -140,7 +140,7 @@ type Options struct {
 	// **它管的是「我们起的这条会话」**。同一个值还会被写进 claude 的用户级
 	// settings.json（gateway 的 applyUserRetention），那份管的是用户在终端里
 	// 自己跑的 `claude`——sweep 是全局的，两条路必须说同一个数，否则终端那次
-	// 会按 CLI 默认的 30 天把 ccweb 的转录一起删掉。
+	// 会按 CLI 默认的 30 天把 codexui 的转录一起删掉。
 	CleanupPeriodDays int
 	// CommitAttribution 为 false 时把 claude 的 `attribution` 关掉（提交不带
 	// `Co-Authored-By`，PR 描述不带署名文案）。
@@ -159,7 +159,7 @@ type Options struct {
 //
 // 为什么需要：`--bare` 下 MCP 服务的 `instructions` **不会**被并进系统提示词
 // （实测 2.1.337：同一份配置，非 bare 有 `# MCP Server Instructions` 一段、
-// bare 整段消失）。`ccweb-web` 的 `webInstructions` 说的那几件事（顶替了内置
+// bare 整段消失）。`codexui-web` 的 `webInstructions` 说的那几件事（顶替了内置
 // WebSearch、免费档的证据等级、抓不动时换浏览器）会一起丢。
 //
 // 只写「不说就会做错」的约定，不写功能介绍（工具描述里已有）：

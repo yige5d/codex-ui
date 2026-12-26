@@ -1,8 +1,8 @@
 package manager
 
 import (
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/settings"
 	"fmt"
 	"sort"
 	"time"

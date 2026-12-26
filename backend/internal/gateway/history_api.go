@@ -1,8 +1,8 @@
 package gateway
 
 import (
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
 	"encoding/json"
 	"errors"
 	"fmt"

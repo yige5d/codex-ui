@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/gitctl"
 )
 
 func initTurnChangesRepo(t *testing.T, dir string) {
@@ -201,7 +201,7 @@ func TestTurnChangesFollowsSessionIDReplaceAndSurvivesCloseAndRestart(t *testing
 	if body := getTurnChanges(t, srv, "new-id"); !body.Available || body.Changes == nil || body.Changes.Total != 1 {
 		t.Fatalf("会话关闭后改动卡信息丢了: %+v", body)
 	}
-	// 整个 ccweb 进程重启（内存表清空）之后仍从磁盘恢复同一份答案。
+	// 整个 codexui 进程重启（内存表清空）之后仍从磁盘恢复同一份答案。
 	fresh := New(srv.d, nil)
 	if body := getTurnChanges(t, fresh, "new-id"); !body.Available || body.Changes == nil || body.Changes.Total != 1 {
 		t.Fatalf("重启后改动卡信息丢了: %+v", body)

@@ -36,7 +36,7 @@ describe("InjectGroup：至多三行", () => {
     const items = [
       item({ id: "a", injectType: "environment" }),
       item({ id: "b", injectType: "model" }),
-      item({ id: "c", injectType: "mcp_instructions_delta", names: ["ccweb-browser"], row: 8 }),
+      item({ id: "c", injectType: "mcp_instructions_delta", names: ["codexui-browser"], row: 8 }),
       item({ id: "d", injectType: "skill_listing" }),
       item({ id: "e", injectType: "instructions", names: ["/w/AGENTS.md"], row: 11 }),
       item({ id: "f", injectType: "agent_listing_delta", names: ["claude"] }),
@@ -135,7 +135,7 @@ describe("展开后只显示正文块", () => {
     vi.mocked(apiFetch).mockResolvedValue({
       row: 8,
       type: "mcp_instructions_delta",
-      text: "<system-reminder>\n# MCP Server Instructions\n\n## ccweb\n\n正文\n</system-reminder>",
+      text: "<system-reminder>\n# MCP Server Instructions\n\n## codexui\n\n正文\n</system-reminder>",
     });
     render(<InjectGroup items={[item({ injectType: "mcp_instructions_delta", row: 8 })]} sessionId="s1" />);
     fireEvent.click(screen.getByRole("button"));

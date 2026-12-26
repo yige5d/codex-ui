@@ -679,7 +679,7 @@ describe("页内查找命中（beforematch）也解除跟随", () => {
 
 // 原生 `scrollend`：滚动真停下来时收尾。
 //
-// 测试里 jsdom 声称支持却从不派发它，所以 `test-setup.ts` 把 `__ccwebNoScrollEnd`
+// 测试里 jsdom 声称支持却从不派发它，所以 `test-setup.ts` 把 `__codexuiNoScrollEnd`
 // 打开、让所有用例走 150ms 定时器那条退化路径。这个用例显式打开原生路径，验证
 // **组件真的据此收尾**：锚点刷新（`captureAnchor`）只在收尾时发生，而它决定了
 // 「收起一段内容后读者的视线还在不在原处」——用那个可观察后果来断言，
@@ -689,8 +689,8 @@ describe("原生 scrollend 收尾", () => {
   const r1: Item = { id: "r1", seq: 1, ts: 0, kind: "assistant", text: "回答", streaming: false };
 
   it("打开原生路径后，scrollend 会刷新锚点（收起内容时视线仍被钉住）", async () => {
-    const g = globalThis as { __ccwebNoScrollEnd?: boolean };
-    g.__ccwebNoScrollEnd = false;
+    const g = globalThis as { __codexuiNoScrollEnd?: boolean };
+    g.__codexuiNoScrollEnd = false;
     try {
       const { rerender } = render(<MessageList items={[q1, r1]} resetKey="se" />);
       const el = screen.getByTestId("message-scroller");
@@ -727,7 +727,7 @@ describe("原生 scrollend 收尾", () => {
       // 锚点已在 scrollend 时刷新过 → 视线跟着上移 400。
       expect(el.scrollTop).toBe(400);
     } finally {
-      g.__ccwebNoScrollEnd = true;
+      g.__codexuiNoScrollEnd = true;
     }
   });
 });

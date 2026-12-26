@@ -5,7 +5,7 @@
 ## 常驻会话数（设置 → CLI 的「常驻会话数」）
 
 - **这是设置项，不是环境变量**（`settings.MaxSessions`，默认 8，范围 **6–12**，
-  界面步进 **2**）：原来的 `CCWEB_MAX_SESSIONS` 已删除。与「TCP 端口 = 设置项」、
+  界面步进 **2**）：原来的 `CODEXUI_MAX_SESSIONS` 已删除。与「TCP 端口 = 设置项」、
   空闲回收同一条规矩——两处都能配只会让人猜哪个先生效。
 - **它在 `manager.createWith` 里现读**（`settings.Store.MaxSessions()` → `manager.maxSessions()`），
   不是启动快照：改完对下一次新建会话生效。`store` 为 nil（单测装配）时才回落到
@@ -20,7 +20,7 @@
 
 - **这是设置项，不是环境变量**（`settings.IdleMinutes`，默认 10，范围 **5–60** 分钟，
   界面步进 **5** 分钟）：与「TCP 端口 = 设置项」同一条规矩，**不要**再加
-  `CCWEB_IDLE_TIMEOUT` 之类的环境变量——两处都能配只会让人猜哪个先生效，
+  `CODEXUI_IDLE_TIMEOUT` 之类的环境变量——两处都能配只会让人猜哪个先生效，
   而且启动快照改了要重启才生效，与界面上的即时性自相矛盾。
 - **步进只约束界面，不做后端校验**：`settings.StepIdleMinutes` 只用于 ± 按钮，
   手改配置文件写 7 分钟仍然有效（回收本来就按分钟算）。前端 `bumpIdle` 是

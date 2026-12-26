@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 func TestListForViewerShortTTLCache(t *testing.T) {

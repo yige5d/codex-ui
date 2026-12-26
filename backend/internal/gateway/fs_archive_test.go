@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/fsapi"
+	"codexui/backend/internal/fsapi"
 )
 
 func postArchiveJob(t *testing.T, srv *Server, cwd, path string) *httptest.ResponseRecorder {

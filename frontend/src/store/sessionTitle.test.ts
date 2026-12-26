@@ -90,7 +90,7 @@ describe("conversation.worktree（工作树语义化改名）", () => {
     useAppStore.setState({
       activeId: SID,
       conversations: [
-        { id: SID, cwd: "/repo/.claude/worktrees/ccweb-15b93e8a", title: "修复登录", messages: 1, worktree: { path: "/repo/.claude/worktrees/ccweb-15b93e8a", branch: "ccweb/15b93e8a", source_cwd: "/repo" } },
+        { id: SID, cwd: "/repo/.claude/worktrees/codexui-15b93e8a", title: "修复登录", messages: 1, worktree: { path: "/repo/.claude/worktrees/codexui-15b93e8a", branch: "codexui/15b93e8a", source_cwd: "/repo" } },
       ] as never,
       workspaces: [],
       sessions: [],
@@ -103,10 +103,10 @@ describe("conversation.worktree（工作树语义化改名）", () => {
   it("只更新该行的 worktree.branch，不动 path", () => {
     useAppStore.getState().applyEvent("", {
       kind: "conversation.worktree",
-      data: { id: SID, worktree_branch: "ccweb/fix-login" },
+      data: { id: SID, worktree_branch: "codexui/fix-login" },
     });
     const wt = useAppStore.getState().conversations[0]?.worktree;
-    expect(wt?.branch).toBe("ccweb/fix-login");
-    expect(wt?.path).toBe("/repo/.claude/worktrees/ccweb-15b93e8a");
+    expect(wt?.branch).toBe("codexui/fix-login");
+    expect(wt?.path).toBe("/repo/.claude/worktrees/codexui-15b93e8a");
   });
 });

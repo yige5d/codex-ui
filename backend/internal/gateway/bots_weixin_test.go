@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // 微信的扫码登录接口：参数校验与「没有这个登录会话」的报错要能落到对应的状态码。

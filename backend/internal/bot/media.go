@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // 入站媒体的默认上限（与 dsh 的 `media.maxBytes` / `media.maxItems` 同一组数字）。

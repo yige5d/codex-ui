@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
 )
 
 // 列表必须带上「这条对话有几条审批挂起」（`pending`）。

@@ -5,14 +5,14 @@
 #   make test            # 后端 go test + 前端 vitest
 #   make clean           # 清理产物（并把 embed 里的占位 index.html 还原）
 #
-# 部署约定：只部署 ccweb 本身；claude 由「设置 → 部署」按版本下载到数据目录，
+# 部署约定：只部署 codexui 本身；claude 由「设置 → 部署」按版本下载到数据目录，
 # 不再随包分发、也不回退 PATH。服务只监听 unix socket，由网关按 baseurl 前缀反代。
 
 ROOT     := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 BACKEND  := $(ROOT)/backend
 FRONTEND := $(ROOT)/frontend
 EMBED    := $(BACKEND)/internal/webui/embed
-OUT      := $(ROOT)/bin/ccweb
+OUT      := $(ROOT)/bin/codexui
 
 V        ?= 1.0.0
 
@@ -23,13 +23,18 @@ export GOCACHE GOMODCACHE
 export GOFLAGS := -buildvcs=false
 export npm_config_cache ?= $(ROOT)/.npmcache
 # 由 `make diag` 设置：让 vite 产出不压缩 + sourcemap 的取证版（见该目标）。
-CCWEB_DIAG_BUILD ?=
+CODEXUI_DIAG_BUILD ?=
 
 # node 环境：前端构建与 vitest 都要 node/npm。飞牛把依赖应用注入 PATH，这里再补一次
 # 兜底（`make` 可能跑在极简 shell 里）。这份 Makefile 只用于本机开发，不进产物；
 # 换 nodejs 版本时改这一行，或 `make NODE_BIN=/path/to/bin test` 覆盖。
-NODE_BIN ?= /var/apps/nodejs_v24/target/bin
-export PATH := $(NODE_BIN):$(PATH)
+NODE_BIN ?= $(shell dirname "$$(command -v node 2>/dev/null)" 2>/dev/null)
+ifeq ($(strip $(NODE_BIN)),)
+NODE_BIN := /var/apps/nodejs_v24/target/bin
+endif
+# Go 环境：优先用工作区本地的 .toolchain/go，其次 PATH 上的 go。
+GO_BIN ?= $(shell if [ -x "$(ROOT)/.toolchain/go/bin/go" ]; then echo "$(ROOT)/.toolchain/go/bin/go"; else command -v go || echo go; fi)
+export PATH := $(NODE_BIN):$(dir $(GO_BIN)):$(PATH)
 
 .PHONY: all dev release diag build frontend test test-backend test-frontend vet fmt clean
 
@@ -45,7 +50,7 @@ release: ## 发布构建
 
 # 取证版：**只用于排障，不要发布**。
 #
-# `CCWEB_DIAG_BUILD=1` 让 vite 不压缩、保留函数名并生成 sourcemap，**并把 React 换成
+# `CODEXUI_DIAG_BUILD=1` 让 vite 不压缩、保留函数名并生成 sourcemap，**并把 React 换成
 # 开发构建**——只关掉我们自己的压缩是不够的：react-dom 按 `process.env.NODE_ENV` 二选一
 # 引入，正式构建里打进包的永远是 production 版，错误文案仍是那句不可读的
 # `Minified React error #185`。开发版才带「useEffect 依赖每次都变」的告警与真组件名。
@@ -56,14 +61,14 @@ release: ## 发布构建
 #   - `.map` 里是完整源码，且后端把 `assets/*` 的缓存设成 immutable 一年——
 #     任何能访问前端的人都能下到它。拿到栈之后立刻重新 `make release` 覆盖掉。
 diag: ## 取证版构建（不压缩 + sourcemap + React 开发构建，别发布）
-	$(MAKE) build LDFLAGS="-X main.version=$(V)-diag" CCWEB_DIAG_BUILD=1
+	$(MAKE) build LDFLAGS="-X main.version=$(V)-diag" CODEXUI_DIAG_BUILD=1
 
 frontend:
 	@echo "==> 构建前端"
-	# CCWEB_VERSION 传给 vite：诊断块里要能回答「跑的是哪个版本、哪一次构建」
+	# CODEXUI_VERSION 传给 vite：诊断块里要能回答「跑的是哪个版本、哪一次构建」
 	# （见 frontend/index.html 的 diagnose）。正式包里它是 `make release V=x.y.z`
 	# 的那个版本号，不用再单独维护一份。
-	cd "$(FRONTEND)" && npm install --no-audit --no-fund && CCWEB_DIAG_BUILD="$(CCWEB_DIAG_BUILD)" CCWEB_VERSION="$(V)" npm run build
+	cd "$(FRONTEND)" && npm install --no-audit --no-fund && CODEXUI_DIAG_BUILD="$(CODEXUI_DIAG_BUILD)" CODEXUI_VERSION="$(V)" npm run build
 
 build: frontend
 	@echo "==> 拷贝前端产物到 embed"
@@ -74,7 +79,7 @@ build: frontend
 	cp -r "$(FRONTEND)"/dist/. "$(EMBED)"/
 	@echo "==> 编译后端"
 	mkdir -p "$(GOCACHE)" "$(GOMODCACHE)" "$(ROOT)/bin"
-	cd "$(BACKEND)" && go build -trimpath -ldflags "$(LDFLAGS)" -o "$(OUT)" ./cmd/ccweb
+	cd "$(BACKEND)" && "$(GO_BIN)" build -trimpath -ldflags "$(LDFLAGS)" -o "$(OUT)" ./cmd/codexui
 	@echo "==> 完成：$(OUT)"
 	@ls -lh "$(OUT)"
 
@@ -92,19 +97,19 @@ test:
 	exit $$rc
 
 test-backend:
-	cd "$(BACKEND)" && go test -timeout 120s ./...
+	cd "$(BACKEND)" && "$(GO_BIN)" test -timeout 120s ./...
 
 test-frontend:
 	cd "$(FRONTEND)" && npx vitest run
 
 vet:
-	cd "$(BACKEND)" && go vet ./...
+	cd "$(BACKEND)" && "$(GO_BIN)" vet ./...
 
 fmt:
-	cd "$(BACKEND)" && gofmt -w .
+	cd "$(BACKEND)" && "$$(dirname "$(GO_BIN)")/gofmt" -w .
 
 clean:
-	# 只删构建产物 ccweb；bin/ 里还可能有部署时放进来的 claude，不能整目录删。
+	# 只删构建产物 codexui；bin/ 里还可能有部署时放进来的 claude，不能整目录删。
 	rm -f "$(OUT)"
 	rm -rf "$(EMBED)/assets"
 	rm -f "$(EMBED)/index.html"

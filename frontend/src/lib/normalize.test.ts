@@ -729,10 +729,10 @@ describe("tool_result 里的图片", () => {
 
   // 与用户气泡同一个坑：回放时 `data` 是空串，只认 data 的话所有工具卡片里的图
   // 在刷新之后都会消失（实时流里看得见、刷新就没了）。
-  it("外置的工具结果图片（data 为空 + ccweb_sha256）仍然认出来", () => {
+  it("外置的工具结果图片（data 为空 + codexui_sha256）仍然认出来", () => {
     const ref = "b".repeat(64);
     const images = imagesOfContent([
-      { type: "image", source: { type: "base64", media_type: "image/png", data: "", ccweb_sha256: ref } },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "", codexui_sha256: ref } },
     ]);
     expect(images).toHaveLength(1);
     expect(images[0].ref).toBe(ref);
@@ -788,10 +788,10 @@ describe("附件回放", () => {
     expect(user.images?.[0].mediaType).toBe("image/jpeg");
   });
 
-  // 转录回放时后端把图片外置了（`data` 清空 + `ccweb_sha256`，见 backend
+  // 转录回放时后端把图片外置了（`data` 清空 + `codexui_sha256`，见 backend
   // `history/images.go`）。**判据必须是「有 ref」而不是「data 非空」**：后者在回放里
   // 恒为空，按它判会让用户发过的截图在刷新之后全部消失。
-  it("外置图片（data 为空 + ccweb_sha256）仍然进 item.images，并带上 ref", () => {
+  it("外置图片（data 为空 + codexui_sha256）仍然进 item.images，并带上 ref", () => {
     const ref = "a".repeat(64);
     const items = applyCLI([], {
       type: "user",
@@ -799,7 +799,7 @@ describe("附件回放", () => {
         role: "user",
         content: [
           { type: "text", text: "看图" },
-          { type: "image", source: { type: "base64", media_type: "image/png", data: "", ccweb_sha256: ref } },
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "", codexui_sha256: ref } },
         ],
       },
     });
@@ -1302,7 +1302,7 @@ describe("子代理任务事件", () => {
         role: "assistant",
         content: [{
           type: "tool_use", id: "tu_bg", name: "Bash",
-          input: { command: "bin/ccweb --debug", description: "后台启动服务", run_in_background: true },
+          input: { command: "bin/codexui --debug", description: "后台启动服务", run_in_background: true },
         }],
       },
     }, 1300);
@@ -1804,14 +1804,14 @@ describe("子代理任务事件", () => {
 
     it("被挪到后台的 MCP 调用不是子代理（无 task_type）", () => {
       const items = runWithNotification(
-        "mcp__ccweb-web__web_fetch",
+        "mcp__codexui-web__web_fetch",
         { url: "https://example.com" },
-        'MCP tool "ccweb-web/web_fetch" was moved to the background as task task1',
-        "MCP task task1 (ccweb-web/web_fetch) completed.",
+        'MCP tool "codexui-web/web_fetch" was moved to the background as task task1',
+        "MCP task task1 (codexui-web/web_fetch) completed.",
       );
       const wake = items.find((it) => it.kind === "wake") as Extract<Item, { kind: "wake" }>;
       // 角色词是「MCP 调用」，不是子代理——它没有对话可看
-      expect(wakeLabel(wake)).toBe("MCP 调用「ccweb-web/web_fetch」已完成");
+      expect(wakeLabel(wake)).toBe("MCP 调用「codexui-web/web_fetch」已完成");
       // **而且不能出现在子代理列表里**（与标签同一个判据）
       expect(subagentsOnly(items)).toEqual([]);
     });
@@ -1863,13 +1863,13 @@ describe("子代理任务事件", () => {
     // 少了这一档，同一条任务实时只剩一句「已完成」、刷新之后才出现名字。
     it("MCP 任务的实时 summary 为空时，仍给出与回放同形的模板", () => {
       const items = runWithNotification(
-        "mcp__ccweb-web__web_fetch",
+        "mcp__codexui-web__web_fetch",
         { url: "https://example.com" },
-        'MCP tool "ccweb-web/web_fetch" was moved to the background as task task1',
+        'MCP tool "codexui-web/web_fetch" was moved to the background as task task1',
         "",
       );
       const wake = items.find((it) => it.kind === "wake") as Extract<Item, { kind: "wake" }>;
-      expect(wakeLabel(wake)).toBe("MCP 调用「ccweb-web/web_fetch」已完成");
+      expect(wakeLabel(wake)).toBe("MCP 调用「codexui-web/web_fetch」已完成");
     });
 
     // **状态词表实时与回放必须是同一张**：后台命令被 TaskStop 杀掉时实时帧给的是
@@ -3925,7 +3925,7 @@ describe("system 消息里的可显示状态", () => {
   it("判定器返回非法 JSON 时，正文说人话、原始 zod 报错只进 title", () => {
     // 回归（实测截图）：正文里摊着 `Schema validation failed: [{"expected":"boolean",
     // "path":["ok"],"message":"Invalid input: expected boolean, received undefined"}]`，
-    // 用户只会以为 ccweb 坏了。全库 8 次都出现在设了目标的会话里，但措辞不能断言
+    // 用户只会以为 codexui 坏了。全库 8 次都出现在设了目标的会话里，但措辞不能断言
     // 一定是 goal（用户自配的 prompt Stop hook 形态相同）。
     const raw =
       'Schema validation failed: [\n  {\n    "expected": "boolean",\n    "code": "invalid_type",\n' +
@@ -3954,7 +3954,7 @@ describe("system 消息里的可显示状态", () => {
     expect((items[0] as { title?: string }).title).toBeUndefined();
   });
 
-  // 模型回退在 ccweb 里已经用 CLAUDE_CODE_NO_MODEL_FALLBACK 关掉了，但旧版本 /
+  // 模型回退在 codexui 里已经用 CLAUDE_CODE_NO_MODEL_FALLBACK 关掉了，但旧版本 /
   // 环境变量失效时仍可能收到这条：它的 content 是 CLI 写好的入话，照常显示。
   it("model_fallback 的 content 照常显示", () => {
     const items = applyCLI([], {

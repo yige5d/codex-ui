@@ -29,13 +29,13 @@
 ## 自定义运行时：模型备货 + 审批注册，面板只展示与删除
 
 - **下载绝不放在主进程**：模型用 Bash 下载、解压、`npm install` / `uv pip install`（都在 claude 命令沙箱与权限审批里跑），
-  备货到暂存目录（如 `/tmp/ccweb-rt-<name>/payload`），再调 `runtime_register` 落位。**不要给主进程加「帮模型下载」接口**。
-- **`runtime_register` 绝不预放行**（不进 `gateway.ccwebAllowedTools`）：它会往数据目录写可执行文件并改变后续会话 PATH，
+  备货到暂存目录（如 `/tmp/codexui-rt-<name>/payload`），再调 `runtime_register` 落位。**不要给主进程加「帮模型下载」接口**。
+- **`runtime_register` 绝不预放行**（不进 `gateway.codexuiAllowedTools`）：它会往数据目录写可执行文件并改变后续会话 PATH，
   必须走 `can_use_tool` 审批卡让用户看到来源、版本与 bin 名。`runtime_list` 只读，预放行。
-  `EnsureCcwebMCP` 给子进程注入了 `CCWEB_ADMIN_SOCK` / `CCWEB_AUTH_TOKEN` / `CCWEB_BASEURL` 与 `CCWEB_RUNTIME_DIR`，
+  `EnsureCodexuiMCP` 给子进程注入了 `CODEXUI_ADMIN_SOCK` / `CODEXUI_AUTH_TOKEN` / `CODEXUI_BASEURL` 与 `CODEXUI_RUNTIME_DIR`，
   内部 RPC（`/api/internal/runtimes/list|register`）**只接受 `authz.ChannelUnix`**（同时挂 `s.authed`），TCP 通道一律 403。
 - **模型备货规范（写在 `runtimeRegisterHint` 里，改了要同步这两处口径）**：
-  - 不要直接写 ccweb 运行时目录（Bash 沙箱里它是只读的）；npm/uv 缓存要重定向到 `/tmp`（HOME 只读）；
+  - 不要直接写 codexui 运行时目录（Bash 沙箱里它是只读的）；npm/uv 缓存要重定向到 `/tmp`（HOME 只读）；
   - npm / pypi 用托管 Node 的 npm 与托管 uv，钉精确版本，pypi 装在**自己的 venv** 里，绝不污染 `office-venv`；
   - staging 里先验证能跑再注册。`runtime_register` 只复制 `staging_dir` 到 `custom/<name>/<version>/`，
     **绝不删除模型传来的 staging 目录**（万一模型误传工作区目录，删了就不可逆）。
@@ -51,7 +51,7 @@
 
 ## runtime_list / runtime_register 的专属卡片与审批渲染
 
-- **两张工具卡**：`RuntimeCards.tsx`（`ToolCardHost` 按全名 `mcp__ccweb__runtime_list` / `runtime_register` 注册），
+- **两张工具卡**：`RuntimeCards.tsx`（`ToolCardHost` 按全名 `mcp__codexui__runtime_list` / `runtime_register` 注册），
   解析在 `lib/runtimeTools.ts`（纯函数）。改 `mcpruntime.go` 回包文案格式时 `parseRuntimeRegisterResult` 正则要同步，
   但它有兜底（解析失败退回原文，绝不会渲染空白）。
 - **审批卡正文**：`describeToolInput` 按入参形状渲染，`runtime_register` 的 `bins` 嵌套数组默认会摊成一大块 JSON；

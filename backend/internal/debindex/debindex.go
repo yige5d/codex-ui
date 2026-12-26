@@ -2,7 +2,7 @@
 // 文件名与 SHA-256 是什么」，并提供 dpkg 的版本比较规则。
 //
 // 为什么需要它：bubblewrap（命令沙箱依赖）与 fonts-noto-cjk（中文字体）都是 Debian 包，
-// 以前把版本号与 SHA-256 写死在代码里，升级只能跟着 ccweb 发版。索引里本来就带
+// 以前把版本号与 SHA-256 写死在代码里，升级只能跟着 codexui 发版。索引里本来就带
 // Version / Filename / SHA256，解绑后安装与更新都能按线上最新版走，且仍有摘要校验。
 package debindex
 

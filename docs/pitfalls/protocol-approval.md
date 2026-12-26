@@ -103,8 +103,8 @@
   「对话框里已选中的」，我们本地的预选它根本拿不到；预选只会让人以为「已经答了」。
 - **`askUserQuestionTimeout` 只提示、不改**：默认 `never`（v2.1.200 起，2.1.198/199 曾短暂默认 60s），
   取值 `60s` / `5m` / `10m`，**只在用户级 settings 生效**。后端读
-  `$CCWEB_CLAUDE_HOME/.claude/settings.json` 的同名顶层键，经 `/api/info` 的
-  `ask_question_timeout` 给前端，卡片上提示「不回答的话 CLI 到点会自己收尾」；ccweb 不替用户改设置。
+  `$CODEXUI_CLAUDE_HOME/.claude/settings.json` 的同名顶层键，经 `/api/info` 的
+  `ask_question_timeout` 给前端，卡片上提示「不回答的话 CLI 到点会自己收尾」；codexui 不替用户改设置。
   它在 stream-json 路径上到底会不会触发、超时用什么答案结算**都未实测**，别当已知行为用。
 - **子代理不能提问**（官方限制），卡片因此不处理 agent 归属；`dontAsk`（不询问）模式下
   `canUseTool` 不被调用，提问到不了前端，模型会自己往下走。

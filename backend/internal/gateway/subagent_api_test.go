@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/history"
 )
 
 func TestSessionTaskValidatesInput(t *testing.T) {

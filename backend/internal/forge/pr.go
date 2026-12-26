@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 // Provider 按 PRRef.Forge（github / gitlab）对应到各自的托管 CLI 运行。

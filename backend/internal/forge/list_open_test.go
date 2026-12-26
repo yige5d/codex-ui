@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
+	"codexui/backend/internal/clitool"
 )
 
 func TestListOpenByRepoWithFakeGH(t *testing.T) {

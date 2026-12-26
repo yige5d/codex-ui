@@ -7,14 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/project"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/translate"
-	"ccweb/backend/internal/webui"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/project"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/translate"
+	"codexui/backend/internal/webui"
 )
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +226,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var createdWorktree *conversation.WorktreeRecord
-	// 带工作树新建时先定好会话 UUID：自动分支名取它的前 8 位（ccweb/<short8>），
+	// 带工作树新建时先定好会话 UUID：自动分支名取它的前 8 位（codexui/<short8>），
 	// 工作树分支于是能直接追溯到对话 id；随后用 StartFreshWithModel 以同一个 id 起新会话
 	//（与 CreateWithModel 内部行为一致，都是 --session-id <uuid>，不破坏约定 16 的稳定 id）。
 	newSessionID := ""

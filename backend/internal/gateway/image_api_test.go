@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/settings"
 )
 
 func configureImageModel(t *testing.T, srv *Server) {
@@ -35,7 +35,7 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 		t.Fatalf("未配置时 EnsureImageMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, ImageMCPServer); err == nil {
-		t.Fatal("默认停用：没选生图模型不应注册 ccweb-image")
+		t.Fatal("默认停用：没选生图模型不应注册 codexui-image")
 	}
 
 	configureImageModel(t, srv)
@@ -52,7 +52,7 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 	if !got.AlwaysLoad {
 		t.Fatal("内置生图必须 alwaysLoad")
 	}
-	if got.Env["CCWEB_DATA_DIR"] != srv.d.Cfg.DataDir {
+	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)
 	}
 	if !isBuiltinMcp(mcp.ScopeUser, ImageMCPServer) {
@@ -79,7 +79,7 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 		t.Fatalf("清除后 EnsureImageMCP: %v", err)
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, ImageMCPServer); err == nil {
-		t.Fatal("清除生图模型后不应残留 ccweb-image")
+		t.Fatal("清除生图模型后不应残留 codexui-image")
 	}
 }
 
@@ -101,7 +101,7 @@ func TestPutSettingsSyncsImageMCP(t *testing.T) {
 	}
 	got, err := srv.d.Mcp.Find("", mcp.ScopeUser, ImageMCPServer)
 	if err != nil || got.Disabled {
-		t.Fatalf("保存生图模型后应注册 ccweb-image: err=%v got=%+v", err, got)
+		t.Fatalf("保存生图模型后应注册 codexui-image: err=%v got=%+v", err, got)
 	}
 
 	// 清空选择 → 立刻摘掉。
@@ -111,7 +111,7 @@ func TestPutSettingsSyncsImageMCP(t *testing.T) {
 		t.Fatalf("清空 PUT = %d: %s", rec.Code, rec.Body.String())
 	}
 	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, ImageMCPServer); err == nil {
-		t.Fatal("清空生图模型后应立刻摘除 ccweb-image")
+		t.Fatal("清空生图模型后应立刻摘除 codexui-image")
 	}
 
 	// 不在已添加列表里的模型：400，不落盘。
@@ -124,7 +124,7 @@ func TestPutSettingsSyncsImageMCP(t *testing.T) {
 
 func TestImageToolRules(t *testing.T) {
 	rules := ImageToolRules()
-	if len(rules) != 2 || rules[0] != "mcp__ccweb-image__generate_image" || rules[1] != "mcp__ccweb-image__edit_image" {
+	if len(rules) != 2 || rules[0] != "mcp__codexui-image__generate_image" || rules[1] != "mcp__codexui-image__edit_image" {
 		t.Fatalf("工具规则 = %v", rules)
 	}
 	allow, _ := SessionToolRules([]mcp.Server{{Name: ImageMCPServer, Scope: mcp.ScopeUser}})

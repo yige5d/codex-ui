@@ -75,7 +75,7 @@ describe("ModePicker", () => {
     expect(useAppStore.getState().newChatMode).toBe("minimal");
     // 设置页里的默认档不能被它顺手改掉（用户没有表达那个意思）。
     expect(sessionModePref()).toBe("standard");
-    expect(localStorage.getItem("ccweb-session-mode")).toBeNull();
+    expect(localStorage.getItem("codexui-session-mode")).toBeNull();
     expect(screen.getByRole("button", { name: "会话模式" })).toHaveTextContent("极简模式");
   });
 
@@ -109,7 +109,7 @@ describe("ModePicker", () => {
 
     expect(useAppStore.getState().newChatMode).toBe("chat");
     expect(sessionModePref()).toBe("standard");
-    expect(localStorage.getItem("ccweb-session-mode")).toBeNull();
+    expect(localStorage.getItem("codexui-session-mode")).toBeNull();
     expect(screen.getByRole("button", { name: "会话模式" })).toHaveTextContent("聊天模式");
 
     fireEvent.click(screen.getByRole("button", { name: "会话模式" }));

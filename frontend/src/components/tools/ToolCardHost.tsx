@@ -190,7 +190,7 @@ const registry: Record<string, ToolRegistration> = {
   MultiEdit: { icon: IconWrench, title: (item, t) => toolCallTitle(item.name, t), Card: MultiEditCard, Body: MultiEditBody },
   // 笔记本：“编辑文件”这一行与 Edit 同一套（路径 + 增删行），正文复用多段 diff。
   NotebookEdit: { icon: IconWrench, title: (item, t) => toolCallTitle(item.name, t), Card: MultiEditCard, Body: MultiEditBody },
-  // 交付文件声明（后端 `ccweb mcp-ccweb` 的 present_files）：入参是文件清单，
+  // 交付文件声明（后端 `codexui mcp-codexui` 的 present_files）：入参是文件清单，
   // 兜底卡片会把它摊成一块 JSON。轮末那张汇总卡是另一个组件（DeliveredFilesCard）。
   [PRESENT_FILES_TOOL]: { icon: IconFile, title: presentTitle, status: presentStatusOf, Card: PresentFilesCard, Body: PresentFilesBody },
   [RUNTIME_LIST_TOOL]: {
@@ -256,7 +256,7 @@ const registry: Record<string, ToolRegistration> = {
     Card: TaskListCard,
     Body: TaskListBody,
   },
-  // 整份快照任务清单：CLI 自带 TodoWrite 与 ccweb MCP 的替代工具 todo_write。
+  // 整份快照任务清单：CLI 自带 TodoWrite 与 codexui MCP 的替代工具 todo_write。
   // 入参是一整份 todos 数组，兜底卡片会把它当成 JSON 代码块铺开；这里按任务行渲染，
   // 标题与摘要都不再重复显示 `[N]`（标题已带项数）。
   TodoWrite: {
@@ -267,7 +267,7 @@ const registry: Record<string, ToolRegistration> = {
     Card: TodoWriteCard,
     Body: TodoWriteBody,
   },
-  "mcp__ccweb__todo_write": {
+  "mcp__codexui__todo_write": {
     icon: IconChecklist,
     title: todoWriteTitle,
     summary: () => "",
@@ -403,7 +403,7 @@ for (const name of Object.values(SCHEDULE_TOOLS)) {
 }
 
 /**
- * 内置生图两个工具（`ccweb-image` 的 generate_image / edit_image）：全名登记，
+ * 内置生图两个工具（`codexui-image` 的 generate_image / edit_image）：全名登记，
  * 与内置浏览器同一理由——别的 MCP 服务也可能有同名工具。
  */
 for (const name of Object.values(IMAGE_TOOLS)) {
@@ -455,7 +455,7 @@ registry[TIMELINE_TOOLS.reply] = {
   Body: TimelineReplyBody,
 };
 
-// 历史会话搜索 / 读取（`ccweb` 的 session_search / session_read）：全名登记，
+// 历史会话搜索 / 读取（`codexui` 的 session_search / session_read）：全名登记，
 // 结果按固定文案解析成会话 / 消息列表，认不出退回原文。
 registry[SESSION_TOOLS.search] = {
   icon: IconSearch,
@@ -477,7 +477,7 @@ registry[SESSION_TOOLS.read] = {
 /**
  * 内置浏览器的十个工具：全名登记，共用同一张卡片。
  *
- * 全名写死在这里（而不是拆 `mcp__ccweb-browser__` 前缀动态判断）有两个原因：
+ * 全名写死在这里（而不是拆 `mcp__codexui-browser__` 前缀动态判断）有两个原因：
  * 注册表的键本来就是全名（`PRESENT_FILES_TOOL` 也是这么登记的）；而**别的 MCP 服务
  * 也有同名工具**——Playwright 插件的 `browser_click` 参数形状完全不同，按前缀匹配会
  * 把它也认成自家的，卡片就会渲染出一堆空字段。
@@ -532,7 +532,7 @@ export function ToolCardHost({ item, dense = false }: { item: ToolItem; dense?: 
   // 否则紧凑模式下这一行只显示一串点了没反应的绝对路径。注册项也可以自己交出
   // 一个路径（`browser_screenshot` 存的那张图），两路合并到同一个判断里。
   const filePath = FILE_ROW_TOOLS.has(item.name) ? toolPathOf(item.input) : (reg?.filePath?.(item) ?? "");
-  // MCP 调用只报工具名、不报参数：`mcp__ccweb-web__web_fetch` 后面再挂一串
+  // MCP 调用只报工具名、不报参数：`mcp__codexui-web__web_fetch` 后面再挂一串
   // `· {"query":"…"}` 既读不出什么，还把这一行剩下的宽度全占了。工具名本身
   // 已经说明这一步在调用谁（`toolLabel` 去掉 `mcp__<服务>__` 前缀）。
   // 注册项显式给了 `summary` 的例外（内置浏览器：`点击元素 ref e3` 说得清这一步）。

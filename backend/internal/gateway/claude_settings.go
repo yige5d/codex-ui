@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/settings"
 )
 
 // claudeSettingsPath 返回 claude 用户级 settings.json 的路径。
@@ -27,7 +27,7 @@ func claudeSettingsPath(claudeHome string) string {
 // **为什么非写这个文件不可**：`--settings` 只作用于我们起的进程。用户自己开终端跑
 // `claude` 时那个进程看不到它，会退回 CLI 默认的 30 天——而 sweep 是**全局**的
 // （用跑它的进程自己那份保留期扫所有 project 目录），于是「面板设 180 + 终端裸跑」
-// 会互相拆台：裸跑那次把 ccweb 的转录按 30 天删掉。把同一个值写进用户级 settings，
+// 会互相拆台：裸跑那次把 codexui 的转录按 30 天删掉。把同一个值写进用户级 settings，
 // 两种进程就都按同一个窗口算。
 //
 // **只动这一个键**（实测与既有的 askQuestionTimeout 同一套约束）：整个文件先按

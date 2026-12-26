@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/conversation"
 )
 
 func writePresentFilesTranscript(t *testing.T, dir, id string, rows []map[string]any) {
@@ -72,7 +72,7 @@ func TestResolveBotDeliveriesFromPresentFiles(t *testing.T) {
 	writePresentFilesTranscript(t, f.srv.d.HistoryDir, convID, []map[string]any{
 		{"type": "user", "message": map[string]any{"role": "user", "content": "做个报告"}},
 		{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []map[string]any{
-			{"type": "tool_use", "id": "t1", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t1", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{
 					{"path": "报告.pdf", "description": "报告"},
 					{"path": absImg},
@@ -83,7 +83,7 @@ func TestResolveBotDeliveriesFromPresentFiles(t *testing.T) {
 					{"path": "link.txt"},
 				},
 			}},
-			{"type": "tool_use", "id": "t2", "name": "mcp__ccweb__present_files", "input": map[string]any{
+			{"type": "tool_use", "id": "t2", "name": "mcp__codexui__present_files", "input": map[string]any{
 				"files": []map[string]any{{"path": "失败.pdf"}},
 			}},
 		}}},
@@ -144,7 +144,7 @@ func TestDeliverBotChatSetsGroupHistoryEnvForFirstSpawn(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := f.mgr.sessionEnv[res.SessionID]
-	want := "CCWEB_GROUP_HISTORY_KEY=" + bot.GroupHistoryKeyFor(b, "oc_group")
+	want := "CODEXUI_GROUP_HISTORY_KEY=" + bot.GroupHistoryKeyFor(b, "oc_group")
 	if len(env) != 1 || env[0] != want {
 		t.Fatalf("sessionEnv = %v, want [%s]", env, want)
 	}

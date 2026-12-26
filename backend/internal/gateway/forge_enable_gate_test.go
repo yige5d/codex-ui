@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/forge"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/forge"
 )
 
 func TestForgeEnableGateBlocksUninstalledCLIs(t *testing.T) {

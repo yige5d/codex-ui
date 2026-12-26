@@ -1,14 +1,14 @@
-// 历史会话搜索 / 读取（`mcp__ccweb__session_search` / `session_read`）卡片的数据解析。
+// 历史会话搜索 / 读取（`mcp__codexui__session_search` / `session_read`）卡片的数据解析。
 //
-// 后端结果同样是拼好的文本（`backend/cmd/ccweb/mcpsession.go` 的 formatSessionSearch /
+// 后端结果同样是拼好的文本（`backend/cmd/codexui/mcpsession.go` 的 formatSessionSearch /
 // formatSessionRead），CLI 不转发结构化载荷，所以这里按固定文案逐行解析；认不出就
 // 退回原文，绝不让卡片变成空白。
 import type { ToolItem } from "./model";
 import { toolFields, toolOptions, toolText, unknownInputJson, type ToolOption } from "./toolArgs";
 
 export const SESSION_TOOLS = {
-  search: "mcp__ccweb__session_search",
-  read: "mcp__ccweb__session_read",
+  search: "mcp__codexui__session_search",
+  read: "mcp__codexui__session_read",
 } as const;
 
 const INPUT_KEYS: Record<string, readonly string[]> = {

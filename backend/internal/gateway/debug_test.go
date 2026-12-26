@@ -19,7 +19,7 @@ func debugTestReq(method, target string) *http.Request {
 
 // 调试通道的**核心承诺**：免访问密码，但仍然认环境变量令牌。
 //
-// 前者是它的用途（本机排障省掉一次登录），后者是它的边界（`CCWEB_AUTH_TOKEN`
+// 前者是它的用途（本机排障省掉一次登录），后者是它的边界（`CODEXUI_AUTH_TOKEN`
 // 表达的是「这台部署要求凭据」，与入口无关）。两条都要钉住，否则「加个调试模式」
 // 很容易变成「加一个绕过鉴权的口子」。
 func TestDebugChannelSkipsPasswordButHonorsToken(t *testing.T) {
@@ -219,10 +219,10 @@ func TestDebugInfoOnlyOnDebugChannel(t *testing.T) {
 // `/_debug` 在 mux 之外拦截，但**仍要校验环境变量令牌**。
 //
 // 回归用例（真实缺陷）：serveDebug 以前对 `/_debug` 直接调 handleDebugInfo，完全
-// 绕过 Guard.Check。于是配了 CCWEB_AUTH_TOKEN 的部署上，同一进程的 /api/info 要
+// 绕过 Guard.Check。于是配了 CODEXUI_AUTH_TOKEN 的部署上，同一进程的 /api/info 要
 // 401，而 /_debug 裸着回 200——NAS 是多用户宿主，「只绑回环」挡不住同机其它 uid
 // 去读工作区、数据目录与 claude 二进制位置。约定 1 第 ③ 条写的就是「免访问密码，
-// 但仍校验 CCWEB_AUTH_TOKEN」。
+// 但仍校验 CODEXUI_AUTH_TOKEN」。
 func TestDebugInfoRequiresEnvToken(t *testing.T) {
 	srv, _ := newTestServer(t, "tok-123")
 

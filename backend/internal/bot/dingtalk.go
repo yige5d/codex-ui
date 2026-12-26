@@ -324,7 +324,7 @@ func (dingtalkAdapter) Run(ctx context.Context, b Bot, onMsg func(Inbound), onSt
 			{"topic": "*", "type": "EVENT"},
 			{"topic": dingtalkBotTopic, "type": "CALLBACK"},
 		},
-		"ua": "ccweb-dsh-bot/1.0",
+		"ua": "codexui-dsh-bot/1.0",
 	}
 	raw, _ := json.Marshal(body)
 	resp, err := doRetry(ctx, dingtalkHTTP, func(ctx context.Context) (*http.Request, error) {

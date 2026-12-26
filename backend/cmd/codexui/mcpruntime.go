@@ -1,11 +1,11 @@
-// 内置增强 MCP（ccweb mcp-ccweb）的 runtime_list / runtime_register 工具实现。
+// 内置增强 MCP（codexui mcp-codexui）的 runtime_list / runtime_register 工具实现。
 //
 // 分工（为什么这么拆）：
-//   - **模型用 Bash 下载/安装到暂存目录**（如 /tmp/ccweb-rt-<name>/payload）：下载、
+//   - **模型用 Bash 下载/安装到暂存目录**（如 /tmp/codexui-rt-<name>/payload）：下载、
 //     解压、npm postinstall 都在 claude 自己的命令沙箱与权限规则里跑，不把无沙箱的
 //     下载执行挪进主进程；
 //   - **runtime_register 只把备好的目录交给主进程落位**：走 can_use_tool 审批卡
-//     （不在 ccwebAllowedTools 预放行名单里），用户批准后由主进程复制进
+//     （不在 codexuiAllowedTools 预放行名单里），用户批准后由主进程复制进
 //     <RuntimeDir>/custom/<name>/<version>/、修 shebang、切 custom/bin 软链。
 //   - MCP 子进程本身不碰运行时目录，只通过本机 unix socket 调主进程内部 RPC
 //     （与 mcp-terminal 同一套模式）。
@@ -24,21 +24,21 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/config"
 )
 
-// runtimeRegisterHint 追加进 ccweb MCP instructions，把「备货规矩」一次讲清，
+// runtimeRegisterHint 追加进 codexui MCP instructions，把「备货规矩」一次讲清，
 // 避免模型把文件直接下到只读的 custom 目录、或只装不说路径。
 const runtimeRegisterHint = "\n\n" +
 	"**第三方命令行运行时（runtime_list / runtime_register）**：用户需要某个 CLI 工具（如 ffmpeg、ruff、prettier、jq 等），" +
 	"且工作区内局部安装不够用、设置 → 运行时的内置托管项里没有时：\n" +
 	"1. 先调 `runtime_list`（已预放行）查内置底座（托管 node/npm、python、uv 的路径与可用性）和已注册的自定义命令，别重复装；" +
 	"Node/Python/uv 底座未装时先告诉用户去「设置 → 运行时」安装内置底座，或用静态二进制替代。\n" +
-	"2. 用 Bash 把工具备好到一个全新的暂存目录（如 `/tmp/ccweb-rt-<name>/payload`），**不要直接写 ccweb 的运行时目录**（沙箱里只读）：\n" +
-	"   - url 来源：下载到 `/tmp/ccweb-rt-<name>/dl` 后用 `sha256sum` 核对摘要再解压进 `payload`（裸二进制直接放进 `payload/bin/` 并 `chmod +x`）；\n" +
-	"   - npm 包：用 runtime_list 返回的托管 npm 执行 `npm install --prefix <payload> --cache /tmp/ccweb-rt-npm-cache --registry https://registry.npmmirror.com <pkg>@<精确版本>`（严禁 latest 或 ^/~ 范围），" +
+	"2. 用 Bash 把工具备好到一个全新的暂存目录（如 `/tmp/codexui-rt-<name>/payload`），**不要直接写 codexui 的运行时目录**（沙箱里只读）：\n" +
+	"   - url 来源：下载到 `/tmp/codexui-rt-<name>/dl` 后用 `sha256sum` 核对摘要再解压进 `payload`（裸二进制直接放进 `payload/bin/` 并 `chmod +x`）；\n" +
+	"   - npm 包：用 runtime_list 返回的托管 npm 执行 `npm install --prefix <payload> --cache /tmp/codexui-rt-npm-cache --registry https://registry.npmmirror.com <pkg>@<精确版本>`（严禁 latest 或 ^/~ 范围），" +
 	"命令入口是 `<payload>/node_modules/.bin/<cmd>`；\n" +
-	"   - pypi 包：用托管 uv 执行 `UV_CACHE_DIR=/tmp/ccweb-rt-uv-cache uv venv <payload> && UV_CACHE_DIR=/tmp/ccweb-rt-uv-cache uv pip install --python <payload>/bin/python3 <pkg>==<精确版本>`（固定阿里云镜像），" +
+	"   - pypi 包：用托管 uv 执行 `UV_CACHE_DIR=/tmp/codexui-rt-uv-cache uv venv <payload> && UV_CACHE_DIR=/tmp/codexui-rt-uv-cache uv pip install --python <payload>/bin/python3 <pkg>==<精确版本>`（固定阿里云镜像），" +
 	"命令入口是 `<payload>/bin/<cmd>`，**绝不装进 python office-venv**。\n" +
 	"3. 备好并亲自用 `--version` 或 `-V` 在 staging 里验证能跑后，调 `runtime_register`（会弹审批给用户看来源、版本与命令名）：" +
 	"传 `name`（小写字母/数字/连字符）、精确 `version`、`description`（必填，一句话写清它是什么，会显示在设置页）、`source_type`（url/npm/pypi/other）、`source_ref`（原始 URL 或 pkg@版本）、`staging_dir`（payload 绝对路径）与 `bins`（[{name, path}]，path 相对 staging_dir）。\n" +
@@ -61,7 +61,7 @@ func runtimeToolDefs() []map[string]any {
 		{
 			"name": "runtime_register",
 			"description": "把已经用 Bash 下载并验证好的命令行工具目录落位注册为自定义运行时（**需用户审批**；本工具只搬运与登记，不负责下载）。" +
-				"调用前必须先用 Bash 把文件备进暂存目录（如 /tmp/ccweb-rt-<name>/payload，绝不要直接写 ccweb 运行时目录）并在暂存目录里跑通验证。" +
+				"调用前必须先用 Bash 把文件备进暂存目录（如 /tmp/codexui-rt-<name>/payload，绝不要直接写 codexui 运行时目录）并在暂存目录里跑通验证。" +
 				"同名新版本会自动替换并清理旧版本；同名同版本默认报错，确需重装传 force=true。" +
 				"注册后返回每个命令的绝对路径，本轮请用绝对路径执行；新会话起已加入 PATH 末尾。" +
 				"完整下载备货规范见本服务 instructions。",
@@ -73,7 +73,7 @@ func runtimeToolDefs() []map[string]any {
 					"description": map[string]any{"type": "string", "description": "必填：一句话说明这个运行时是什么/给谁用（≤200 字），原样显示在「设置 → 运行时」"},
 					"source_type": map[string]any{"type": "string", "enum": []string{"url", "npm", "pypi", "other"}, "description": "来源类型：url 直链 / npm 包 / pypi 包 / other 其它"},
 					"source_ref":  map[string]any{"type": "string", "description": "来源引用：下载 URL、npm 的 pkg@version 或 pypi 的 pkg==version，便于界面展示与追溯"},
-					"staging_dir": map[string]any{"type": "string", "description": "Bash 备好的暂存目录绝对路径（如 /tmp/ccweb-rt-<name>/payload），会复制进托管目录，原目录不会被删除"},
+					"staging_dir": map[string]any{"type": "string", "description": "Bash 备好的暂存目录绝对路径（如 /tmp/codexui-rt-<name>/payload），会复制进托管目录，原目录不会被删除"},
 					"force":       map[string]any{"type": "boolean", "description": "同名同版本已存在时是否强制覆盖重装，默认 false"},
 					"bins": map[string]any{
 						"type":     "array",
@@ -103,7 +103,7 @@ func runtimeToolDefs() []map[string]any {
 func postInternalRuntime(ctx context.Context, path string, body any, out any) error {
 	cfg := config.Load(version)
 	if strings.TrimSpace(cfg.AdminSock) == "" {
-		return errors.New("无法确定主进程 unix socket（CCWEB_ADMIN_SOCK 为空）")
+		return errors.New("无法确定主进程 unix socket（CODEXUI_ADMIN_SOCK 为空）")
 	}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

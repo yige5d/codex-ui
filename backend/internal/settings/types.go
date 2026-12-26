@@ -117,7 +117,7 @@ type Selection struct {
 
 // ImageGen 是内置生图工具使用的提供商与模型。
 //
-// 空值表示未选择：内置生图 MCP 服务（`ccweb-image`）默认停用、不写进 claude 的
+// 空值表示未选择：内置生图 MCP 服务（`codexui-image`）默认停用、不写进 claude 的
 // mcpServers；在 MCP 页选好一个已添加的模型之后，由 gateway.EnsureImageMCP 注册。
 // 它和 Selected 分开：生图模型通常不能对话（选中当聊天模型会被上游 400 拒绝），
 // 而且生图只在显式开启时才有工具。
@@ -217,7 +217,7 @@ type Settings struct {
 
 	// TimelineEnabled 是时间线功能的开关（默认关闭）。
 	//
-	// 开启后注册 `ccweb-timeline` MCP 服务、预放行 timeline_* 工具并取代
+	// 开启后注册 `codexui-timeline` MCP 服务、预放行 timeline_* 工具并取代
 	// Todo 工具，同时启用后台定时报告；关闭时服务被摘除、右侧栏不显示
 	// 时间线入口。MCP 注册与工具规则都是会话启动参数，只对新建会话生效
 	// （已运行的会话需重启进程）。
@@ -225,7 +225,7 @@ type Settings struct {
 
 	// TerminalEnabled 是持久终端的开关（默认关闭）。
 	//
-	// 开启后注册 `ccweb-terminal` MCP 服务，模型可用 terminal_* 工具操作右侧栏
+	// 开启后注册 `codexui-terminal` MCP 服务，模型可用 terminal_* 工具操作右侧栏
 	// 可见的持久终端；终端在沙箱内免审批，沙箱外逐次审批。MCP 注册与工具规则
 	// 都是会话启动参数，只对新建会话生效（已运行会话需重启进程）。
 	TerminalEnabled bool `json:"terminal_enabled,omitempty"`

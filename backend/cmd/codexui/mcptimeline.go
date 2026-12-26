@@ -1,10 +1,10 @@
-// 时间线的模型入口：`ccweb mcp-timeline`。
+// 时间线的模型入口：`codexui mcp-timeline`。
 //
-// 协议与其它 `ccweb mcp-*` 子命令一致：stdio 上换行分隔的 JSON-RPC 2.0，
+// 协议与其它 `codexui mcp-*` 子命令一致：stdio 上换行分隔的 JSON-RPC 2.0，
 // stdout 只能放协议帧。真正的数据模型 / 进度计算 / 落盘在 internal/timeline。
 //
 // 状态文件按对话存放，键是当前对话 id（/clear 之后跟随 superseded_by 链到新 id）。
-// 这个子进程是 claude 启动时连上的独立进程，环境里带着 CCWEB_CONVERSATION_ID
+// 这个子进程是 claude 启动时连上的独立进程，环境里带着 CODEXUI_CONVERSATION_ID
 // （manager 注入），所以不需要模型知道对话 id。
 package main
 
@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/timeline"
 )
 
 const timelineInstructions = "内置持久任务树（时间线），用于在长程多步任务中替代 Todo / Tasks 工具跟踪进展。" +
@@ -68,7 +68,7 @@ func runMCPTimeline() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-timeline: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-timeline: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0
@@ -82,7 +82,7 @@ func handleTimelineRPC(req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-timeline", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-timeline", "version": version},
 			"instructions":    timelineInstructions,
 		}}, true
 	case "notifications/initialized", "initialized", "notifications/cancelled":
@@ -290,14 +290,14 @@ func timelineToolDefs() []map[string]any {
 
 func callTimelineTool(name string, rawArgs json.RawMessage, toolUseID string) toolContent {
 	if !timelineFeatureEnabled() {
-		return errResult("时间线功能未开启：请在 ccweb 设置中启用「时间线」并重启当前会话")
+		return errResult("时间线功能未开启：请在 codexui 设置中启用「时间线」并重启当前会话")
 	}
 	convID := currentConversationID()
 	if convID == "" {
-		return errResult("无法确定当前对话 id：时间线工具只能在 ccweb 启动的对话里使用")
+		return errResult("无法确定当前对话 id：时间线工具只能在 codexui 启动的对话里使用")
 	}
 	key := followSuperseded(convID)
-	// 数据层拦截子代理写入：子代理与主代理共享同一个 MCP 进程和 CCWEB_CONVERSATION_ID，
+	// 数据层拦截子代理写入：子代理与主代理共享同一个 MCP 进程和 CODEXUI_CONVERSATION_ID，
 	// 但主进程已在 stdout 早于 MCP 收到「子代理发起的 timeline 调用」的 tool_use id 归属表。
 	// 命中子代理归属时直接拒绝（返回 isError，不写盘），只保留主对话自己的任务树不被覆盖。
 	// 原始 convID 与 followSuperseded 后的 key 两个文件都查（归属表可能记在任一个 id 名下）。

@@ -95,7 +95,7 @@ func (dingtalkAdapter) SendReplyCard(ctx context.Context, b Bot, target SendTarg
 	if err != nil {
 		return "", err
 	}
-	cardID := "ccweb_" + dingtalkUUID()
+	cardID := "codexui_" + dingtalkUUID()
 	body := map[string]any{
 		"outTrackId":            cardID,
 		"userIdType":            1,

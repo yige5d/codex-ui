@@ -134,7 +134,7 @@
     底色写死深色；跟随主题之后，固定的浅色图标在浅色底上等于看不见。
 - 移动端优先：侧边栏在 `md` 以下变成抽屉；输入框用 `max-h` 限制高度；
   输入区、设置页底部栏都要留 `env(safe-area-inset-bottom)`。**右侧栏里的除外**：
-  那几处读 `--ccweb-safe-bottom`，`md` 以上会被 `RightSidebar` 清零（见
+  那几处读 `--codexui-safe-bottom`，`md` 以上会被 `RightSidebar` 清零（见
   `ui-motion-settings.md` 的 10.1）。
 - 长输出必须折叠或限高（`max-h-80 overflow-auto`），否则会毁掉滚动体验。
   **限高块一律带 `thin-scroll`**（8px 占位滚动条，见上面那条）：裸的
@@ -183,7 +183,7 @@
     下标——「加载更早」会整体平移下标），自动逻辑不再改它。
   - **收起时机两档**（`lib/viewMode.ts` 的 `collapseTiming`）：`onComplete`（默认）= 一轮结束就收；
     `onNextSend` = 最新一轮结束后仍保持展开，等用户发出下一条消息才收（那时它不再是最后一轮，
-    自动落进前者）。偏好存 `ccweb-collapse-timing`。**它和档位互不影响**——别再把它写进档位说明。
+    自动落进前者）。偏好存 `codexui-collapse-timing`。**它和档位互不影响**——别再把它写进档位说明。
   - **「这一轮结束没有」认 `result`，回放里认会话状态**（`lib/process.turnSpans`）：转录回放
     没有 result 行，只靠扫列表会把历史轮次全判成还在跑（整段历史都不收）。
     `turnSpans(items, running)` 的 `running` 必须传 store 的真实状态。同一个 `finished`
@@ -262,7 +262,7 @@
     - **结束后不带摘要**（DSH 的 `liveProcessDetail` 也只在未收尾时生效）：收尾之后这组是
       过去时，读者要的是「做过什么」；单步摘要跟着最新那一步走，与总括并列像同一句话说了
       两遍。别「顺手」把它加到 done 档上。
-    - **MCP 工具按短名归类**（`MCP_CATEGORY`）：整串 `mcp__ccweb-web__web_search` 永远查不到
+    - **MCP 工具按短名归类**（`MCP_CATEGORY`）：整串 `mcp__codexui-web__web_search` 永远查不到
       内置名表，于是 web_search / web_fetch 这类明明看得懂的步骤全落进兜底的「调用工具」。
       短名表只收语义与内置工具一一对应的那几个，查不到照旧兜底——猜错比不说更糟。
   - **收起后显示的回复也是两档**（`foldedReplies`：`all` 全部回复 / `final` 仅最终回答）：
@@ -275,7 +275,7 @@
     所以**没有过程的轮、还在跑的轮、以及「下次发送时收起」保留下来的最新一轮一条都不隐藏**
     ——过程都没收，回复先消失会像丢消息；而没有过程的轮连「已完成」那一行都没有，藏了就
     再也点不回来。`collapsed` 按下标与 `turnSpans` 的轮一一对应，渲染层拿它当 `isCollapsed`，
-    `hiddenReplyIds(items, collapsed)` 拿它决定藏哪些轮。偏好存 `ccweb-folded-replies`，
+    `hiddenReplyIds(items, collapsed)` 拿它决定藏哪些轮。偏好存 `codexui-folded-replies`，
     默认 `all`。
   - **复制入口只给最终回答**（`lib/process.replyCopy` + `AssistantBubble` 的 `showCopy`/`copyText`）：
     一轮里模型会写好几段过渡正文（夹在思考与工具调用之间），每段各挂一个复制按钮只是噪音，
@@ -469,7 +469,7 @@
   - **纯空白的 thinking 块直接丢掉**（`lib/normalize` 的 `applyAssistant`）：上游在工具调用
     之间常发一个 `" "`（实测一次会话里 57 条），渲染出来是一行「思考过程 · 1 字」，点开只有个
     空格。判定用 `block.thinking.trim()`，不是真值判断（`" "` 是真值）。
-  - **偏好只存 localStorage（`ccweb-process-view`）**，不进 `settings.json`；旧值
+  - **偏好只存 localStorage（`codexui-process-view`）**，不进 `settings.json`；旧值
     `compact`/`grouped` 当年就是「折成一行组头」，按「简洁」读，不改写磁盘上的值。
   - **行内摘要必须 `min-w-0 truncate`，不能 `shrink-0`**：思考行的预览是一整行英文时，
     会把「思考过程」这个标题挤成 0 宽、并把整行撑出容器；组正文的 `overflow-y-auto`
@@ -511,10 +511,10 @@
     模型给的相对基准不一定是它，点过去可能是一张不相干的旧图。
   - **内置浏览器十个工具是「全名登记 + 共用一张卡」**（`tools/BrowserCard` +
     `lib/browserTools`，注册在 `ToolCardHost` 的 registry 末尾那个循环里）：不按
-    `mcp__ccweb-browser__` 前缀动态判断，因为**别的服务也有同名工具**（Playwright 插件的
+    `mcp__codexui-browser__` 前缀动态判断，因为**别的服务也有同名工具**（Playwright 插件的
     `browser_click` 参数形状完全不同），按前缀匹配会把它们也认成自家的、渲染出一堆空字段。
     入参解析（哪些字段进标题行、哪些是 `key=value` 收尾、哪些落「其它参数」兜底）全在
-    `lib/browserTools` 的纯函数里——字段名是 `backend/cmd/ccweb/browser_schema.go` 的契约，
+    `lib/browserTools` 的纯函数里——字段名是 `backend/cmd/codexui/browser_schema.go` 的契约，
     写进组件里就既测不了也对不齐。**schema 加了字段而前端没跟上时不静默丢掉**：认不出的键
     折进「其它参数」（`unknownInputJson`）。正文顺序是「脚本 → 调参 → 结果」，
     与 `Bash` 的「命令在上、输出在下」同一口径。
@@ -610,7 +610,7 @@
       服务，名字不归我们定义。查表键是**短名**（`web_search` / `browser_click` /
       `schedule_create`），所以换服务名不影响。
       只收语义明确的：`web_search` / `web_fetch` 是内置 `WebSearch` / `WebFetch` 的替代品；
-      `browser_*`（10 个，见 `backend/cmd/ccweb/mcpbrowser.go` 的常量表）与 `schedule_*`
+      `browser_*`（10 个，见 `backend/cmd/codexui/mcpbrowser.go` 的常量表）与 `schedule_*`
       （3 个，见 `internal/gateway/schedules_api.go`）是本项目自己的服务，工具名与行为一一对应。
       第三方服务里名字像不代表行为像，猜错会让标题写一句假话——没收录的照旧回短名
       （`调用工具 stat`）。
@@ -804,7 +804,7 @@
   不要把设置项塞进这一页。通用设置即时保存，
   模型配置（功能区那一页）在页头右侧那颗「保存」统一提交，代理保存后重启所有 claude 会话。
   **「通用」最底部那行「自定义」换的是计时行那句「少女祈祷中」**（`lib/waitLabel.ts`，
-  只存本机 `ccweb-wait-label`，与主题 / 过程展示同一类；空串 = 用内置文案）。三条：
+  只存本机 `codexui-wait-label`，与主题 / 过程展示同一类；空串 = 用内置文案）。三条：
   ① **说明只有一句**（`SettingRow` 的 `desc`：换的是哪句话 + 长度口径），输入框的
   `placeholder` 就是内置文案；别再往下叠第二行解释；
   ② 口径是**显示宽度 6–12**：汉字（及全角 / 假名 / emoji 这类宽字符）算 2，其余算 1，
@@ -858,7 +858,7 @@
   （MCP server 在会话启动时连接），停用项要标出来并说明「配置已摘到本应用暂存」。
   表单转换在 `lib/mcpForm.ts`（参数一行一个、环境变量 KEY=VALUE），不要塞进组件。
   「MCP」页顶部还有**内置搜索**（`SearchSettings` + `useSearchStore`）：基地址/密钥/条数、
-  测试连接。**这一块没有「注册 / 移除」按钮**：`ccweb-web` 与另两条内置服务一样由后端维护
+  测试连接。**这一块没有「注册 / 移除」按钮**：`codexui-web` 与另两条内置服务一样由后端维护
   （`EnsureSearchMCP`，保存配置即同步），这里只显示「已注册 / 未注册」与一句
   「去下面的用户级列表里停用」——同一份配置两个入口，删掉之后设置里还写着已启用、
   工具却没了。密钥框永远留空回填、空输入=不改，**界面上也不显示脱敏串**
@@ -1018,7 +1018,7 @@
     `Mod+字母` / `Mod+数字` / `Mod+Shift+字母` 在浏览器与飞牛宿主里被占掉太多。
   - **`role="listbox"` 是快捷键判据的一部分**：`MentionMenu` / `CommandMenu` 都挂了它，
     分发器据此认为「有浮层挡着」。删掉它，`@` 候选开着时按 `Mod+Alt+N` 就会在背后新建对话。
-  - **终端里（`.ccweb-term` 内）一律不接管**；`AltGraph` 与 `isComposing` 同样拒绝
+  - **终端里（`.codexui-term` 内）一律不接管**；`AltGraph` 与 `isComposing` 同样拒绝
     ——Windows 上 AltGr 就是 `Ctrl+Alt`，正是这一族键位。
   - 「聚焦输入框」走 `store.focusRequest` + `requestFocusComposer`，**消费方不清空、只按 seq
     去重**（与 `scrollRequest` 同一条规矩）：对话区被功能区盖住时那次 focus 会失败，

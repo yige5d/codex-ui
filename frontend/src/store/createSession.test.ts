@@ -106,13 +106,13 @@ describe("createSession：进入草稿态新对话页（不 spawn）", () => {
   it("记住「在新对话页」这个意图，刷新后还停在这儿", async () => {
     await useAppStore.getState().createSession();
     // bootstrap 靠这个键区分「草稿态新对话页」与「什么都没选」（后者会去打开最近一条）。
-    expect(localStorage.getItem("ccweb-new-chat")).toBe("1");
+    expect(localStorage.getItem("codexui-new-chat")).toBe("1");
   });
 
   it("站到一条真实对话上就清掉那个意图", async () => {
     await useAppStore.getState().createSession();
     useAppStore.getState().setActive("c1");
-    expect(localStorage.getItem("ccweb-new-chat")).toBeNull();
+    expect(localStorage.getItem("codexui-new-chat")).toBeNull();
   });
 
   it("没有当前工作区时报错，不进入草稿态", async () => {
@@ -295,23 +295,23 @@ describe("materializeNewChat：发首条消息时才落地", () => {
 
   it("工作树分支已存在时弹改名重试：确认后用新分支名重发并落地", async () => {
     await useAppStore.getState().createSession();
-    useAppStore.setState({ newChatWorktree: { branch: "ccweb/dup", from: "refs/heads/main" } });
-    h.nextWorktreeError = "git: 分支已存在: ccweb/dup";
-    askWorktreeBranchMock.mockResolvedValueOnce("ccweb/new-name");
+    useAppStore.setState({ newChatWorktree: { branch: "codexui/dup", from: "refs/heads/main" } });
+    h.nextWorktreeError = "git: 分支已存在: codexui/dup";
+    askWorktreeBranchMock.mockResolvedValueOnce("codexui/new-name");
 
     const id = await useAppStore.getState().materializeNewChat();
     expect(id).toBe("c2");
     expect(sessionPosts()).toBe(2);
-    expect(h.bodies[0]?.worktree).toMatchObject({ branch: "ccweb/dup" });
-    expect(h.bodies[1]?.worktree).toMatchObject({ branch: "ccweb/new-name" });
+    expect(h.bodies[0]?.worktree).toMatchObject({ branch: "codexui/dup" });
+    expect(h.bodies[1]?.worktree).toMatchObject({ branch: "codexui/new-name" });
     expect(askWorktreeBranchMock).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().activeId).toBe("c2");
   });
 
   it("工作树分支冲突后用户取消改名：不落地、不发首条消息", async () => {
     await useAppStore.getState().createSession();
-    useAppStore.setState({ newChatWorktree: { branch: "ccweb/dup", from: "refs/heads/main" } });
-    h.nextWorktreeError = "git: 分支已存在: ccweb/dup";
+    useAppStore.setState({ newChatWorktree: { branch: "codexui/dup", from: "refs/heads/main" } });
+    h.nextWorktreeError = "git: 分支已存在: codexui/dup";
     askWorktreeBranchMock.mockResolvedValueOnce(null);
 
     const id = await useAppStore.getState().materializeNewChat();

@@ -114,7 +114,7 @@ const BOTTOM_SLOP = 24;
  */
 function supportsScrollEnd(): boolean {
   if (typeof window === "undefined") return false;
-  if ((globalThis as { __ccwebNoScrollEnd?: boolean }).__ccwebNoScrollEnd) return false;
+  if ((globalThis as { __codexuiNoScrollEnd?: boolean }).__codexuiNoScrollEnd) return false;
   return "onscrollend" in window;
 }
 /**

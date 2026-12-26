@@ -282,7 +282,7 @@ func TestWriteAtomicallyKeepsModeAndAdvancesMtime(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(root)
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".ccweb-write-") {
+		if strings.HasPrefix(e.Name(), ".codexui-write-") {
 			t.Fatalf("残留临时文件: %s", e.Name())
 		}
 	}

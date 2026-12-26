@@ -94,7 +94,7 @@ function setup() {
  * 用例里默认站在 `sess-1` 这条对话上（见各 describe 的 beforeEach）。
  */
 const storageKey = (sessionId: string | null = "sess-1", cwd = "/w") =>
-  `ccweb-right-tabs:${rightTabsScope(cwd, sessionId)}`;
+  `codexui-right-tabs:${rightTabsScope(cwd, sessionId)}`;
 
 
 const openStart = () => fireEvent.click(screen.getByRole("button", { name: "回到开始页" }));
@@ -452,7 +452,7 @@ describe("RightSidebar 停靠与宽度", () => {
   });
 
   it("窗口缩小时宽度自动收敛，不用等用户拖动", () => {
-    localStorage.setItem("ccweb-right-width", "680");
+    localStorage.setItem("codexui-right-width", "680");
     setViewport(1600);
     render(<RightSidebar cwd="/w" onClose={() => {}} />);
     const aside = screen.getByLabelText("工作区侧栏");
@@ -895,7 +895,7 @@ describe("RightSidebar 刷新后恢复标签", () => {
     captured.deleteTerminal.mockClear();
     remount();
     await waitFor(() => expect(screen.getByText("TERM")).toBeInTheDocument());
-    await waitFor(() => expect(localStorage.getItem(`ccweb-right-tabs:${scope}`)).toContain("t-abc123"));
+    await waitFor(() => expect(localStorage.getItem(`codexui-right-tabs:${scope}`)).toContain("t-abc123"));
     fireEvent.click(screen.getByRole("button", { name: "关闭 bash" }));
     expect(captured.deleteTerminal).not.toHaveBeenCalled();
     // 开始页的紧凑入口「终端会话」点开下拉菜单，列出仍保留在服务端的终端；点一下重新附着。
@@ -1104,7 +1104,7 @@ describe("RightSidebar 桌面全屏与分栏", () => {
   });
 
   // 底部安全区由 `data-right-dock` + 视口宽度共同裁决（`styles.css`），
-  // 各面板读 `--ccweb-safe-bottom`。这里只钉属性本身：面板不能自己按宽度猜，
+  // 各面板读 `--codexui-safe-bottom`。这里只钉属性本身：面板不能自己按宽度猜，
   // 判据必须留在这一层，否则七个组件里迟早有人漏一处。
   it("按形态标 data-right-dock：停靠 docked、浮层与全屏 overlay", () => {
     setViewport(1400);
@@ -1136,7 +1136,7 @@ describe("RightSidebar 桌面全屏与分栏", () => {
     // 全屏时不再有宽度拖动条（宽度不再由用户值决定）。
     expect(screen.getByLabelText("调整侧栏宽度")).toHaveClass("hidden");
     // 偏好落在浏览器本地：重开侧栏仍是全屏。
-    expect(localStorage.getItem("ccweb-right-fullscreen")).toBe("1");
+    expect(localStorage.getItem("codexui-right-fullscreen")).toBe("1");
 
     fireEvent.click(screen.getByRole("button", { name: "退出全屏" }));
     expect(aside().className).toContain("w-[var(--right-w)]");
@@ -1721,7 +1721,7 @@ describe("右侧栏引用文本后按视口/全屏状态收起", () => {
 
   it("桌面全屏态引用后收起", () => {
     setWidth(1400);
-    localStorage.setItem("ccweb-right-fullscreen", "1");
+    localStorage.setItem("codexui-right-fullscreen", "1");
     const { onClose } = setup();
     openFiles();
     act(() => captured.filesQuoted?.());
@@ -1859,7 +1859,7 @@ describe("RightSidebar 自动打开 Agent 终端", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^dev server$/ })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText("TERM")).toBeInTheDocument());
     expect(useSidebarStore.getState().openTerminalRequests).toHaveLength(0);
-    const saved = localStorage.getItem(`ccweb-right-tabs:${rightTabsScope("/w", "sess-1")}`) ?? "";
+    const saved = localStorage.getItem(`codexui-right-tabs:${rightTabsScope("/w", "sess-1")}`) ?? "";
     expect(saved).toContain("t-agent-1");
   });
 });

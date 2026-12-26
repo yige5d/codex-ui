@@ -47,7 +47,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
             root: info.projects_root ?? "",
           };
           if (!conversationsRes.ok) {
-            // 列表请求失败不能当成「没有对话」：那样会清掉 ccweb-active-session 并摆
+            // 列表请求失败不能当成「没有对话」：那样会清掉 codexui-active-session 并摆
             // 到草稿态新对话页，用户刷新后也回不到原对话。保留本地标记、如实报错。
             set({
               info,
@@ -97,7 +97,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
           // 而首屏的安装引导已经把话说清楚了。
           if (info.claude_installed === false) return;
 
-          // 只恢复**上次打开的那条**（`ccweb-active-session`），且必须仍未归档。
+          // 只恢复**上次打开的那条**（`codexui-active-session`），且必须仍未归档。
           //
           // **没有「回落到当前工作区最近一条」这一步**：那条回落会让「记忆里的对话已经
           // 不存在/被归档/被删」变成「悄悄站进另一条旧对话」，用户在里面接着说的时候

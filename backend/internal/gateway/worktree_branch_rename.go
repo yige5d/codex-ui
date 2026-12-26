@@ -7,21 +7,21 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/settings"
 )
 
-// 自动分支占位名形如 ccweb/15b93e8a（或撞名后缀 ccweb/15b93e8a-a1b2）。
+// 自动分支占位名形如 codexui/15b93e8a（或撞名后缀 codexui/15b93e8a-a1b2）。
 // 只有仍处于这个形态（且 WorktreeRecord.Auto 为真）的分支才会被自动标题语义化改名；
 // 用户手填的分支、或事后手动改过的分支（名字不再匹配）一律不动。
-var autoPlaceholderBranchRe = regexp.MustCompile(`^ccweb/[0-9a-f]{8}(-[0-9a-f]{4})?$`)
+var autoPlaceholderBranchRe = regexp.MustCompile(`^codexui/[0-9a-f]{8}(-[0-9a-f]{4})?$`)
 
 func isAutoPlaceholderBranch(branch string) bool {
 	return autoPlaceholderBranchRe.MatchString(strings.TrimSpace(branch))
 }
 
 // maybeSemanticWorktreeBranch 在自动标题成功写入后调用：
-// 把仍是自动占位名的工作树分支改名为 `ccweb/<英文语义 slug>`。
+// 把仍是自动占位名的工作树分支改名为 `codexui/<英文语义 slug>`。
 //
 // 只改分支名、绝不搬目录（进程 cwd / Record.Cwd / 转录归档路径都绑定在原目录上）。
 // 任何一步校验失败都安静放弃，不记异常日志刷屏、不影响对话本身。
@@ -90,7 +90,7 @@ func (s *Server) maybeSemanticWorktreeBranch(id, title, promptText string) {
 		return
 	}
 
-	candidate := uniqueSlugBranch(ctx, wt.Path, "ccweb/"+slug, id)
+	candidate := uniqueSlugBranch(ctx, wt.Path, "codexui/"+slug, id)
 	if candidate == "" || candidate == wt.Branch {
 		return
 	}

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/conversation"
 )
 
 func TestBotsAccessControlCRUD(t *testing.T) {

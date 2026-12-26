@@ -15,7 +15,7 @@ import (
 // 理由不是「顺手」：`--settings` 只作用于我们起的进程，用户自己开终端跑 `claude`
 // 的那个看不到它、会退回 CLI 默认的 30 天，而 sweep 是**全局**的（用跑它的进程
 // 那份保留期扫所有 project 目录）。所以「面板设 180 + 终端裸跑」会让裸跑那次
-// 把 ccweb 的转录按 30 天删掉——实测删过 567 条。
+// 把 codexui 的转录按 30 天删掉——实测删过 567 条。
 func TestApplyUserRetentionWritesCleanupPeriodDays(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, ".claude", "settings.json")

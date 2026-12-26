@@ -41,7 +41,7 @@ describe("右侧栏设置", () => {
     await act(async () => {
       screen.getByRole("option", { name: "浏览器标签页" }).click();
     });
-    expect(localStorage.getItem("ccweb-link-open")).toBe("browser");
+    expect(localStorage.getItem("codexui-link-open")).toBe("browser");
     expect(saveSettings).not.toHaveBeenCalled();
   });
 

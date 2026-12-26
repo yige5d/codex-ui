@@ -110,7 +110,7 @@ export function EditDiffPanel({ sessionId, toolUseId, itemId, path, cwd }: Props
     // 根节点必须撑满高度并 `min-h-0`：挂载盒是普通块级 `absolute inset-0`（见 ReviewPanel
     // 同一处注释），底部留安全区给移动端抽屉的 Home Indicator。
     <div
-      className="flex h-full min-h-0 flex-col pb-[calc(var(--ccweb-safe-bottom)+8px)]"
+      className="flex h-full min-h-0 flex-col pb-[calc(var(--codexui-safe-bottom)+8px)]"
       data-edit-diff
     >
       <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5 pointer-coarse:py-2">

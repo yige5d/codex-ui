@@ -48,7 +48,7 @@ func imageLine(t *testing.T, id, text string, data []byte) []byte {
 	return out
 }
 
-// 顶层图片要外置：`data` 清空、补上 `ccweb_sha256`，字节落到会话旁路目录。
+// 顶层图片要外置：`data` 清空、补上 `codexui_sha256`，字节落到会话旁路目录。
 func TestExternalizeTopLevelImage(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "proj")
@@ -75,7 +75,7 @@ func TestExternalizeTopLevelImage(t *testing.T) {
 				Source struct {
 					Type   string `json:"type"`
 					Data   string `json:"data"`
-					SHA256 string `json:"ccweb_sha256"`
+					SHA256 string `json:"codexui_sha256"`
 				} `json:"source"`
 			} `json:"content"`
 		} `json:"message"`
@@ -91,7 +91,7 @@ func TestExternalizeTopLevelImage(t *testing.T) {
 		t.Fatalf("外置后 data 应当清空，实得 %d 字符", len(src.Data))
 	}
 	if !validImageRef(src.SHA256) {
-		t.Fatalf("ccweb_sha256 = %q，不像内容地址", src.SHA256)
+		t.Fatalf("codexui_sha256 = %q，不像内容地址", src.SHA256)
 	}
 	// `type` / `media_type` 必须原样保留：老前端靠它们判断「这是图片」。
 	if src.Type != "base64" {
@@ -149,7 +149,7 @@ func TestExternalizeNestedToolResultImage(t *testing.T) {
 	if strings.Contains(body, b64) {
 		t.Fatal("嵌套的 tool_result 图片没有被外置（base64 还在响应里）")
 	}
-	if !strings.Contains(body, `"ccweb_sha256"`) {
+	if !strings.Contains(body, `"codexui_sha256"`) {
 		t.Fatal("嵌套图片没有补上内容地址")
 	}
 }
@@ -205,7 +205,7 @@ func TestExternalizeKeepsInlineWhenStoreFails(t *testing.T) {
 			Content []struct {
 				Source struct {
 					Data   string `json:"data"`
-					SHA256 string `json:"ccweb_sha256"`
+					SHA256 string `json:"codexui_sha256"`
 				} `json:"source"`
 			} `json:"content"`
 		} `json:"message"`
@@ -217,7 +217,7 @@ func TestExternalizeKeepsInlineWhenStoreFails(t *testing.T) {
 		t.Fatal("落盘失败时应当保持内联（data 不能清空，否则图片彻底丢了）")
 	}
 	if row.Message.Content[1].Source.SHA256 != "" {
-		t.Fatal("落盘失败时不该补 ccweb_sha256（指向一个不存在的字节）")
+		t.Fatal("落盘失败时不该补 codexui_sha256（指向一个不存在的字节）")
 	}
 }
 

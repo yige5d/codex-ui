@@ -79,7 +79,7 @@ describe("WorktreesTab", () => {
     const onView = vi.fn();
     render(<WorktreesTab cwd="/repo" viewCwd="/repo" active onViewWorktree={onView} />);
     await screen.findAllByText("feat-a");
-    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 ccweb/…）"), { target: { value: "new-b" } });
+    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 codexui/…）"), { target: { value: "new-b" } });
     fireEvent.click(screen.getByRole("button", { name: "创建并查看" }));
     await waitFor(() =>
       expect(forge.createGitWorktree).toHaveBeenCalledWith(
@@ -211,7 +211,7 @@ describe("WorktreesTab 远程分支删除与清理", () => {
     const onView = vi.fn();
     render(<WorktreesTab cwd="/repo" viewCwd="/repo" active onViewWorktree={onView} />);
     await screen.findAllByText("feat-a");
-    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 ccweb/…）"), { target: { value: "feat-a" } });
+    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 codexui/…）"), { target: { value: "feat-a" } });
     fireEvent.click(screen.getByRole("button", { name: "创建并查看" }));
     await waitFor(() => expect(forge.createGitWorktree).toHaveBeenCalledTimes(2));
     expect(vi.mocked(askWorktreeBranch).mock.calls[0]?.[0]?.message).toContain("feat-a");
@@ -222,7 +222,7 @@ describe("WorktreesTab 远程分支删除与清理", () => {
   it("非法分支名在本地就拦截，不发请求", async () => {
     render(<WorktreesTab cwd="/repo" viewCwd="/repo" active onViewWorktree={vi.fn()} />);
     await screen.findAllByText("feat-a");
-    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 ccweb/…）"), { target: { value: "bad name" } });
+    fireEvent.change(screen.getByPlaceholderText("新分支名（留空自动生成 codexui/…）"), { target: { value: "bad name" } });
     expect(screen.getByText("分支名不能包含空格")).toBeTruthy();
     expect((screen.getByRole("button", { name: "创建并查看" }) as HTMLButtonElement).disabled).toBe(true);
     expect(forge.createGitWorktree).not.toHaveBeenCalled();

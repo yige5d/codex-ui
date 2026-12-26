@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/settings"
 )
 
 func TestUTF16LengthAndTargetLanguage(t *testing.T) {

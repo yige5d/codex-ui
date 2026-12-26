@@ -158,7 +158,7 @@ func TestLarkInboundOf(t *testing.T) {
 			"message_id":"om_1","chat_id":"oc_1","chat_type":"group","message_type":"text",
 			"create_time":"1700000000000",
 			"content":"{\"text\":\"@_user_1 帮我看下构建\"}",
-			"mentions":[{"key":"@_user_1","id":{"open_id":"ou_bot"},"name":"ccweb"}]
+			"mentions":[{"key":"@_user_1","id":{"open_id":"ou_bot"},"name":"codexui"}]
 		}
 	}`)
 	in, ok := larkInboundOf("b1", "ev-1", raw)

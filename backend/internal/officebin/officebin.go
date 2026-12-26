@@ -1,7 +1,7 @@
 // Package officebin 管理内置 Office MCP 所用的 LibreOffice 运行时。
 //
 // 为什么由本应用托管、而不是让用户自己 `npm i` 或装系统 LibreOffice：
-//   - 项目只部署一个 ccweb 二进制，用户机器上没有稳定的 npm 环境（NAS 上常常
+//   - 项目只部署一个 codexui 二进制，用户机器上没有稳定的 npm 环境（NAS 上常常
 //     连 npm 都没有），更没有「一版能用的系统 LibreOffice」；
 //   - 引擎版本必须可解释：出问题时界面要能说出「跑的是 libreoffice-kit 0.2.5 /
 //     引擎 0.2.4」，而不是「N 个月前系统包管理器装的那一版」。
@@ -11,7 +11,7 @@
 // CLI：render / convert / recalculate / capabilities。它**不需要系统装 LibreOffice**，
 // 这正是它比「起一个 soffice 容器」更适合本机部署的地方。
 //
-// 目录布局（都在 CCWEB_OFFICE_DIR 下，可以被用户直接删掉重装）：
+// 目录布局（都在 CODEXUI_OFFICE_DIR 下，可以被用户直接删掉重装）：
 //
 //	<root>/office/<kit 版本>/package.json
 //	<root>/office/<kit 版本>/node_modules/@deepseek-ai/libreoffice-kit/
@@ -37,7 +37,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/envpath"
+	"codexui/backend/internal/envpath"
 )
 
 // KitVersion 是默认 libreoffice-kit 包版本（CLI 与 Node API 都在这个包里），
@@ -129,7 +129,7 @@ type Status struct {
 	Note string `json:"note"`
 	// Error 是上一次失败的原因。
 	Error string `json:"error"`
-	// StaleVersions 列出磁盘上**别的** kit 版本目录（升级 ccweb 之后留下的）。
+	// StaleVersions 列出磁盘上**别的** kit 版本目录（升级 codexui 之后留下的）。
 	StaleVersions []string `json:"stale_versions"`
 	// Running 表示安装任务正在进行。
 	Running bool `json:"running"`
@@ -426,7 +426,7 @@ func (m *Manager) Ready() bool {
 // staleVersions 列出 `office/` 下除当前版本之外的目录。
 //
 // **`tmp` 不是版本**：它是 mcp-office 每次渲染 / 转换用的临时父目录（见
-// cmd/ccweb/mcpoffice.go 的 tempRoot）。老版本把它建在 `office/tmp`，于是界面上
+// cmd/codexui/mcpoffice.go 的 tempRoot）。老版本把它建在 `office/tmp`，于是界面上
 // 冒出一句「旧版本 tmp 的运行时仍占着磁盘」——而它跟版本毫无关系，里面是模型
 // 生成文档时留下的渲染图。这里显式排掉，`PruneStale` 也就不会拿它当版本删。
 func (m *Manager) staleVersions() []string {

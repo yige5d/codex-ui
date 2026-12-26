@@ -14,13 +14,13 @@ import (
 //
 // 为什么要它：`--fork-session` 那个坑（分叉会话发第一条 user 消息之前不写转录）
 // 只有在真 CLI 上才暴露，单测里 fakeMgr + 自己造文件是看不出差别的。没有设置
-// `CCWEB_TEST_CLAUDE_BIN` 时跳过——开发机上不带托管二进制时不该因此变红。
+// `CODEXUI_TEST_CLAUDE_BIN` 时跳过——开发机上不带托管二进制时不该因此变红。
 //
-//	CCWEB_TEST_CLAUDE_BIN=/path/to/claude go test ./internal/history -run E2E
+//	CODEXUI_TEST_CLAUDE_BIN=/path/to/claude go test ./internal/history -run E2E
 func TestForkCloneThenResumeE2E(t *testing.T) {
-	bin := os.Getenv("CCWEB_TEST_CLAUDE_BIN")
+	bin := os.Getenv("CODEXUI_TEST_CLAUDE_BIN")
 	if bin == "" {
-		t.Skip("未设置 CCWEB_TEST_CLAUDE_BIN，跳过真 CLI 分叉用例")
+		t.Skip("未设置 CODEXUI_TEST_CLAUDE_BIN，跳过真 CLI 分叉用例")
 	}
 	home := t.TempDir()
 	root := filepath.Join(home, ".claude", "projects")

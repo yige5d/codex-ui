@@ -203,7 +203,7 @@ describe("存档读写", () => {
   });
 
   it("坏 JSON 不会把侧栏卡死", () => {
-    localStorage.setItem(`ccweb-right-tabs:${rightTabsScope("/w", "s1")}`, "{oops");
+    localStorage.setItem(`codexui-right-tabs:${rightTabsScope("/w", "s1")}`, "{oops");
     expect(loadRightTabs(rightTabsScope("/w", "s1"), "/w")).toBeNull();
   });
 });
@@ -214,8 +214,8 @@ describe("/clear 换 id 与删除对话", () => {
   it("换 id 时存档跟着搬，旧键删掉", () => {
     saveRightTabs(scopeOf("old"), state());
     rekeyRightTabs(scopeOf("old"), scopeOf("new"));
-    expect(localStorage.getItem(`ccweb-right-tabs:${scopeOf("new")}`)).not.toBeNull();
-    expect(localStorage.getItem(`ccweb-right-tabs:${scopeOf("old")}`)).toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${scopeOf("new")}`)).not.toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${scopeOf("old")}`)).toBeNull();
   });
 
   it("新 id 上已经有存档就不覆盖（那台设备先开过东西）", () => {
@@ -224,7 +224,7 @@ describe("/clear 换 id 与删除对话", () => {
     saveRightTabs(scopeOf("new"), newer);
     rekeyRightTabsScope("old", "new");
     expect(loadRightTabs(scopeOf("new"), "/w")!.tabs.map((t) => t.id)).toEqual(["git-a"]);
-    expect(localStorage.getItem(`ccweb-right-tabs:${scopeOf("old")}`)).toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${scopeOf("old")}`)).toBeNull();
   });
 
   it("作用域事件同时搬存档（侧栏只订阅事件，不再自己读盘）", () => {
@@ -233,7 +233,7 @@ describe("/clear 换 id 与删除对话", () => {
     const off = subscribeRightTabsScope((event) => seen.push(event));
     rekeyRightTabsScope("old", "new");
     // 搬完之后存档已经在新键下。
-    expect(localStorage.getItem(`ccweb-right-tabs:${scopeOf("new")}`)).not.toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${scopeOf("new")}`)).not.toBeNull();
     dropRightTabsScope("new");
     saveRightTabs(scopeOf("newer"), state());
     off();
@@ -264,10 +264,10 @@ describe("/clear 换 id 与删除对话", () => {
     off();
     expect(seen).toEqual([{ kind: "adopt", cwd: "/w", id: "sess-9" }]);
     expect(loadRightTabs(rightTabsScope("/w", "sess-9"), "/w")).not.toBeNull();
-    expect(localStorage.getItem(`ccweb-right-tabs:${draft}`)).toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${draft}`)).toBeNull();
     // 没有草稿存档时什么都不做（不该凭空造一份）。
     adoptDraftRightTabsScope("/other", "sess-10");
-    expect(localStorage.getItem(`ccweb-right-tabs:${rightTabsScope("/other", "sess-10")}`)).toBeNull();
+    expect(localStorage.getItem(`codexui-right-tabs:${rightTabsScope("/other", "sess-10")}`)).toBeNull();
   });
 });
 

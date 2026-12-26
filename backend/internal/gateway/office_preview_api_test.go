@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/officepreview"
+	"codexui/backend/internal/officepreview"
 )
 
 // fakePreviewer 顶掉真的引擎转换（网关测试不该去起 260MB 的 LibreOffice）。
@@ -223,7 +223,7 @@ func TestFsOfficeTimeout(t *testing.T) {
 }
 
 // 卸载引擎要连带清空预览缓存：那些 PDF 只有这个引擎才生成得出来，引擎没了它们
-// 只是占地方；而缓存目录（CCWEB_OFFICE_PREVIEW_DIR）不在 OfficeDir 下，
+// 只是占地方；而缓存目录（CODEXUI_OFFICE_PREVIEW_DIR）不在 OfficeDir 下，
 // `Remove` 删不到它——不在这里清，用户看到的就是「我卸载了怎么还占着几个 G」。
 func TestOfficeRemoveClearsPreviewCache(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")

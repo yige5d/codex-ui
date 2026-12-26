@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/conversation"
 )
 
 // 跨设备同步：在另一台设备上新建的对话必须出现在本机的侧栏里。

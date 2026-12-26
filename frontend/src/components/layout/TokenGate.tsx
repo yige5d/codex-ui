@@ -79,13 +79,13 @@ export function TokenGate({ onSaved, stale = false }: { onSaved: () => void; sta
           onSubmit={submit}
           className="rounded-2xl border border-line bg-panel/60 p-5 shadow-soft backdrop-blur"
         >
-          <label htmlFor="ccweb-access-password" className="text-[12px] font-medium text-ink">
+          <label htmlFor="codexui-access-password" className="text-[12px] font-medium text-ink">
             {t("访问密码", "Access password")}
           </label>
           <div className="relative mt-1.5">
             <input
               {...NO_AUTOFILL}
-              id="ccweb-access-password"
+              id="codexui-access-password"
               type={show ? "text" : "password"}
               value={value}
               onChange={(e) => {

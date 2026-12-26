@@ -118,7 +118,7 @@ function ToolAuthSection({
   const doLogout = async (host: string) => {
     const ok = await askConfirm({
       title: t("退出登录？", "Sign out?"),
-      message: t(`将移除 ccweb 托管 ${tool} 在 ${host} 上保存的登录凭据。`, `Removes stored credentials for ${host} from ccweb-managed ${tool}.`),
+      message: t(`将移除 codexui 托管 ${tool} 在 ${host} 上保存的登录凭据。`, `Removes stored credentials for ${host} from codexui-managed ${tool}.`),
       danger: true,
       confirmText: t("退出登录", "Sign out"),
     });

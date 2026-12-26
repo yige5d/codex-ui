@@ -15,7 +15,7 @@
 
 import { draftKeyFor } from "./drafts";
 
-const STORAGE_KEY = "ccweb-draft-attachments";
+const STORAGE_KEY = "codexui-draft-attachments";
 
 /** 单条草稿最多挂多少个附件（只限条数，不再有总字节闸门）。 */
 export const MAX_DRAFT_ATTACHMENTS = 20;

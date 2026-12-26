@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/mcp"
 )
 
 // 内置 Office 必须是「装好才注册」：没装时 EnsureOfficeMCP 要把配置里的那条**删掉**，
@@ -17,14 +17,14 @@ func TestOfficeToolsAreRegistered(t *testing.T) {
 		t.Fatalf("应预放行五个工具，得到 %v", rules)
 	}
 	want := map[string]bool{
-		"mcp__ccweb-office__office_render":      false,
-		"mcp__ccweb-office__office_convert":     false,
-		"mcp__ccweb-office__office_recalculate": false,
+		"mcp__codexui-office__office_render":      false,
+		"mcp__codexui-office__office_convert":     false,
+		"mcp__codexui-office__office_recalculate": false,
 		// office_env 必须也预放行：它正是模型用来发现「库装没装」的那个工具，
 		// 每次弹一次审批就等于让人放弃用它。
-		"mcp__ccweb-office__office_env": false,
+		"mcp__codexui-office__office_env": false,
 		// 生成也预放行：调这个工具往往要改 spec 重试，每次都弹审批等于让人放弃用它。
-		"mcp__ccweb-office__office_create": false,
+		"mcp__codexui-office__office_create": false,
 	}
 	for _, r := range rules {
 		if _, ok := want[r]; !ok {
@@ -45,7 +45,7 @@ func TestOfficeToolsAreRegistered(t *testing.T) {
 func TestSessionToolRulesOnlyWhenRegistered(t *testing.T) {
 	// 没有 Office 条目：不该出现它的规则。
 	allow, _ := SessionToolRules([]mcp.Server{
-		{Name: mcpCcwebServer, Scope: mcp.ScopeUser},
+		{Name: mcpCodexuiServer, Scope: mcp.ScopeUser},
 	})
 	for _, r := range allow {
 		if strings.Contains(r, OfficeMCPServer) {

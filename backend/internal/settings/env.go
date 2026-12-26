@@ -85,7 +85,7 @@ func (v Settings) Env() []string {
 	}
 	// 模型回退一律关掉。CLI 会在好几条路径上悄悄把请求换到另一个模型上：
 	// 可用性回退链（主模型不可达时换 tier 默认值）、积分 consent gate 的替换、
-	// 以及**拒答回退**（换个模型绕过 stop_reason=refusal）。ccweb 的模型由设置页
+	// 以及**拒答回退**（换个模型绕过 stop_reason=refusal）。codexui 的模型由设置页
 	// 显式选择，界面上「当前模型」必须就是真实在跑的那个——真要换就让用户自己改。
 	//
 	// 这和「所有 ANTHROPIC_DEFAULT_* 都指向同一个模型」是两件事：后者只是让回退

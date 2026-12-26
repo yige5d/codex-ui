@@ -10,7 +10,7 @@ function tool(name: string, input: unknown, result?: string): ToolItem {
     ts: 0,
     kind: "tool",
     toolUseId: "tu1",
-    name: `mcp__ccweb-terminal__${name}`,
+    name: `mcp__codexui-terminal__${name}`,
     input,
     ...(result === undefined ? {} : { result }),
   };

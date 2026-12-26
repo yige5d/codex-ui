@@ -139,7 +139,7 @@ export function isAgentToolName(name: string): boolean {
  *     assistant 帧里现算，见 `subagentLastAction`）。
  *
  * **只认前两条时，用 MCP / WebFetch 干活的子代理那一行会一直定住**（截图复现过：
- * 「mcp__ccweb-web__web_fetch · 查找一篇新闻」，直到任务结束都不动）。原因在 CLI 那侧：
+ * 「mcp__codexui-web__web_fetch · 查找一篇新闻」，直到任务结束都不动）。原因在 CLI 那侧：
  * 2.1.330 的进度帧是
  * `description: tracker.lastActivity?.activityDescription ?? 派发任务的 description`，
  * 而 `activityDescription` 只有声明了 `getActivityDescription` 的内置工具才产出——
@@ -167,7 +167,7 @@ export function subagentProgressLine(
   // 实时 `task_started` 里才有，而重进前端时那条帧早过去了——回放出来的卡片上
   // `description` 是空的，`progressText` 却记着 CLI 的回落值。判据于是不成立，
   // 回落值被当成「真实活动」，那一行从派发之后一直定住到结束（截图里就是
-  // 「mcp__ccweb-web__web_search · 搜索今日科技新闻」）。
+  // 「mcp__codexui-web__web_search · 搜索今日科技新闻」）。
   // Agent 的 `tool_use` 入参一直带着同一个 `description`，`dispatched` 由调用方传。
   const dispatchedText = sub.description?.trim() || dispatched?.trim() || "";
   const fresh = progress && progress !== dispatchedText ? progress : "";
@@ -246,7 +246,7 @@ export function subagentLastAction(
     const summary = toolSummary(it);
     const name = it.name || "";
     // MCP 工具名是 `mcp__<服务>__<工具>`：整串塞进那一行会把摘要挤没
-    // （`mcp__ccweb-web__web_fetch · …` 里前缀就占了大半）。只留最后一段。
+    // （`mcp__codexui-web__web_fetch · …` 里前缀就占了大半）。只留最后一段。
     // 组件传入 `labelTool`（`toolLabel`）时显示与主流程一致的中文名
     // （`运行命令 · …` / `网页抓取 · …`）；纯函数单测不传时回退短名。
     const short = labelTool

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/settings"
 )
 
 // titleJob 是一条对话当前允许提交的标题生成。
@@ -154,7 +154,7 @@ func (s *Server) runTitleGeneration(ctx context.Context, job *titleJob, id strin
 		// 只改一行，别让每个连接重扫全部转录。
 		s.BroadcastConversationTitle(id, title)
 	}
-	// 自动工作树分支仍是占位名（ccweb/<8hex>）且会话还在该工作树里：按标题语义改名一次。
+	// 自动工作树分支仍是占位名（codexui/<8hex>）且会话还在该工作树里：按标题语义改名一次。
 	// 独立 goroutine + 独立 context：finishTitleJob 返回时会 cancel 掉标题 ctx，
 	// 复用它会把刚发出的 slug 请求一并取消。
 	go s.maybeSemanticWorktreeBranch(id, title, text)

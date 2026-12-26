@@ -704,7 +704,7 @@ func TestNormalizeDefaults(t *testing.T) {
 	}
 }
 
-// 默认工作区必须是绝对路径：相对路径会在起会话时按 ccweb 自己的 cwd 解析，
+// 默认工作区必须是绝对路径：相对路径会在起会话时按 codexui 自己的 cwd 解析，
 // 变成「机器人写进了意料之外的目录」。
 func TestAddRejectsRelativeWorkspace(t *testing.T) {
 	s, _ := Open(filepath.Join(t.TempDir(), "bots.json"))

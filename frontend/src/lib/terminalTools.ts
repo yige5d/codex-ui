@@ -1,11 +1,11 @@
-// 持久终端（`mcp__ccweb-terminal__*`）工具卡片的字段解析（纯函数）。
+// 持久终端（`mcp__codexui-terminal__*`）工具卡片的字段解析（纯函数）。
 //
-// 工具 schema 由 `backend/cmd/ccweb/mcpterminal.go` 定义，这里只做展示用的轻量解析：
+// 工具 schema 由 `backend/cmd/codexui/mcpterminal.go` 定义，这里只做展示用的轻量解析：
 // 认不出的输入/结果一律保留原文（另几张 MCP 卡片同一口径）。
 import type { ToolItem } from "./model";
 import { mcpShortName } from "./tools";
 
-export const TERMINAL_TOOL_PREFIX = "mcp__ccweb-terminal__";
+export const TERMINAL_TOOL_PREFIX = "mcp__codexui-terminal__";
 export const TERMINAL_TOOLS = [
   "terminal_open",
   "terminal_send",

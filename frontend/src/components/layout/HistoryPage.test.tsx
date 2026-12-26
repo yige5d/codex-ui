@@ -454,7 +454,7 @@ describe("HistoryPage 列表统计与排序", () => {
     render(<HistoryPage onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "排序方式" }));
     fireEvent.click(screen.getByRole("option", { name: /名称排列/ }));
-    expect(localStorage.getItem("ccweb-history-sort")).toBe("title");
+    expect(localStorage.getItem("codexui-history-sort")).toBe("title");
   });
 });
 

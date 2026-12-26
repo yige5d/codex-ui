@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/timeline"
 )
 
 // 时间线定时报告：主进程观察会话活动，按固定层级（15m / 1h / 4h）在后台调用
 // 当前对话的 Anthropic 兼容端点生成结构化报告。
 //
-// 与 DSH 的差异：ccweb 的对话请求在 claude CLI 里，拿不到主请求前缀；第 0 层
+// 与 DSH 的差异：codexui 的对话请求在 claude CLI 里，拿不到主请求前缀；第 0 层
 // 报告用「任务树 + 窗口内任务修订 + 转录尾部摘要」构造上下文，高一层只汇总子报告。
 
 const (

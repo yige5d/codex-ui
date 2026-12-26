@@ -3,7 +3,7 @@ package officebin
 // 在线更新：检查 libreoffice-kit 在 npm 镜像上的最新版（连同它 optionalDependencies
 // 里锁定的当前平台引擎包版本），更新后切换生效目录并自动删掉旧版本目录。
 //
-// 以前 KitVersion / EngineVersion 写死在代码里，只能跟着 ccweb 发版；解绑后二者
+// 以前 KitVersion / EngineVersion 写死在代码里，只能跟着 codexui 发版；解绑后二者
 // 存在 <OfficeDir>/state.json，默认常量只作为新装 / 状态丢失时的回退。
 
 import (
@@ -18,7 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // officeState 持久化生效版本与最近一次检查结果。Source 是旧 state.json 里的字段，

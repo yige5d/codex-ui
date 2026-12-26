@@ -417,7 +417,7 @@ export function TopBar({ session, title, mode, subagents, onOpenSubagent, backgr
           onClose={() => setSubAnchor(null)}
           // 360 而不是 300：这一行是「标题 / 进度 + 右侧指标」两行结构，右侧那列
           // （hint）是 shrink-0 的、固定扣掉一段宽度，剩下的才给第二行那句「此刻在做什么」
-          // ——而它常常是 `mcp__ccweb-web__web_fetch · …` 这种最需要看全的长串。
+          // ——而它常常是 `mcp__codexui-web__web_fetch · …` 这种最需要看全的长串。
           // 300 时那行几乎只剩工具名前缀（手机上尤其明显）。手机上仍由定位层按视口收窄。
           width={360}
           align="end"

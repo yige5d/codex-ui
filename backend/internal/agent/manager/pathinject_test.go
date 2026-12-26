@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/agent/process"
+	"codexui/backend/internal/agent/process"
 )
 
 // 托管运行时（node / Python）**只经 PATH 注入** claude 子进程。

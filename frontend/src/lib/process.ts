@@ -86,7 +86,7 @@ export function toolCategory(name: string): ToolCategory {
   // truthy，于是这个函数被当成 category 一路传下去，`ICONS[category]` 变 undefined，
   // 组头渲染当场崩。工具名来自 CLI 与第三方 MCP 服务，不是我们能假定的安全输入。
   if (Object.prototype.hasOwnProperty.call(CATEGORY_BY_TOOL, name)) return CATEGORY_BY_TOOL[name];
-  // MCP 工具（`mcp__ccweb-web__web_search`）只按**短名**再查一次：整串前缀永远查不到，
+  // MCP 工具（`mcp__codexui-web__web_search`）只按**短名**再查一次：整串前缀永远查不到，
   // 于是「搜索网页 / 访问网页」这些明明看得懂的步骤全落进兜底的「调用工具」——截图里
   // 两步 `web_search` 的组头就是「已调用工具」，等于什么都没说。短名表只收「语义与内置
   // 工具一致」的那几个（见 `MCP_CATEGORY`），查不到照旧兜底：猜错比不说更糟。

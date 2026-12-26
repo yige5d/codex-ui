@@ -7,7 +7,7 @@ package bot
 import (
 	"time"
 
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/settings"
 )
 
 // PublicBinding 是绑定的一条（无密钥）。

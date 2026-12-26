@@ -1,7 +1,7 @@
 package gateway
 
 import (
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 	"testing"
 )
 

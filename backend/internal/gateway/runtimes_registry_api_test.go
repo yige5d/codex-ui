@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/customruntime"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/customruntime"
 )
 
 // 运行时统一门面与自定义运行时路由：鉴权、通道边界与删除闭环。
@@ -24,7 +24,7 @@ func TestRuntimeRegistryRoutes(t *testing.T) {
 	srv.d.CustomRuntimes = cr
 
 	tcpHandler := srv.channelHandler(authz.ChannelTCP, "")
-	// 未带 token 走 TCP 一律 401（unix 本机可信入口在 CCWEB_AUTH_TOKEN 为空时免密）。
+	// 未带 token 走 TCP 一律 401（unix 本机可信入口在 CODEXUI_AUTH_TOKEN 为空时免密）。
 	for method, paths := range map[string][]string{
 		"GET":    {"/api/runtimes/registry"},
 		"POST":   {"/api/runtimes/builtin/install", "/api/internal/runtimes/list", "/api/internal/runtimes/register"},

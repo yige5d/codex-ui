@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/gitctl"
 )
 
 // 工作树路由全部走 decodeGitReq / gitExecCwd 的 cwd + 仓库根围栏；

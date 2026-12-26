@@ -1,10 +1,10 @@
 // localStorage 里的 activeId / 新对话草稿标记读写（读写失败按隐私模式静默忽略）。
 
-const ACTIVE_KEY = "ccweb-active-session";
+const ACTIVE_KEY = "codexui-active-session";
 
 export function token(): string {
   try {
-    return localStorage.getItem("ccweb-token") ?? "";
+    return localStorage.getItem("codexui-token") ?? "";
   } catch {
     return "";
   }
@@ -38,7 +38,7 @@ export function writeActiveId(id: string | null): void {
  * 所以单独一个键，与 `ACTIVE_KEY` **互斥写入**：`setActive(id)` 时清掉它，
  * 进新对话页时只置它。
  */
-export const DRAFT_NEW_KEY = "ccweb-new-chat";
+export const DRAFT_NEW_KEY = "codexui-new-chat";
 
 export function readDraftNewChat(): boolean {
   try {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // proxySource 返回面板设置里的代理地址（空 = 直连）。

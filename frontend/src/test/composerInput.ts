@@ -9,19 +9,19 @@
 // 同一条代码路径，而不是绕过它。
 //
 // 句柄怎么拿到：`Composer` 在 `import.meta.env.MODE === "test"` 时把编辑器句柄挂到
-// `globalThis.__ccwebComposerEditor`（生产代码**不 import 本文件**，避免测试辅助
+// `globalThis.__codexuiComposerEditor`（生产代码**不 import 本文件**，避免测试辅助
 // 被打进产物）。测试里用 `lastEditor()` 取。
 import { act } from "@testing-library/react";
 import type { ComposerEditorHandle } from "../components/chat/ComposerEditor";
 
 /** 全局钩子：`Composer` 在 vitest 里写入，卸载时清空。 */
 interface EditorHolder {
-  __ccwebComposerEditor?: ComposerEditorHandle | null;
+  __codexuiComposerEditor?: ComposerEditorHandle | null;
 }
 
 /** 取当前编辑器句柄；没有（还没挂载）就抛错——静默通过会让断言失去意义。 */
 export function lastEditor(): ComposerEditorHandle {
-  const current = (globalThis as EditorHolder).__ccwebComposerEditor;
+  const current = (globalThis as EditorHolder).__codexuiComposerEditor;
   if (current === undefined || current === null) throw new Error("输入框编辑器还没挂载");
   return current;
 }

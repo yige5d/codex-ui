@@ -676,9 +676,9 @@ export function wakeLabel(item: WakeItem, locale: "zh" | "en" = "zh"): string {
 /**
  * 从 `MCP task <id> (<工具名>) completed.` 里摘工具名。
  *
- * MCP 模板没有引号（`MCP task kh9vjvnxg (ccweb-web/web_fetch) completed.`），
+ * MCP 模板没有引号（`MCP task kh9vjvnxg (codexui-web/web_fetch) completed.`），
  * 名字在括号里。**要连括号前面的 `task <id>` 一起跳过**：只摘括号会得到
- * `web_fetch`，而用户认得出的是 `ccweb-web/web_fetch` 这个完整工具名。
+ * `web_fetch`，而用户认得出的是 `codexui-web/web_fetch` 这个完整工具名。
  * 摘不出来时返回空串，交给调用方只说「MCP 调用 + 状态」，不要硬凑。
  */
 function mcpToolNameOf(summary: string | undefined): string {

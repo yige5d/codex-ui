@@ -63,7 +63,7 @@ const (
 )
 
 // InitializeRequestID 是初始化握手的固定 request_id，便于日志与排查。
-const InitializeRequestID = "ccweb-init"
+const InitializeRequestID = "codexui-init"
 
 // Envelope 是一条已解析的协议消息。
 type Envelope struct {

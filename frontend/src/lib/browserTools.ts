@@ -1,10 +1,10 @@
-// 内置浏览器（`mcp__ccweb-browser__*`）工具卡片的字段解析（纯函数）。
+// 内置浏览器（`mcp__codexui-browser__*`）工具卡片的字段解析（纯函数）。
 //
 // 为什么需要：这十个工具的入参是**扁平的结构化字段**，而兜底卡片把它们摊成一块 JSON
 // ——「打开网页 / 网页截图 / 点击元素」这几步真正的信息（地址、保存路径、ref）全埋在
 // 花括号里，不展开就看不到。而这几个字段恰恰应该摆在步骤行上、并且能点。
 //
-// **字段名以 `backend/cmd/ccweb/browser_schema.go` 的 inputSchema 为准**，两侧是同一份
+// **字段名以 `backend/cmd/codexui/browser_schema.go` 的 inputSchema 为准**，两侧是同一份
 // 契约：那边决定模型能传什么，这边决定哪几个字段是「这一步的目标」。schema 加了字段
 // 而这里没跟上时不会静默丢掉——认不出的键会落到卡片的「其它参数」块里。
 //
@@ -22,8 +22,8 @@ import {
   unknownInputJson,
 } from "./toolArgs";
 
-/** 内置浏览器 MCP 服务的工具名前缀（后端 `gateway.BrowserMCPServer` = `ccweb-browser`）。 */
-export const BROWSER_TOOL_PREFIX = "mcp__ccweb-browser__";
+/** 内置浏览器 MCP 服务的工具名前缀（后端 `gateway.BrowserMCPServer` = `codexui-browser`）。 */
+export const BROWSER_TOOL_PREFIX = "mcp__codexui-browser__";
 
 /** 十个工具的短名（与后端 `browser_schema.go` 的常量一一对应）。 */
 export const BROWSER_TOOLS: readonly string[] = [
@@ -92,7 +92,7 @@ export type BrowserTarget =
   | { kind: "path"; path: string }
   | { kind: "text"; text: string };
 
-/** 工具短名（`mcp__ccweb-browser__browser_click` → `browser_click`）。 */
+/** 工具短名（`mcp__codexui-browser__browser_click` → `browser_click`）。 */
 export function browserToolOf(item: ToolItem): string {
   return item.name.startsWith(BROWSER_TOOL_PREFIX) ? item.name.slice(BROWSER_TOOL_PREFIX.length) : "";
 }
@@ -124,11 +124,11 @@ export function browserTargetOf(item: ToolItem): BrowserTarget | null {
 
   if (tool === "browser_screenshot") {
     // 只在**绝对路径**上把文件交给 `ToolFileRow`。相对路径（后端默认的
-    // `.ccweb-browser/shot-*.png`、或模型自己写的 `.scratch/zoom.png`）显示成原文、
+    // `.codexui-browser/shot-*.png`、或模型自己写的 `.scratch/zoom.png`）显示成原文、
     // 不给点：`ToolFileRow` 的「点开」按**会话 cwd** 解析，而模型说的相对基准不一定是
     // 它——指过去可能是一张不相干的旧图。磁盘上那份要看得走右侧栏的文件树。
     const raw = toolText(input.path);
-    if (raw === "") return { kind: "text", text: ".ccweb-browser/shot-*.png" };
+    if (raw === "") return { kind: "text", text: ".codexui-browser/shot-*.png" };
     if (raw.startsWith("/") || /^file:\/\//i.test(raw)) {
       const path = localPathOf(raw);
       return path ? { kind: "file", path } : null;

@@ -27,9 +27,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
-	"ccweb/backend/internal/grouphistory"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/agent/protocol"
+	"codexui/backend/internal/grouphistory"
+	"codexui/backend/internal/history"
 )
 
 // DeliverRequest 是「把一条 IM 消息投进某条对话」的请求。

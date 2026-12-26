@@ -166,7 +166,7 @@ const ATTACHMENTS_UNAVAILABLE_EN = "Some draft attachments are no longer availab
  * 页面卸载时还有没传完的附件，它们只存在内存里、刷新后必然丢失。
  * 对齐 DSH 的 `pagehide` 标记：记下草稿键，下次挂载时给一句提示，别让附件无声消失。
  */
-const UNLOAD_MARK_PREFIX = "ccweb-draft-attachments-unloaded:";
+const UNLOAD_MARK_PREFIX = "codexui-draft-attachments-unloaded:";
 
 function writeUnloadMark(key: string): void {
   try {
@@ -289,15 +289,15 @@ export function Composer({
    */
   useEffect(() => {
     if (import.meta.env.MODE !== "test") return;
-    const g = globalThis as { __ccwebComposerEditor?: ComposerEditorHandle | null };
+    const g = globalThis as { __codexuiComposerEditor?: ComposerEditorHandle | null };
     // 用 getter 而不是一次性快照：本组件挂载时子组件的 effect 还没跑完，
     // `editorRef.current` 此刻是 null；等到测试真的去取句柄时它才有值。
-    Object.defineProperty(g, "__ccwebComposerEditor", {
+    Object.defineProperty(g, "__codexuiComposerEditor", {
       configurable: true,
       get: () => editorRef.current,
     });
     return () => {
-      delete (g as { __ccwebComposerEditor?: unknown }).__ccwebComposerEditor;
+      delete (g as { __codexuiComposerEditor?: unknown }).__codexuiComposerEditor;
     };
   }, []);
   // 光标是 `@` 补全的唯一输入：token 从光标往前扫，移动光标就要重新判断。

@@ -88,10 +88,10 @@ describe("PermissionPanel", () => {
   // 一眼能看出「这行是 `git` / `curl`」。语法是懒加载的独立 chunk，首个渲染是纯文本，
   // 到位后重渲染——所以断言要等。
   //
-  // 测试环境默认关掉高亮（`test-setup.ts` 的 `__ccwebNoHighlight`），这一条测的就是
+  // 测试环境默认关掉高亮（`test-setup.ts` 的 `__codexuiNoHighlight`），这一条测的就是
   // 高亮本身，显式打开。
   it("命令带语法着色", async () => {
-    (globalThis as { __ccwebNoHighlight?: boolean }).__ccwebNoHighlight = false;
+    (globalThis as { __codexuiNoHighlight?: boolean }).__codexuiNoHighlight = false;
     try {
       const { container } = render(
         <PermissionPanel perm={perm({ input: { command: "git commit -m 'fix'" } })} onReply={() => {}} />,
@@ -104,7 +104,7 @@ describe("PermissionPanel", () => {
       }));
       expect(spans.some((s) => s.text === "git" && s.color.includes("shiki-token-function"))).toBe(true);
     } finally {
-      (globalThis as { __ccwebNoHighlight?: boolean }).__ccwebNoHighlight = true;
+      (globalThis as { __codexuiNoHighlight?: boolean }).__codexuiNoHighlight = true;
     }
   });
 

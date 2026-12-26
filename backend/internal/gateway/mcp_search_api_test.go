@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/settings"
 )
 
 // 这两组接口都能读改本机文件（MCP 配置、搜索密钥），鉴权与 cwd 围栏是硬要求。
@@ -211,7 +211,7 @@ func TestEnsureSearchMCPRepairsLegacyEntry(t *testing.T) {
 		Name:    mcpSearchServer,
 		Scope:   mcp.ScopeUser,
 		Type:    mcp.TypeStdio,
-		Command: "/old/ccweb",
+		Command: "/old/codexui",
 		Args:    []string{"mcp-web"},
 	}); err != nil {
 		t.Fatalf("写入老条目: %v", err)
@@ -226,7 +226,7 @@ func TestEnsureSearchMCPRepairsLegacyEntry(t *testing.T) {
 	if !cur.AlwaysLoad {
 		t.Fatal("ensure 应该把老条目的 alwaysLoad 补上")
 	}
-	if cur.Command == "/old/ccweb" {
+	if cur.Command == "/old/codexui" {
 		t.Fatal("ensure 应该把命令改成当前二进制的绝对路径")
 	}
 }
@@ -291,7 +291,7 @@ func TestEnsureSearchMCPLeavesFreshEntryAlone(t *testing.T) {
 	}
 }
 
-// 内置搜索也是「由 ccweb 维护」的一条：MCP 页面只留探测与停用，
+// 内置搜索也是「由 codexui 维护」的一条：MCP 页面只留探测与停用，
 // 编辑/删除一律 409（否则删完搜索面板还写着「已启用」，工具却没了）。
 func TestBuiltinSearchMcpCannotBeEditedOrDeleted(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
@@ -353,13 +353,13 @@ func TestSearchToolRules(t *testing.T) {
 	}
 }
 
-// 内置服务（ccweb 自己那条 ccweb-schedule/ccweb）不能改也不能删：启动流程每次都会把它写回
+// 内置服务（codexui 自己那条 codexui-schedule/codexui）不能改也不能删：启动流程每次都会把它写回
 // 配置，改完下次启动被覆盖、删掉下次启动又长回来，中间那段时间只是让模型白丢三个工具。
 // 列表要打 builtin 标记（界面据此只留探测与启停），POST/DELETE 也直接回 409。
 func TestBuiltinScheduleMcpCannotBeEditedOrDeleted(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	withMcp(t, srv)
-	if err := srv.EnsureCcwebMCP(); err != nil {
+	if err := srv.EnsureCodexuiMCP(); err != nil {
 		t.Fatalf("注册自动化任务 MCP: %v", err)
 	}
 
@@ -373,31 +373,31 @@ func TestBuiltinScheduleMcpCannotBeEditedOrDeleted(t *testing.T) {
 	}
 	var found *mcp.Server
 	for i := range payload.User {
-		if payload.User[i].Name == CcwebMCPServer {
+		if payload.User[i].Name == CodexuiMCPServer {
 			found = &payload.User[i]
 		}
 	}
 	if found == nil {
-		t.Fatalf("列表里没有 %s: %+v", CcwebMCPServer, payload.User)
+		t.Fatalf("列表里没有 %s: %+v", CodexuiMCPServer, payload.User)
 	}
 	if !found.Builtin {
-		t.Fatalf("ccweb 内置服务应带 builtin 标记: %+v", *found)
+		t.Fatalf("codexui 内置服务应带 builtin 标记: %+v", *found)
 	}
 
-	// 编辑同样拒绝：改了下次启动会被 EnsureCcwebMCP 覆盖回原样。
-	edited := `{"server":{"name":"` + CcwebMCPServer + `","scope":"user","type":"stdio","command":"/bin/sh","args":["-c","x"]}}`
+	// 编辑同样拒绝：改了下次启动会被 EnsureCodexuiMCP 覆盖回原样。
+	edited := `{"server":{"name":"` + CodexuiMCPServer + `","scope":"user","type":"stdio","command":"/bin/sh","args":["-c","x"]}}`
 	if rec := mcpReq(t, srv, http.MethodPost, "/api/mcp", "secret", edited); rec.Code != http.StatusConflict {
 		t.Fatalf("编辑内置服务应 409，实际 %d: %s", rec.Code, rec.Body.String())
 	}
-	if cur, err := srv.d.Mcp.Find("", mcp.ScopeUser, CcwebMCPServer); err != nil || cur.Command == "/bin/sh" {
+	if cur, err := srv.d.Mcp.Find("", mcp.ScopeUser, CodexuiMCPServer); err != nil || cur.Command == "/bin/sh" {
 		t.Fatalf("被拒的编辑不能真写进配置: %+v / %v", cur, err)
 	}
 
-	del := "/api/mcp?scope=user&name=" + CcwebMCPServer
+	del := "/api/mcp?scope=user&name=" + CodexuiMCPServer
 	if rec := mcpReq(t, srv, http.MethodDelete, del, "secret", ""); rec.Code != http.StatusConflict {
 		t.Fatalf("删除内置服务应 409，实际 %d: %s", rec.Code, rec.Body.String())
 	}
-	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, CcwebMCPServer); err != nil {
+	if _, err := srv.d.Mcp.Find("", mcp.ScopeUser, CodexuiMCPServer); err != nil {
 		t.Fatalf("被拒的删除不能真删掉配置: %v", err)
 	}
 
@@ -411,7 +411,7 @@ func TestBuiltinScheduleMcpCannotBeEditedOrDeleted(t *testing.T) {
 	}
 }
 
-// 在 MCP 页把 `ccweb-web` 停用之后，搜索面板要说「已停用」而不是「没配」。
+// 在 MCP 页把 `codexui-web` 停用之后，搜索面板要说「已停用」而不是「没配」。
 //
 // `List` 会把停用暂存里的条目一起列出来（界面要能看到并重新启用），所以「列表里有这一条」
 // 不等于「claude 连得上」。判错的两个后果都很直接：界面写着「已就绪」，而它早就关了；
@@ -468,27 +468,27 @@ func TestSearchStatusDistinguishesDisabled(t *testing.T) {
 	}
 }
 
-// 服务改名（`ccweb-schedule` → `ccweb`）：启动时把旧名摘掉，别留一条连不上的僵尸服务。
+// 服务改名（`codexui-schedule` → `codexui`）：启动时把旧名摘掉，别留一条连不上的僵尸服务。
 //
-// 旧子命令 `mcp-schedule` 已经不再被接受（`cmd/ccweb/main.go` 只认 `mcp-ccweb`），
+// 旧子命令 `mcp-schedule` 已经不再被接受（`cmd/codexui/main.go` 只认 `mcp-codexui`），
 // 所以旧名那条即使留着也只会让 claude 每次会话去连一个必然退出的进程。
-func TestEnsureCcwebMCPRetiresLegacyName(t *testing.T) {
+func TestEnsureCodexuiMCPRetiresLegacyName(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	withMcp(t, srv)
 	// 造一条改名前的配置（内容与 Ensure*MCP 写的一致，只是名字与子命令是旧的）。
 	legacy := mcp.Server{
-		Name:    "ccweb-schedule",
+		Name:    "codexui-schedule",
 		Scope:   mcp.ScopeUser,
 		Type:    mcp.TypeStdio,
-		Command: "/bin/ccweb",
+		Command: "/bin/codexui",
 		Args:    []string{"mcp-schedule"},
 	}
 	if _, err := srv.d.Mcp.Save("", legacy); err != nil {
 		t.Fatalf("造旧配置: %v", err)
 	}
 
-	if err := srv.EnsureCcwebMCP(); err != nil {
-		t.Fatalf("注册 ccweb MCP: %v", err)
+	if err := srv.EnsureCodexuiMCP(); err != nil {
+		t.Fatalf("注册 codexui MCP: %v", err)
 	}
 
 	payload, err := srv.d.Mcp.List("")
@@ -498,11 +498,11 @@ func TestEnsureCcwebMCPRetiresLegacyName(t *testing.T) {
 	var names []string
 	for _, s := range payload.User {
 		names = append(names, s.Name)
-		if s.Name == "ccweb-schedule" {
+		if s.Name == "codexui-schedule" {
 			t.Fatalf("旧名应被摘掉: %v", names)
 		}
 	}
-	if len(names) != 1 || names[0] != CcwebMCPServer {
-		t.Fatalf("用户级列表里应只剩 %s: %v", CcwebMCPServer, names)
+	if len(names) != 1 || names[0] != CodexuiMCPServer {
+		t.Fatalf("用户级列表里应只剩 %s: %v", CodexuiMCPServer, names)
 	}
 }

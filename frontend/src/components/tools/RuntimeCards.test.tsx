@@ -11,7 +11,7 @@ const REGISTER_ARGS = {
   description: "Go 编程语言编译器与工具链",
   source_type: "url",
   source_ref: "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
-  staging_dir: "/tmp/ccweb-rt-go/payload",
+  staging_dir: "/tmp/codexui-rt-go/payload",
   bins: [
     { name: "go", path: "bin/go" },
     { name: "gofmt", path: "bin/gofmt" },
@@ -35,7 +35,7 @@ describe("runtime_register 与 runtime_list 专属卡片", () => {
     const perm: PermissionPayload = {
       id: "p1",
       tool_use_id: "tu1",
-      tool_name: "mcp__ccweb__runtime_register",
+      tool_name: "mcp__codexui__runtime_register",
       display_name: "Runtime Register",
       input: REGISTER_ARGS,
     } as unknown as PermissionPayload;
@@ -50,7 +50,7 @@ describe("runtime_register 与 runtime_list 专属卡片", () => {
   it("ToolCardHost 为 runtime_register 渲染注册结果卡：显示命令绝对路径而不摊长段文字", () => {
     render(
       <ToolCardHost
-        item={tool("mcp__ccweb__runtime_register", {
+        item={tool("mcp__codexui__runtime_register", {
           input: REGISTER_ARGS,
           result:
             "已注册自定义运行时 go@1.27.5（Go 工具链）。\n可直接执行的命令绝对路径（本轮请用这些路径调用）：\n  - /data/runtime/custom/bin/go\n说明：命令软链也已放进 /data/runtime/custom/bin（...）；旧版本已清理。",
@@ -80,7 +80,7 @@ describe("runtime_register 与 runtime_list 专属卡片", () => {
       ],
       toolchain: {},
     });
-    const { container } = render(<ToolCardHost item={tool("mcp__ccweb__runtime_list", { result: listText })} />);
+    const { container } = render(<ToolCardHost item={tool("mcp__codexui__runtime_list", { result: listText })} />);
     expect(screen.getAllByText("ruff").length).toBeGreaterThan(0);
     expect(screen.getByText("Python 静态检查")).toBeTruthy();
     expect(screen.getByText("Node.js")).toBeTruthy();

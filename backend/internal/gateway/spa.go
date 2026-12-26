@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"ccweb/backend/internal/webui"
+	"codexui/backend/internal/webui"
 )
 
 // spaFS 返回内嵌的前端产物。抽成变量是为了让网关单测能用内存文件系统
@@ -16,8 +16,8 @@ var spaFS = webui.FS
 // handleSPA 提供内嵌的前端产物，并为 index.html 注入运行时 <base href>。
 //
 // 为什么要注入 base：前端资源用相对路径（vite base:'./'），SPA 路由一旦是
-// `/app/ccweb/session/xx` 这种多级路径，`./assets/x.js` 就会解析到
-// `/app/ccweb/session/assets/x.js`。注入 <base> 后所有相对路径都以 baseurl 为基准。
+// `/app/codexui/session/xx` 这种多级路径，`./assets/x.js` 就会解析到
+// `/app/codexui/session/assets/x.js`。注入 <base> 后所有相对路径都以 baseurl 为基准。
 //
 // TCP 直连通道的 baseurl 是空串（根路径），此时仍注入 `<base href="/">`：SPA 多级路由
 // （如 `/oauth/mcp/callback`）下不注入会让相对资源按文档目录解析而 404。

@@ -5,7 +5,7 @@
 每个包是一个**边界明确的子域**，只能向下依赖（见根 `AGENTS.md` 的分层表）：
 
 ```
-cmd/ccweb            装配层：读配置 → 建 hub → 建 manager → 建 gateway → 等信号
+cmd/codexui            装配层：读配置 → 建 hub → 建 manager → 建 gateway → 等信号
 internal/config      环境变量解析（唯一允许读 os.Getenv 的地方，测试除外）
 internal/gateway     HTTP/WS 入口、两条通道（unix socket / TCP）、baseurl 剥离、路由、SPA、鉴权中间件
 internal/wsframe     WebSocket 帧编解码（零依赖，服务端视角）
@@ -51,7 +51,7 @@ internal/authz       通道鉴权：令牌、密码摘要（PBKDF2）、TCP 登�
 internal/settings    持久化配置（第三方端点/密钥/模型）+ 端点探测
 internal/claudebin   claude 版本管理：npm 平台包下载、sha512 校验、按版本目录隔离与切换
 internal/browserbin  内置浏览器运行时：固定版本 playwright 包与 Chromium 内核的下载、
-                     启动自检、状态（`ccweb mcp-browser` 用它启动 runner.mjs）
+                     启动自检、状态（`codexui mcp-browser` 用它启动 runner.mjs）
 internal/officebin   内置 Office 引擎：npm 装 libreoffice-kit + 预编译引擎，驱动
                      `dsoffice`（render / convert / recalculate）。装好才注册 MCP 服务
 internal/officefonts  中文字体：下载 Debian fonts-noto-cjk、抽出 SC face（TTC → 独立 OTF）、
@@ -205,7 +205,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 
 不变量：
 
-- **所有持久化文件落在 `CCWEB_DATA_DIR` 下**，路径由 `config.SettingsFile` 决定。
+- **所有持久化文件落在 `CODEXUI_DATA_DIR` 下**，路径由 `config.SettingsFile` 决定。
 - 写盘一律走 `internal/atomicfile`（`Write` / `WriteJSON`）：同目录临时文件 +
   fsync + rename + **目录 fsync**，默认权限 **0600**（文件里有密钥）。
   **不要再手写一遍 tmp+rename**——这个包存在的原因就是那十来份实现各自漏了不同的步骤
@@ -289,7 +289,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   ② 面板自己的 HTTP（拉模型列表 / 探测端点 / 验证模型 / 下载 claude）；③ 右侧栏的 git 子进程。
   后两者**不会**自动读设置：Go 的 `http.ProxyFromEnvironment` 只读进程启动时的环境变量，
   git 只看自己的环境。所以 `internal/netproxy` 把「当前代理」翻译成 `Transport.Proxy`
-  与子进程环境两套形式，装配层（`cmd/ccweb`）用 `SetProxySource` 把
+  与子进程环境两套形式，装配层（`cmd/codexui`）用 `SetProxySource` 把
   `settings` / `claudebin` / `gitctl` 的取值函数接上。**新增任何出站请求都要接这一层**，
   否则用户会看到「配了代理但没流量」。
 - 代理只在进程启动时生效：`POST /api/settings/proxy` 保存后关闭全部会话，再按原 id
@@ -327,7 +327,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 - `conversation.Store` 只存应用增量（标题/归档/置顶/删除/last_active/模型/用量快照），转录仍由 claude 写。
   `pinned` 只是侧栏排序偏好（前端 `pinnedFirst` 用），后端不替它排序；PATCH
   `/api/conversations {id,pinned}` 改，列表原样带出去。
-  （`LastFor` 已删掉、没有生产调用方：首屏恢复哪一条由前端 `ccweb-active-session`
+  （`LastFor` 已删掉、没有生产调用方：首屏恢复哪一条由前端 `codexui-active-session`
   决定，后端不再替它挑。别把这个函数加回来。）
   **用量投影（`usage`）由 host 结算并写入**（对齐 DSH 的 `contextPressure` / `tokenUsage`
   投影，`gateway/usage_state.go` + `history.usage.go`）：只认**已结算**的请求——把一条流里
@@ -384,7 +384,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   授权走 `ensureCwdAuthorizedReal`（fork 要在这个 cwd 里 spawn，威胁模型同新建会话）。
   标题先 `normalizeTitle` 再动手：起完进程才发现超长，只能回 400 骗人或者写进超长标题。
   回归路径：`history.TestCloneTranscript*` + 真 CLI 的 `TestForkCloneThenResumeE2E`
-  （设 `CCWEB_TEST_CLAUDE_BIN` 才跑）+ `gateway.TestForkTranscriptReadableImmediately`。
+  （设 `CODEXUI_TEST_CLAUDE_BIN` 才跑）+ `gateway.TestForkTranscriptReadableImmediately`。
 - 新会话在首条 prompt 成功后才 `Touch` 元数据；否则后端重启后会出现没有转录、无法 resume 的条目。
   **`POST /api/session {resume}` 也一样**：以前只要带 resume 就 touch，「重进一次空对话」
   就会把幽灵条目写进 `conversations.json`（APP 重启后 CLI 回
@@ -393,7 +393,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   已在跑就复用）② 只有「有转录，或已经有元数据」才 `touchConversation`（新建的空对话不落记录，
   已有记录打开时照常刷新最近活跃）③ `GET /api/conversations` 不展示
   「没有转录 + 没有标题 + 没在跑」的条目（记录保留）。
-- **列表摘要缓存必须落盘**（`history.SetSummaryCacheFile` → `CCWEB_DATA_DIR/history-summaries.json`）。
+- **列表摘要缓存必须落盘**（`history.SetSummaryCacheFile` → `CODEXUI_DATA_DIR/history-summaries.json`）。
   `GET /api/conversations` 走 `history.List`，它会把**每一份**转录从头扫一遍（逐行 JSON 解码，
   单份上限 20000 行）：实测 40 份 × 20000 行（407 MB）要 8.5s，而这条是冷启动首屏的**唯一**
   耗时来源——第一台打开前端的设备「正在连接服务…」十几秒，之后其余设备几乎瞬间（内存缓存热了）。
@@ -413,7 +413,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 - `--resume` 不会回放 transcript；`GET /api/history/transcript` 返回原始事件行，
   前端用 `applyCLI` 回放并保留 `timestamp`。`history.LoadTranscript` 过滤
   `isSidechain`/`isMeta` 与 queue-operation 等非消息类型，最多保留最近 20k 行/16MB。
-- **后端没有任何「启动预热」**（`CCWEB_AUTO_START` 已删除）：重启不 `--resume` 任何对话，不要加回来。
+- **后端没有任何「启动预热」**（`CODEXUI_AUTO_START` 已删除）：重启不 `--resume` 任何对话，不要加回来。
   起进程的入口只有发消息（`POST /api/session {resume}`）、侧栏的「启动/重启进程」与定时任务投递。
 
 ## 5.3 右侧栏后端（`fsapi` / `gitctl` / `terminal`）
@@ -438,7 +438,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   Bash/子代理/MCP 改的）。**只是把基线里已有的脏改动提交掉不算本轮编辑**（提交不改
   工作区文件）：对基线已有条目的提交路径要减掉基线增删并用基线 stamp 判断工作区是否
   真的动过，否则「上轮改、本轮只 commit」会把上一轮的文件挂在本轮轮末卡片上。
-  基线随每条会话落盘到 `CCWEB_DATA_DIR/turn-changes/<id>.json`（`gateway/turn_changes.go`，
+  基线随每条会话落盘到 `CODEXUI_DATA_DIR/turn-changes/<id>.json`（`gateway/turn_changes.go`，
   快照含 stamp，见 `gitctl.TurnSnapshot` 的 `MarshalJSON`/`UnmarshalJSON`）：每轮 prompt
   写 stdin 之前落盘基线，轮末第一次有人问时把算好的结果也写回；进程重启 / 会话进程被空闲
   回收之后仍能拿到同一份答案（以前只在内存里、会话关闭即丢，用户报过「重启后 20 个文件
@@ -492,15 +492,15 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   与后端 32 槽位（多设备共享的池子）不是一个数，别改成同一个常量。
   终端的 HTTP/WS 操作都要过 `s.authed` / token 校验，并按终端记录的 `cwd` 复核授权；对话删除 /
   归档会关闭归属该对话的终端，`/clear` 换 id 时同步迁移归属（`NoteSessionReplaced`）。
-- **持久终端 Agent 工具**（`terminal_agent.go` + `cmd/ccweb/mcpterminal.go`）：设置
-  `terminal_enabled`（默认关闭）由 `EnsureTerminalMCP` 注册用户级 `ccweb-terminal`；MCP
+- **持久终端 Agent 工具**（`terminal_agent.go` + `cmd/codexui/mcpterminal.go`）：设置
+  `terminal_enabled`（默认关闭）由 `EnsureTerminalMCP` 注册用户级 `codexui-terminal`；MCP
   子命令只做 stdio 代理，经本机 unix socket 调 `/api/internal/terminals/*`（只接受 unix
   通道）。`Manager.SetToolRules` 的回调带 `permissionMode`：只有 `workspaceEdit`/`readOnly`
   + 沙箱开 + bwrap 可用才预放行 `terminal_*`（`TerminalToolsPreAllowed`），其余走
   `can_use_tool`（`dontAsk` 下 fail-closed）。Agent 终端启动时按**存活会话启动时的权限档**
   用 bwrap 包装（`workspace-write` 绑定工作目录、`/tmp`、`/dev/shm`；`read-only` 全只读；
   沙箱开关关闭或 bwrap 不可用时拒绝创建，绝不退回无沙箱启动），环境用
-  `terminal.AgentEnv` 剔除凭据/CCWEB/TRIM_API_TOKEN 变量。`typed` 输入把 `control` 交给用户，
+  `terminal.AgentEnv` 剔除凭据/CODEXUI/TRIM_API_TOKEN 变量。`typed` 输入把 `control` 交给用户，
   `terminal_send` 随之拒绝、`terminal_close` 只释放归属，`read` 仍可用；`handback` 在前台不是 shell 时需要确认。
   bwrap 包装终端的空闲回收要忽略常驻的包装链与基础 shell，否则永远不会回收。
   终端的 `Title` 是显示名（用户终端由前端传入标签名，agent 终端取工具 `name`，缺省 `shell · 短id`），
@@ -508,7 +508,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 
 ## 6. 网关规则（`internal/gateway`）
 
-- 两条入口：unix socket（启动时清理残留 socket 文件并 `chmod 0660`，走 `CCWEB_BASEURL` 前缀）
+- 两条入口：unix socket（启动时清理残留 socket 文件并 `chmod 0660`，走 `CODEXUI_BASEURL` 前缀）
   与直连 TCP 端口（**默认关闭**，开启后默认 3141、根路径、不注入 baseurl）。两份根 handler
   分别是 `Handler()` / `TCPHandler()`，通道与有效 baseurl 放在 request context 里
   （`channelOf(r)` / `s.baseOf(r)`）；SPA 的 `<base>` 与 `/api/info` 都按请求回答。
@@ -533,13 +533,13 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 - 鉴权路由：`POST /api/auth/login`（密码或环境变量令牌换会话令牌）、
   `POST /api/auth/logout`（只吊销请求自带的会话令牌；无令牌也 200）。两者都不挂 `s.authed`。
 - **鉴权按通道判定**：`s.authed` 与两条 WS handler 都传 `channelOf(r)`。
-  `CCWEB_AUTH_TOKEN` 两条通道都校验；端口访问开启后 TCP 通道要求登录
+  `CODEXUI_AUTH_TOKEN` 两条通道都校验；端口访问开启后 TCP 通道要求登录
   （`POST /api/auth/login` 用访问密码换随机会话令牌，unix socket 免密）。
   登录接口也要接受环境变量令牌并原样返回（`Guard.EnvTokenMatches`），
   否则用旧令牌部署的用户会被鉴权页挡死。
 - **密码只存 PBKDF2-SHA256 摘要**（`authz.HashPassword`，随机盐）。密码唯一被接受的
   地方是登录接口；`Bearer <密码>` 必须被拒。
-- **登录会话落盘、跨重启有效**：`Guard.SetSessionStore(CCWEB_DATA_DIR/access_sessions.json)`
+- **登录会话落盘、跨重启有效**：`Guard.SetSessionStore(CODEXUI_DATA_DIR/access_sessions.json)`
   在网关 `New` 里接（0600、tmp+rename + 目录 fsync；磁盘上只存令牌的 SHA-256）。**不要再退回
   「会话只在内存、重启就重登」**——NAS 上每次升级都要每台设备重输一次密码。
   **落盘失败不能让登录失败**：数据目录只读 / 属主变了 / 磁盘满时，会话留在内存里照常工作，
@@ -621,7 +621,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   （订阅 `systemTopic`，收应用级事件，如 `claude.update`）。系统通道没有会话，
   `dispatch` 里只放行 ping 与 Git 订阅（`git.watch` / `git.unwatch`），其余命令回
   `error`——不能让它落到 nil 会话上（那是 panic）。
-  定时策略不在 gateway：`cmd/ccweb` 的 `startClaudeUpdateWatch` 负责查，gateway 的
+  定时策略不在 gateway：`cmd/codexui` 的 `startClaudeUpdateWatch` 负责查，gateway 的
   `BroadcastClaudeUpdate()` 只负责推。
 - **Git 订阅键两侧必须同一套规范化**：`git.watch` 存的是 `authorizedCwd` 给的 realpath，
   所以 `git.unwatch` 也要过 `watchKey`（`project.Validate` + `EvalSymlinks`，不重做授权检查

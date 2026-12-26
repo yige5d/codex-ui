@@ -1,10 +1,10 @@
 // 内置 Office：HTTP 接口 + 按需注册的用户级 MCP 服务。
 //
 // 与内置搜索 / 自动化任务 / 内置浏览器的分工一样：真正的工具在子命令
-// `ccweb mcp-office` 里，运行时（libreoffice-kit + 预编译引擎）由
+// `codexui mcp-office` 里，运行时（libreoffice-kit + 预编译引擎）由
 // internal/officebin 托管下载。**唯一不同的是注册时机**：
 //
-//	浏览器/搜索/ccweb 都是启动时无条件注册；
+//	浏览器/搜索/codexui 都是启动时无条件注册；
 //	Office 只在「运行时真的装好」之后才写进 claude 的 mcpServers。
 //
 // 理由：运行时 260MB 且要装才可用。无条件注册的话，没装的用户每次新开会话都会
@@ -20,15 +20,15 @@ import (
 	"net/http"
 	"time"
 
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/officebin"
-	"ccweb/backend/internal/runtimebin"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/officebin"
+	"codexui/backend/internal/runtimebin"
 )
 
 // OfficeMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
-const OfficeMCPServer = "ccweb-office"
+const OfficeMCPServer = "codexui-office"
 
-// officeTools 是内置 Office 暴露给模型的工具（`ccweb mcp-office`）。
+// officeTools 是内置 Office 暴露给模型的工具（`codexui mcp-office`）。
 //
 // 与另几条内置服务同一处理：三个工具只读用户给的文件、只往运行时目录里写临时文件，
 // 都不改工作区。不预放行的话每一步渲染都要弹一次审批，用户很快就会切到
@@ -48,14 +48,14 @@ var officeTools = []string{
 // OfficeToolRules 返回内置 Office 注册后该预先放行的工具名。
 func OfficeToolRules() []string { return officeTools }
 
-// EnsureOfficeMCP 把 `ccweb mcp-office` 同步进用户级 MCP 配置（幂等）。
+// EnsureOfficeMCP 把 `codexui mcp-office` 同步进用户级 MCP 配置（幂等）。
 //
 // 三条规则：
 //   - 运行时**没装** → 从配置里删掉（不是「不写」：用户可能装过又删了运行时）；
 //   - 装好了 → 写入（配置没变就不动 .claude.json）；
 //   - Mcp 管理器缺席 → 什么都不做。
 //
-// 这是「条件性存在」的服务；EnsureCcwebMCP / EnsureBrowserMCP 是无条件注册。
+// 这是「条件性存在」的服务；EnsureCodexuiMCP / EnsureBrowserMCP 是无条件注册。
 // **别拿 EnsureSearchMCP 当先例**：它过去也是「没密钥就摘掉」，免费兜底之后已经
 // 改成无条件注册（见 search_api.go 的注释）——两者不再是同一形态。
 func (s *Server) EnsureOfficeMCP() error {
@@ -76,11 +76,11 @@ func (s *Server) EnsureOfficeMCP() error {
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.OfficeDir != "" {
-		env["CCWEB_OFFICE_DIR"] = s.d.Cfg.OfficeDir
+		env["CODEXUI_OFFICE_DIR"] = s.d.Cfg.OfficeDir
 	}
 	want := mcp.Server{
 		Name:    OfficeMCPServer,
@@ -90,7 +90,7 @@ func (s *Server) EnsureOfficeMCP() error {
 		Args:    []string{"mcp-office"},
 		Env:     env,
 		// 与另三条内置服务同一理由：延迟加载只把裸名字发给模型，
-		// 它认不出 `mcp__ccweb-office__office_render` 是「把文档渲染成图片看看」。
+		// 它认不出 `mcp__codexui-office__office_render` 是「把文档渲染成图片看看」。
 		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, OfficeMCPServer); err == nil {
@@ -172,7 +172,7 @@ func (s *Server) handleOfficeRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// **连带清空预览缓存**：那些 PDF 只有这个引擎才生成得出来，引擎没了它们只是占地方。
-	// 而缓存目录（CCWEB_OFFICE_PREVIEW_DIR）不在 OfficeDir 下，`Remove` 删不到它——
+	// 而缓存目录（CODEXUI_OFFICE_PREVIEW_DIR）不在 OfficeDir 下，`Remove` 删不到它——
 	// 不在这里清，用户看到的就是「我卸载了，怎么还占着几个 G」。
 	s.cleanupOfficeAfterRemove()
 

@@ -16,18 +16,18 @@
       // 样式加载前先定主题/字号，避免深色模式闪白。设置页同步后会再次覆盖。
       (function () {
         try {
-          var pref = localStorage.getItem("ccweb-theme-pref") || "system";
+          var pref = localStorage.getItem("codexui-theme-pref") || "system";
           var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           var root = document.documentElement;
           root.dataset.theme = dark ? "dark" : "light";
           root.dataset.themePreference = pref;
-          var font = parseInt(localStorage.getItem("ccweb-font-size") || "15", 10);
+          var font = parseInt(localStorage.getItem("codexui-font-size") || "15", 10);
           if (!(font >= 12 && font <= 20)) font = 15;
           // 只写这一根轴，其余档位在 styles.css 里派生（与 lib/theme.ts 同一口径）。
           // 这里再算一遍代码字号会让「改下限」在两处各改一次，漏一处就是启动时与
           // 设置同步后字号不同——正是那种「刷新一下字变大」的闪动。
           root.style.setProperty("--chat-font-size", font + "px");
-          root.lang = localStorage.getItem("ccweb-locale") || "zh";
+          root.lang = localStorage.getItem("codexui-locale") || "zh";
         } catch (e) {
           document.documentElement.dataset.theme = "light";
         }
@@ -52,10 +52,10 @@
          * 「偶发白屏」与「重启后就不再复现」根本分不清是代码变了还是环境变了。
          * 取值形如 `1.2.3+2026-12-02T03:11Z/min`（版本 + 构建时间 + 构建类型）。
          */
-        var BUILD_TAG = "%CCWEB_BUILD_TAG%";
+        var BUILD_TAG = "%CODEXUI_BUILD_TAG%";
         // Vite 没替换（直接开 dist/index.html、或构建脚本换了）时不能把这串占位符
         // 当成版本号报出去——那会让人以为真的叫这个名字。
-        if (BUILD_TAG.indexOf("%CCWEB_BUILD_TAG") === 0) BUILD_TAG = "未标注";
+        if (BUILD_TAG.indexOf("%CODEXUI_BUILD_TAG") === 0) BUILD_TAG = "未标注";
         /**
          * 最近 N 条 console 告警的环形缓冲（**必须在任何模块加载之前装上**）。
          *
@@ -214,19 +214,19 @@
           } catch (e) {
             /* 忽略 */
           }
-          // 界面偏好全是 `ccweb-*`：白屏多半与其中某一项有关（侧栏视图、右侧栏
+          // 界面偏好全是 `codexui-*`：白屏多半与其中某一项有关（侧栏视图、右侧栏
           // 分栏与宽度、过程展示档位…），把它们列出来，复现时才好一一排除。
           // **令牌不列**：它能直接换到访问权，而这里的内容会被截图/粘贴出去。
           try {
             var prefs = [];
             for (var i = 0; i < localStorage.length; i++) {
               var key = localStorage.key(i);
-              if (!key || key.indexOf("ccweb-") !== 0 || key === "ccweb-token") continue;
+              if (!key || key.indexOf("codexui-") !== 0 || key === "codexui-token") continue;
               // 草稿正文 / 引用 / 附件清单 / 问答草稿属于用户私密内容，不能随诊断粘贴出去。
               if (
-                key === "ccweb-drafts" ||
-                key === "ccweb-draft-attachments" ||
-                key === "ccweb-ask-drafts"
+                key === "codexui-drafts" ||
+                key === "codexui-draft-attachments" ||
+                key === "codexui-ask-drafts"
               )
                 continue;
               var val = localStorage.getItem(key) || "";

@@ -4,7 +4,7 @@
 // 上的 CLI 版本不可控，排查问题时连"跑的是哪个版本"都说不清。改成从 npm
 // 平台包按版本下载，按版本号隔离存放在
 //
-//	CCWEB_DATA_DIR/claude/versions/<version>/claude
+//	CODEXUI_DATA_DIR/claude/versions/<version>/claude
 //
 // 「当前生效版本」持久化在同目录的 state.json。切换只影响此后
 // 新建的会话：已在运行的 claude 进程已经把二进制载入内存，不会也不需要热替换。
@@ -35,8 +35,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/netproxy"
 )
 
 // 支持的 npm 源标识。字符串直接落盘，改名会让老配置失效。
@@ -154,7 +154,7 @@ type Manager struct {
 
 // Open 准备版本目录并读取持久化状态。
 //
-// dir 是版本目录本身（默认 CCWEB_DATA_DIR/claude/versions）。状态文件放在同一目录下
+// dir 是版本目录本身（默认 CODEXUI_DATA_DIR/claude/versions）。状态文件放在同一目录下
 // 的 state.json：整个托管安装可以整体搬家，不会有一半配置落在别处。
 func Open(dir string) (*Manager, error) {
 	m := &Manager{

@@ -63,7 +63,7 @@ func TestAppendQueryAndCopyAttachment(t *testing.T) {
 	if err != nil || string(data) != "hello group file" {
 		t.Fatalf("副本 = %q err=%v path=%s", data, err, path)
 	}
-	if !strings.Contains(path, ".ccweb-group-files") {
+	if !strings.Contains(path, ".codexui-group-files") {
 		t.Fatalf("副本路径 = %s", path)
 	}
 	if _, err := s.CopyAttachment(key, "nope", dest); err == nil {

@@ -4,7 +4,7 @@
 // 为什么转 PDF，而不是逐页 PNG：右侧栏里的 Office 文档是**读**的，不是看的。
 // PDF 交给浏览器自带的阅读器，用户能选中文字、搜索、翻页、缩放；PNG 只能看，
 // 而且 30 页演示文稿在 144dpi 下是 4MB 图片。引擎本来就有 convert 子命令
-// （见 cmd/ccweb/mcpoffice.go 的 office_convert），这条路不需要新能力。
+// （见 cmd/codexui/mcpoffice.go 的 office_convert），这条路不需要新能力。
 //
 // 为什么不由前端解析：docx-preview / 自写的 pptx 解析器只还原「一眼看得见什么」，
 // 分页、图表、SmartArt、精确字体度量各有缺口，而且那些缺口是**结构性**的
@@ -32,7 +32,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/officebin"
+	"codexui/backend/internal/officebin"
 )
 
 // Exts 是**只能**由引擎渲染的扩展名（相对工作区的路径按小写扩展名判定）。
@@ -516,7 +516,7 @@ func (c *Converter) Trim() { c.trimCache("") }
 // Clear 清空整个缓存目录（卸载引擎 / 清理旧版本时调用）。
 //
 // 卸载之后这些 PDF 再没有任何用处：它们只有那个引擎才生成得出来，而
-// 缓存目录又不在 CCWEB_OFFICE_DIR 里（它是 CCWEB_OFFICE_PREVIEW_DIR），
+// 缓存目录又不在 CODEXUI_OFFICE_DIR 里（它是 CODEXUI_OFFICE_PREVIEW_DIR），
 // 「删掉运行时」不会顺带删到它——用户看到的就是「我都卸载了还占着地方」。
 //
 // 只删 `.pdf` / `.json` 与 `job-*` 目录，不动别的文件（与 trimCache 同一条口径）。

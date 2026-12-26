@@ -61,7 +61,7 @@ export function WorktreeBranchForm({
   }, [value, prefix]);
 
   const compose = (nextBody: string, nextPrefixed: boolean) => {
-    // 用户从外部粘贴了完整带前缀的名字时先剥掉一层，避免拼出 ccweb/ccweb/...。
+    // 用户从外部粘贴了完整带前缀的名字时先剥掉一层，避免拼出 codexui/codexui/...。
     const trimmed = (nextBody.startsWith(prefix) ? nextBody.slice(prefix.length) : nextBody).trim();
     onChange(trimmed === "" ? "" : `${nextPrefixed ? prefix : ""}${trimmed}`);
   };

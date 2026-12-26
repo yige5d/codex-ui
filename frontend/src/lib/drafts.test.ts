@@ -32,7 +32,7 @@ describe("drafts 存取", () => {
     writeDraft("s1", "abc");
     writeDraft("s1", "   \n\t ");
     expect(readDraft("s1")).toBe("");
-    expect(localStorage.getItem("ccweb-drafts")).toBeNull();
+    expect(localStorage.getItem("codexui-drafts")).toBeNull();
   });
 
   it("重复编辑只留最后一次，且溢出时先淘汰最久没动的", () => {
@@ -64,14 +64,14 @@ describe("drafts 存取", () => {
 
   it("没有 key（既没有会话也没有工作区）时不写也不读", () => {
     writeDraft("", "不该存的字");
-    expect(localStorage.getItem("ccweb-drafts")).toBeNull();
+    expect(localStorage.getItem("codexui-drafts")).toBeNull();
     expect(readDraft("")).toBe("");
   });
 
   it("storage 里是坏 JSON / 非对象时当没有草稿，不抛错", () => {
-    localStorage.setItem("ccweb-drafts", "{不是 json");
+    localStorage.setItem("codexui-drafts", "{不是 json");
     expect(readDraft("s1")).toBe("");
-    localStorage.setItem("ccweb-drafts", "\"字符串\"");
+    localStorage.setItem("codexui-drafts", "\"字符串\"");
     expect(readDraft("s1")).toBe("");
     // 坏数据不会让后续写入失效
     writeDraft("s1", "还能存");
@@ -151,7 +151,7 @@ describe("drafts 的引用块", () => {
     writeDraftContent("s1", { text: "有正文", quotes: ["有引用"] });
     writeDraftContent("s1", { text: "   ", quotes: [] });
     expect(readDraftContent("s1")).toEqual({ text: "", quotes: [] });
-    expect(localStorage.getItem("ccweb-drafts")).toBeNull();
+    expect(localStorage.getItem("codexui-drafts")).toBeNull();
   });
 
   it("writeDraft 改正文时不会顺手删掉已有的引用", () => {
@@ -164,13 +164,13 @@ describe("drafts 的引用块", () => {
   });
 
   it("老草稿没有 quotes 字段时读成空数组", () => {
-    localStorage.setItem("ccweb-drafts", JSON.stringify({ s1: { text: "老格式", at: Date.now() } }));
+    localStorage.setItem("codexui-drafts", JSON.stringify({ s1: { text: "老格式", at: Date.now() } }));
     expect(readDraftContent("s1")).toEqual({ text: "老格式", quotes: [] });
   });
 
   it("坏数据（quotes 不是字符串数组）被过滤掉，不抛错", () => {
     localStorage.setItem(
-      "ccweb-drafts",
+      "codexui-drafts",
       JSON.stringify({ s1: { text: "正文", quotes: ["好的", 3, null, "   "], at: Date.now() } }),
     );
     expect(readDraftContent("s1").quotes).toEqual(["好的"]);

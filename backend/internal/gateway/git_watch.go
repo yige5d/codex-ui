@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/project"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/project"
 )
 
 // watchKey 是 Git 订阅的键：与 authorizedCwd 一样取 realpath（软链两侧必须同一个键），

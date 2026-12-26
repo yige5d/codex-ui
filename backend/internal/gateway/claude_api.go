@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/claudebin"
+	"codexui/backend/internal/claudebin"
 )
 
 // ClaudeDeployer 是网关对「claude 版本管理」子域的依赖。

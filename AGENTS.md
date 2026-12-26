@@ -9,22 +9,22 @@
 - 坑库：[docs/pitfalls/](docs/pitfalls/) 与 [frontend/docs/pitfalls/](frontend/docs/pitfalls/)，
   索引见两份子目录规范的第 2 节；每一条都已在代码里修好——**别改回去**。改到哪个域先读哪份。
 
-部署约定：**只部署 `ccweb` 本身**。`claude` 不随包分发、也不回退 PATH、也不接受环境变量覆盖：
+部署约定：**只部署 `codexui` 本身**。`claude` 不随包分发、也不回退 PATH、也不接受环境变量覆盖：
 只能由「设置 → 部署」从 npm 平台包按版本下载到
-`CCWEB_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
+`CODEXUI_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
 
 ---
 
 ## 1. 不可破坏的约定
 
 1. **入口只有两条：unix socket 与一个 TCP 端口**。不要再加第三个监听端口或让 TCP 也挂 baseurl：
-   TCP 通道固定根路径、无前缀；unix 通道固定 `CCWEB_BASEURL`。两条通道的凭据规则见
+   TCP 通道固定根路径、无前缀；unix 通道固定 `CODEXUI_BASEURL`。两条通道的凭据规则见
    `internal/authz`（TCP 必须用访问密码登录换会话令牌，unix 免密）。
-   **唯一的例外是调试通道**（`--debug` / `CCWEB_DEBUG_ADDR`，
+   **唯一的例外是调试通道**（`--debug` / `CODEXUI_DEBUG_ADDR`，
    见 [docs/pitfalls/debug-mode.md](docs/pitfalls/debug-mode.md)）：它是**排障用**的第三条监听，
    不参与设置页、不随端口开关变动，三条约束缺一不可——**只绑回环**、**只在显式开启时存在**、
-   **免访问密码但仍校验 `CCWEB_AUTH_TOKEN`**。不要把它做成「第二个可配置端口」。
-2. **路径全部来自环境变量**（`CCWEB_*`）。禁止硬编码 `/tmp`、`/var/apps` 之类。
+   **免访问密码但仍校验 `CODEXUI_AUTH_TOKEN`**。不要把它做成「第二个可配置端口」。
+2. **路径全部来自环境变量**（`CODEXUI_*`）。禁止硬编码 `/tmp`、`/var/apps` 之类。
 3. **baseurl 在运行期决定**。前端资源用相对路径，`index.html` 由后端注入 `<base href>`；
    前端任何请求必须走 `runtimeBase()` / `apiUrl()` / `wsUrl()`。
    **TCP 通道（前缀为空）也要注入 `<base href="/">`**：SPA 路由可能不止一级
@@ -40,7 +40,7 @@
    所以在 goroutine 里写、主流程等结果或超时；超时按「会话不可用」处理。
 7. **未实现的控制请求子类型必须回 `unsupported_request`**，不能让 CLI 干等。
 8. **鉴权按通道区分，且端口访问默认关闭**。新增 HTTP 路由要挂 `s.authed`；WS 必须校验 token。
-   环境变量 `CCWEB_AUTH_TOKEN` 两条通道都校验；端口访问开启后，TCP 通道必须登录
+   环境变量 `CODEXUI_AUTH_TOKEN` 两条通道都校验；端口访问开启后，TCP 通道必须登录
    （`POST /api/auth/login` 用访问密码换会话令牌，unix socket 是本机可信入口、免密）。
    密码只存 PBKDF2 摘要，**任何接口都不得回传密码、摘要或把密码当令牌**。
    `/api/info` 的 `auth_required`/`auth_mode`/`channel` 必须按本次请求的通道回答，不能给全局答案。
@@ -48,7 +48,7 @@
 10. **不提交构建产物**：`bin/`、`frontend/dist/`、`embed/assets/`、`.gocache/` 等见 `.gitignore`。
 11. **会话 cwd 必须在授权目录内**。`POST /api/session` / `/api/session/ensure` 都走
     `ensureCwdAuthorizedReal`（先 `EvalSymlinks`，再 `ensureCwdAuthorized`）。后者放行的
-    是 **`workspace.Allows` 或「正好等于 `CCWEB_PROJECTS_ROOT` 这个根目录」**——即
+    是 **`workspace.Allows` 或「正好等于 `CODEXUI_PROJECTS_ROOT` 这个根目录」**——即
     PROJECTS_ROOT 确实是一条例外，但它只豁免根目录本身、不豁免它下面任意子目录。
 12. **恢复对话用 `manager.ResumeWithModel`**（`Resume` 只是它的薄包装），不要用
     `Ensure`/`Create` 造新会话。**去重不在 Resume 里**：`ResumeWithModel` 只做「已在跑就
@@ -56,7 +56,7 @@
     `"cwd:"+abs`），所以新增起进程的入口要复用这两个键、别自己加锁。
     `POST /api/session/ensure` 与 `Manager.Ensure` **目前没有前端调用方**
     （`store.ensureSession` 是前端本地逻辑，不是这个接口），只剩单测在打，属待清理残留。
-    **后端没有启动预热**：`CCWEB_AUTO_START` 与 `main.go` 那个预热块已删，别加回来。
+    **后端没有启动预热**：`CODEXUI_AUTO_START` 与 `main.go` 那个预热块已删，别加回来。
     唯一的例外是**新建后还没发过消息、claude 那边没有转录**的对话：它走
     `manager.StartFresh`（同一个 UUID 作 `--session-id`），id 不变、`--resume` 不参与。
     **前端只在「发消息」时才发起这次 resume**：`openConversation` 只回放转录、不发
@@ -87,7 +87,7 @@
     确认的 `head_sha` 并由服务端复核（合并前服务端再拉快照比对 + `--match-head-commit` / `--sha` /
     `expected_head_sha`）；评审/评论外发只放行「提交评审与评论」（`/api/forge/pr/review`，全部带用户确认的
     `head_sha`、写入前拉实时快照复核、**绝不自动重试**、超时按结果未知提示用户先核对网页）；
-    托管工作树统一建在 `<主仓>/.claude/worktrees/<分支名 / 换成 ->`（自动占位分支为 `ccweb/<会话ID前8位>`，目录对应 `ccweb-<前8位>`；标题生成后仅语义改名 `WorktreeRecord.Auto` 且仍为 `ccweb/<hex>` 占位的分支，**不搬目录**，用户手填或手动改过的分支不动），写主仓 `info/exclude` 排除；
+    托管工作树统一建在 `<主仓>/.claude/worktrees/<分支名 / 换成 ->`（自动占位分支为 `codexui/<会话ID前8位>`，目录对应 `codexui-<前8位>`；标题生成后仅语义改名 `WorktreeRecord.Auto` 且仍为 `codexui/<hex>` 占位的分支，**不搬目录**，用户手填或手动改过的分支不动），写主仓 `info/exclude` 排除；
     移除必须拒绝主目录与非托管目录，非强制模式由 git 拒绝脏工作树，且仍有存活会话在该目录
     运行时不移除。`github_enabled` / `gitlab_enabled` 在对应托管 CLI 未安装时禁止开启
     （前后端双拦截；删除托管 gh/glab 后开关自动回落关闭）。会话当前目录可能因
@@ -96,7 +96,7 @@
 15. **claude 二进制只能来自托管版本**。不要加 PATH / 程序同目录 / 环境变量回退：
     NAS 上经常同时存在几份 claude，"跑的是哪个版本"必须能在界面上看到、且只能由面板切换。
     `gh` / `glab` 同理只调 `clitool.Manager.InstalledPath()` 的托管二进制（不查 PATH），
-    配置目录用 `CCWEB_DATA_DIR/clitool/config/`（`GH_CONFIG_DIR` / `GLAB_CONFIG_DIR`）。
+    配置目录用 `CODEXUI_DATA_DIR/clitool/config/`（`GH_CONFIG_DIR` / `GLAB_CONFIG_DIR`）。
 16. **对话 id 必须稳定**。新建会话用 UUID 作为 `--session-id`，恢复用同一个 UUID `--resume`；
     `Info.ID`、转录文件名、`conversations.json`、前端 active id 必须是同一个值。
     不要用「按 cwd ensure 一个新的」来恢复旧对话——那会造出新对话、丢掉上下文。
@@ -165,7 +165,7 @@
   （Office/图片/PDF，只认模型声明的 `present_files`）。别合并，也别按扩展名猜交付。
   见坑库 frontend/docs/pitfalls/conversation-flow.md 规则 42。
 - **沙箱分三层，unix 免密是本机可信边界而非跨用户安全线**：claude Bash 沙箱有内嵌 `apply-seccomp`
-  拦 unix socket（实测 `EPERM`），ccweb 装的 `bwrap` 只是底层隔离二进制；Agent 终端的裸 bwrap
+  拦 unix socket（实测 `EPERM`），codexui 装的 `bwrap` 只是底层隔离二进制；Agent 终端的裸 bwrap
   **没有 seccomp 且沙箱档预放行**，必须在可写 `--bind` 之后用 `--tmpfs <dataDir>` 遮住控制 socket
   与数据目录（只读 `--ro-bind` 挡不住 connect、单文件 `/dev/null` 遮蔽挡不住硬链接别名，均已实测）。
   不要为此给 unix 通道加访问密码，详见坑库 [sandbox.md](docs/pitfalls/sandbox.md) 末节。
@@ -182,7 +182,7 @@
   主任务交给后台子代理后 `state` 会回到 `ready`、`live` 也不变，所以还有第四条单行推送
   `conversation.agents`（计数取 `session.ActivityCounts`，前端判据
   `lib/conversations.conversationRunning` ≠ `sessionRunning`）。见坑库 conversations-sync / subagents。
-- **多进程共写的数据要盯文件**：`schedules.json` 会被面板 HTTP、调度投递记账和 `mcp-ccweb` 子进程
+- **多进程共写的数据要盯文件**：`schedules.json` 会被面板 HTTP、调度投递记账和 `mcp-codexui` 子进程
   三处写入，由主进程 `StartSchedulesWatchLoop` 盯文件指纹推 `schedules.changed`（不要再挂调度器
   `OnChange`）；前端重连后、切回前台时重拉。见坑库 schedule-titles。
 - **模型 / 提供商 / 推理档位 / 权限档位 / 会话模式都是逐对话的**，重开任何已有对话都读
@@ -191,7 +191,7 @@
 ## 3. 命令速查
 
 ```bash
-make dev                 # 开发构建 → bin/ccweb
+make dev                 # 开发构建 → bin/codexui
 make release V=1.0.0     # 发布构建（-s -w）
 make diag                # 取证版：不压缩 + sourcemap + React 开发构建（别发布，见 security-rendering.md 6.2）
 make test                # 后端 + 前端全部测试
@@ -199,9 +199,9 @@ make vet && make fmt
 make clean
 
 # 调试模式（临时排障，见坑库 debug-mode）：只绑回环、免访问密码，端口随机并打印在启动日志里
-./bin/ccweb --debug                    # 127.0.0.1:随机端口
-./bin/ccweb --debug=127.0.0.1:8080     # 指定端口
-CCWEB_DEBUG_ADDR=127.0.0.1:8080 ./bin/ccweb
+./bin/codexui --debug                    # 127.0.0.1:随机端口
+./bin/codexui --debug=127.0.0.1:8080     # 指定端口
+CODEXUI_DEBUG_ADDR=127.0.0.1:8080 ./bin/codexui
 curl -s http://127.0.0.1:8080/_debug | jq .
 
 # 单独跑（后端仍需 Makefile 提供的 GOCACHE/GOMODCACHE）
@@ -246,7 +246,7 @@ Makefile 已设好仓库内的 `GOCACHE` / `GOMODCACHE`（默认 `go env GOCACHE
 - [ ] 流式路径是否仍满足「替换而非追加」？
 - [ ] 碰了「打开 / 新建对话」？**新对话页是草稿态**（`createSession` 不 spawn、无 id，
       首条消息才 `materializeNewChat`）。别把 `createSession` 当成「立刻起进程」用；
-      `activeId === null` 要区分「用户要新对话」与「什么都没有」——靠 `ccweb-new-chat`
+      `activeId === null` 要区分「用户要新对话」与「什么都没有」——靠 `codexui-new-chat`
       标记（`openNewChatDraft` 写、`setActive` 清）。
       **首屏只恢复上次打开的那条**（未归档），恢复不出来就摆新对话页；**没有
       「回落到当前工作区最近一条」**——那会让「记忆里的对话已不存在」变成悄悄站进
@@ -351,7 +351,7 @@ Makefile 已设好仓库内的 `GOCACHE` / `GOMODCACHE`（默认 `go env GOCACHE
       切分成两条规则、结果两条都失效（见坑库 sandbox）。
 - [ ] 碰了运行时页或自定义运行时？内置九项（含沙箱、字体、`gh`/`glab`）走 `runtimereg` + 统一门面，**旧 `/api/browser` 等接口不删**
       （MCP 页卡片与首屏横幅还在读）；删 Office / Node / Python 后仍跑 `EnsureOfficeMCP()`，删沙箱仍走
-      `applySandbox(false)` 重开存活会话。`runtime_register` **绝不进 `ccwebAllowedTools`**，
+      `applySandbox(false)` 重开存活会话。`runtime_register` **绝不进 `codexuiAllowedTools`**，
       内部 RPC 只认 unix 通道；自定义区只展示信息 + 「删除」，绝不加安装/重装/更新按钮
       （见坑库 [runtimes.md](docs/pitfalls/runtimes.md)）。
 - [ ] 是否补了测试（纯函数优先，组件用 Testing Library）？

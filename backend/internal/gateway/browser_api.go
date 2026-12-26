@@ -1,8 +1,8 @@
 // 内置浏览器：HTTP 接口 + 用户级 MCP 注册。
 //
 // 与内置搜索/自动化任务的分工一样：网关负责「把它注册进 claude 的 mcpServers」，
-// 真正的工具在子命令 `ccweb mcp-browser` 里，浏览器内核与 playwright 包由
-// internal/browserbin 托管下载（默认版本兜底，支持在线检查 / 更新，装到 CCWEB_DATA_DIR 下）。
+// 真正的工具在子命令 `codexui mcp-browser` 里，浏览器内核与 playwright 包由
+// internal/browserbin 托管下载（默认版本兜底，支持在线检查 / 更新，装到 CODEXUI_DATA_DIR 下）。
 package gateway
 
 import (
@@ -13,14 +13,14 @@ import (
 	"net/http"
 	"time"
 
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/mcp"
 )
 
 // BrowserMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
-const BrowserMCPServer = "ccweb-browser"
+const BrowserMCPServer = "codexui-browser"
 
-// browserTools 是内置浏览器暴露给模型的工具（`ccweb mcp-browser`）。
+// browserTools 是内置浏览器暴露给模型的工具（`codexui mcp-browser`）。
 //
 // 与内置搜索/自动化任务同一处理：这些工具只操作模型自己打开的页面，
 // 不写工作区、不改配置。不预放行的话每一步点击都要弹一次审批，用户很快就会
@@ -41,7 +41,7 @@ var browserTools = []string{
 // BrowserToolRules 返回内置浏览器注册后该预先放行的工具名。
 func BrowserToolRules() []string { return browserTools }
 
-// EnsureBrowserMCP 把 `ccweb mcp-browser` 注册成用户级 MCP 服务（幂等）。
+// EnsureBrowserMCP 把 `codexui mcp-browser` 注册成用户级 MCP 服务（幂等）。
 //
 // 无条件注册（即使运行时还没下载）：模型看到工具、点进去得到一句「去设置里安装」，
 // 比「工具根本不存在」更容易让人知道下一步做什么。运行时的下载由界面触发。
@@ -51,11 +51,11 @@ func (s *Server) EnsureBrowserMCP() error {
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.BrowserDir != "" {
-		env["CCWEB_BROWSER_DIR"] = s.d.Cfg.BrowserDir
+		env["CODEXUI_BROWSER_DIR"] = s.d.Cfg.BrowserDir
 	}
 	want := mcp.Server{
 		Name:    BrowserMCPServer,
@@ -65,7 +65,7 @@ func (s *Server) EnsureBrowserMCP() error {
 		Args:    []string{"mcp-browser"},
 		Env:     env,
 		// 与另两个内置服务同一理由：延迟加载只把裸名字发给模型，
-		// 它认不出 `mcp__ccweb-browser__browser_open` 是「打开网页」。
+		// 它认不出 `mcp__codexui-browser__browser_open` 是「打开网页」。
 		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, BrowserMCPServer); err == nil {
@@ -155,7 +155,7 @@ func (s *Server) handleBrowserRemove(w http.ResponseWriter, r *http.Request) {
 // handleBrowserPrune 删掉升级后留下的旧版本运行时（当前版本保留）。
 //
 // 与 DELETE /api/browser 分开：那个删整个 `playwright/` 目录（连同能用的那份），
-// 是「不再用这个功能了」；这里只清旧版本。升级 ccweb 之后当前版本目录是空的、
+// 是「不再用这个功能了」；这里只清旧版本。升级 codexui 之后当前版本目录是空的、
 // 界面显示「未安装」而旧版本还占着几百 MB——这一颗就是给那个场景的。
 func (s *Server) handleBrowserPrune(w http.ResponseWriter, r *http.Request) {
 	if s.d.Browser == nil {

@@ -1,4 +1,4 @@
-// 内置运行时管理两个 MCP 工具（`mcp__ccweb__runtime_register` / `runtime_list`）的专属卡片。
+// 内置运行时管理两个 MCP 工具（`mcp__codexui__runtime_register` / `runtime_list`）的专属卡片。
 //
 // 为什么要专属卡片：兜底卡片把结果原样塞进等宽文本——`runtime_list` 是一百多行 JSON，
 // `runtime_register` 是一长串带绝对路径的说明文字。用户真正关心的是「哪个工具哪个版本、

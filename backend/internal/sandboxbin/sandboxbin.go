@@ -8,7 +8,7 @@
 // 探测与托管分两层：
 //   - Probe 只回答「现在能不能用」，启动时调一次，结论决定 settings 里的开关要不要
 //     被自动关掉；
-//   - Install 负责把 bwrap 装进 CCWEB_DATA_DIR/sandbox，供 PATH 注入。
+//   - Install 负责把 bwrap 装进 CODEXUI_DATA_DIR/sandbox，供 PATH 注入。
 //
 // **唯一可靠的注入方式是 PATH**：claude 的 `sandbox.bwrapPath` 只认 managed settings
 // （用户级 settings 与 `--settings` 都不生效，实测 2.1.325），而托管目录是我们自己的，
@@ -29,9 +29,9 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/debindex"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/debindex"
+	"codexui/backend/internal/netproxy"
 )
 
 // BinaryName 是依赖的可执行文件名。
@@ -106,7 +106,7 @@ type Manager struct {
 	st        sandboxState
 }
 
-// New 创建管理器。dir 是托管目录（CCWEB_DATA_DIR/sandbox）。
+// New 创建管理器。dir 是托管目录（CODEXUI_DATA_DIR/sandbox）。
 func New(dir string) *Manager {
 	m := &Manager{
 		dir:       dir,

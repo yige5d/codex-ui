@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// 自动工作树分支的语义 slug 生成：目标格式 `ccweb/<slug>` 里的 `<slug>` 部分
+// 自动工作树分支的语义 slug 生成：目标格式 `codexui/<slug>` 里的 `<slug>` 部分
 // （2–4 个小写英文单词、连字符分隔、不含中文与 Markdown 标记）。
 //
 // 与自动标题分开请求、互不污染：标题跟随用户语言（中文会话标题多半是中文，
@@ -71,7 +71,7 @@ func SanitizeBranchSlug(raw string) string {
 }
 
 // FallbackBranchSlug 在模型 slug 请求失败时，从标题里抽取英文词兜底。
-// 纯中文标题抽不出英文词时返回 ""，调用方保留 `ccweb/<短码>` 原名，不硬转拼音。
+// 纯中文标题抽不出英文词时返回 ""，调用方保留 `codexui/<短码>` 原名，不硬转拼音。
 func FallbackBranchSlug(title string) string {
 	words := branchSlugWordsFromLine(strings.ToLower(title))
 	return joinSlugWords(words, 3, 36)

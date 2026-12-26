@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/terminal"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/terminal"
 )
 
 func (s *Server) forgeService(w http.ResponseWriter) (*forge.Service, bool) {
@@ -167,10 +167,10 @@ func (s *Server) handleForgeWebTerminal(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// 包装成 sh -c 'exec "$@" ; exec bash'：登录结束后保留 shell，方便用户看结果或接着用 CLI。
-	// 合并基础环境（剔除 token / secret / CCWEB_* / NO_PROMPT 键）与托管 CLI 的配置目录/代理键，
+	// 合并基础环境（剔除 token / secret / CODEXUI_* / NO_PROMPT 键）与托管 CLI 的配置目录/代理键，
 	// 每个变量名只出现一次，避免同键多份时环境覆盖顺序不确定。
 	skip := func(k string) bool {
-		return strings.HasPrefix(k, "CCWEB_") || strings.Contains(k, "TOKEN") || strings.Contains(k, "SECRET") ||
+		return strings.HasPrefix(k, "CODEXUI_") || strings.Contains(k, "TOKEN") || strings.Contains(k, "SECRET") ||
 			strings.Contains(k, "KEY") || k == "GLAB_NO_PROMPT" || k == "GH_PROMPT_DISABLED" || strings.Contains(k, "NO_PROMPT")
 	}
 	merged := map[string]string{}

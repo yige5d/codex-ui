@@ -53,7 +53,7 @@ export function RightSidebarSettings({ onBack }: { onBack: () => void }) {
         </h3>
       </div>
 
-      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-[calc(var(--ccweb-safe-bottom)+16px)]">
+      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-[calc(var(--codexui-safe-bottom)+16px)]">
         <SettingRow
           title={t("链接打开方式", "Where links open")}
           desc={linkTargetHint}

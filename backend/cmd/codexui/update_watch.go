@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"ccweb/backend/internal/claudebin"
+	"codexui/backend/internal/claudebin"
 )
 
 // claudeUpdateInterval 是后台检查新版本的间隔。

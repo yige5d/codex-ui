@@ -506,7 +506,7 @@ pre {
 
 /* 移动端安全区：对话框下方必须给 Home Indicator 留出空间。
  *
- * 顶部那一份要先看 `--ccweb-safe-top`：飞牛 App 的 Android WebView（Android 15 起
+ * 顶部那一份要先看 `--codexui-safe-top`：飞牛 App 的 Android WebView（Android 15 起
  * 系统强制 edge-to-edge）会把**状态栏高度**报成 `env(safe-area-inset-top)`，而宿主
  * 原生标题栏已经占住了那一块，再让一次就是页头上方凭空多出一条空白（实测 115px，
  * 见 `lib/fnos.collapseTopInset`）。判定只有那一处，这里只负责读结果：那一档把它
@@ -515,22 +515,22 @@ pre {
  * 底部那一份还要看软键盘：键盘弹起后 Home Indicator 已被盖住，可 WebKit 仍把
  * `env(safe-area-inset-bottom)` 报成 34px，输入框与键盘顶边之间就会多出一条白带。
  * 判定见 `lib/keyboardInset.ts`：命中时 `<html>` 上有 `data-keyboard-open="true"`，
- * 这里把 `--ccweb-safe-bottom` 归零。所有底部横栏（对话输入区、对话框页脚、侧栏
+ * 这里把 `--codexui-safe-bottom` 归零。所有底部横栏（对话输入区、对话框页脚、侧栏
  * / 设置页底栏、右侧栏各面板）都读这个变量，不要再各自写 `env(safe-area-inset-bottom)`。
  *
  * 定义放在 `@layer` 外面：自定义属性不参与层叠优先级，放进去只是让读者以为它会被
  * utilities 覆盖。 */
 :root {
-  --ccweb-safe-top: env(safe-area-inset-top, 0px);
-  --ccweb-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --codexui-safe-top: env(safe-area-inset-top, 0px);
+  --codexui-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :root[data-fnos-top-inset="none"] {
-  --ccweb-safe-top: 0px;
+  --codexui-safe-top: 0px;
 }
 
 :root[data-keyboard-open="true"] {
-  --ccweb-safe-bottom: 0px;
+  --codexui-safe-bottom: 0px;
 }
 
 /* **右侧栏里的底部安全区只在手机宽度上给**。
@@ -550,26 +550,26 @@ pre {
  * 当年是「不按断点复位」，成了唯一的例外。
  *
  * 手机（< 768px）上仍是全屏抽屉、面板底边真的贴着屏幕底边，那时照旧留 inset。
- * 各面板读 `var(--ccweb-safe-bottom)`，不要再各自写 `env(safe-area-inset-bottom)`。 */
+ * 各面板读 `var(--codexui-safe-bottom)`，不要再各自写 `env(safe-area-inset-bottom)`。 */
 @media (width >= 48rem) {
   [data-right-dock] {
-    --ccweb-safe-bottom: 0px;
+    --codexui-safe-bottom: 0px;
   }
 }
 
 @layer components {
   .safe-bottom {
-    padding-bottom: calc(var(--ccweb-safe-bottom) + 12px);
+    padding-bottom: calc(var(--codexui-safe-bottom) + 12px);
   }
 
   .safe-top {
-    padding-top: var(--ccweb-safe-top);
+    padding-top: var(--codexui-safe-top);
   }
 }
 
 @supports not (padding: env(safe-area-inset-bottom)) {
   :root {
-    --ccweb-safe-bottom: 0px;
+    --codexui-safe-bottom: 0px;
   }
   .safe-bottom {
     padding-bottom: 12px;
@@ -1282,7 +1282,7 @@ pre {
 
 /* 内置终端：xterm 的容器由 FitAddon 计算行数列数，必须有确定的宽高。
    留一点内边距，避免文字贴边；滚动条沿用全局细样式。 */
-.ccweb-term .xterm {
+.codexui-term .xterm {
   height: 100%;
   padding: 6px 8px;
 }
@@ -1296,11 +1296,11 @@ pre {
    `lib/terminalTouch` 处理。
    **不要写 `none`**：那会连双指缩放一起关掉，而这个容器在手机上常常是整屏。
    桌面端（鼠标/触控板）不受影响，它们本来就不走 touch 事件。 */
-.ccweb-term {
+.codexui-term {
   touch-action: pinch-zoom;
 }
 
-.ccweb-term .xterm-viewport {
+.codexui-term .xterm-viewport {
   background: transparent !important;
   scrollbar-width: thin;
 }
@@ -1329,7 +1329,7 @@ pre {
    长度与位置，动它会算错滚动比例）。
    宽度 8px 也意味着**滑块不能太窄到点不中**：8px 是 `.dsh-scroll` 的既有宽度，
    桌面端用得上；触摸端靠 `lib/terminalTouch` 的整屏拖动滚动，不依赖拖滑块。 */
-.ccweb-term .xterm-scrollable-element > .scrollbar.vertical > .slider {
+.codexui-term .xterm-scrollable-element > .scrollbar.vertical > .slider {
   left: auto !important;
   right: 0 !important;
   width: 8px !important;

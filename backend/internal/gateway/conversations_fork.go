@@ -1,10 +1,10 @@
 package gateway
 
 import (
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/timeline"
 	"encoding/json"
 	"errors"
 	"net/http"

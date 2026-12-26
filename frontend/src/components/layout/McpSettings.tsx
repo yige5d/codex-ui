@@ -235,7 +235,7 @@ export function McpSettings({
                     if (!(await setEnabled(srv.scope, srv.name, srv.disabled))) return;
                     // 内置时间线被停用/启用时，实际生效状态变了：重拉设置，
                     // 让右侧栏入口与输入框任务面板跟着切换。
-                    if (srv.scope === "user" && srv.name === "ccweb-timeline") {
+                    if (srv.scope === "user" && srv.name === "codexui-timeline") {
                       void useAppStore.getState().loadSettings();
                     }
                   })()
@@ -243,7 +243,7 @@ export function McpSettings({
               >
                 {srv.disabled ? t("启用", "Enable") : t("停用", "Disable")}
               </Button>
-              {/* 内置服务（ccweb 自己那条 `ccweb`）只留探测与启停：配置由后端每次启动
+              {/* 内置服务（codexui 自己那条 `codexui`）只留探测与启停：配置由后端每次启动
                   写回，改完下次启动又变回去、删掉下次启动又长出来。想临时关掉用「停用」——
                   那个状态留在本应用的暂存文件里，重启后保持。 */}
               {!srv.builtin && (
@@ -315,7 +315,7 @@ export function McpSettings({
           还有一段空白的位置，看着像多出一条。移动端是 overlay 滚动条（压在内容上
           8px），16px 的右内边距正好容下它。
           底部安全区同理：这一页是满高 flex，最后一个分组紧贴屏幕下沿。 */}
-      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto pr-4 pb-[calc(var(--ccweb-safe-bottom)+20px)] md:pr-6">
+      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto pr-4 pb-[calc(var(--codexui-safe-bottom)+20px)] md:pr-6">
         {/* 页签：与插件页、BOT 页同一形态——一行文字、底部一条细线、选中项压一条
             2px 的实线。默认停在「内置 MCP」，用户添加的服务在另一页。 */}
         <div role="tablist" aria-label={t("MCP", "MCP")} className="flex items-end gap-5 border-b border-line">
@@ -362,26 +362,26 @@ export function McpSettings({
                   与浏览器那一块是同一类事，用户找它们时会在一处找。 */}
               <OfficeSettings />
               {/* 内置生图：与上面三块同一排内置能力。默认停用（未选生图模型时不注册
-                  `ccweb-image`），卡片里只做一件事：从已添加的模型里选一个生图模型。 */}
+                  `codexui-image`），卡片里只做一件事：从已添加的模型里选一个生图模型。 */}
               <ImageSettings />
               {/* 官方连接器：内置能力那一排的第四块，形态与前两块一致（默认收起、
                   一行标题 + 摘要）。它放在「内置增强」之前 —— 用户来这一页最常做的事
                   就是接一个现成的服务，而前两块是「配一次就不动」的本机能力。 */}
               <ConnectorSettings />
-              {/* 内置增强（服务名 `ccweb`）：与上面几块同一排「内置能力」，也是一块默认
+              {/* 内置增强（服务名 `codexui`）：与上面几块同一排「内置能力」，也是一块默认
                   收起、带摘要的折叠块——这一排的样子必须一致（一行标题 + 摘要，点开才看
                   内容）。它只有说明：没有 actions、没有表单，也**没有启停**。
 
                   **标题写得宽一点是有意的**（原来叫「自动化任务」）：这条服务现在装着
                   自动化任务三个工具 + 交付文件声明（`present_files`）+ 历史会话搜索，以后还会继续往里
                   加别的通用增强。标题若跟着当前那两件事起名，每加一个工具就得再改一次，
-                  而用户刚学会的位置又换了个名字。所以标题只说「这是 ccweb 自己给模型补的
+                  而用户刚学会的位置又换了个名字。所以标题只说「这是 codexui 自己给模型补的
                   能力」，具体有哪几样在展开的正文里逐条讲。
-                  **摘要留空**：服务名 ccweb 在「已添加 MCP」页签的用户级列表里已经出现过一次，
+                  **摘要留空**：服务名 codexui 在「已添加 MCP」页签的用户级列表里已经出现过一次，
                   写在这里只是把内部名字重复给用户看，而他在这张卡上改不了任何东西。 */}
-              <div className="mb-5" data-mcp-card="ccweb">
+              <div className="mb-5" data-mcp-card="codexui">
                 <Collapsible
-                  title={t("内置增强（ccweb）", "Built-in tools (ccweb)")}
+                  title={t("内置增强（codexui）", "Built-in tools (codexui)")}
                   icon={<IconWrench size={13} />}
                   tone="muted"
                 >

@@ -3,7 +3,7 @@ package browserbin
 // 在线更新：检查当前 npm 源上 playwright 的最新版本，安装到独立版本目录并切换生效，
 // 成功后自动删掉旧版本运行时目录。
 //
-// 以前 PlaywrightVersion 与 Kernels 都写死在代码里，只能跟着 ccweb 发版；解绑后
+// 以前 PlaywrightVersion 与 Kernels 都写死在代码里，只能跟着 codexui 发版；解绑后
 // 生效版本存在 <root>/state.json（默认常量只作为新装 / 状态丢失时的回退），
 // 内核 build / 浏览器版本从安装的 playwright-core/browsers.json 动态读取。
 
@@ -18,7 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // ErrNoUpdate 表示没有可更新到的新版本（还没检查过，或当前已是最新）。

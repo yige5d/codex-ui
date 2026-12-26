@@ -3,7 +3,7 @@
 // 它只服务内置增强 MCP 的 session_search / session_read：
 //   - 只搜主转录（projectsDir/<project>/<id>.jsonl），不碰 subagents；
 //   - 工作区按规范化后的 cwd 严格相等判断，默认排除当前对话与 /clear 墓碑；
-//   - 语义文本由 history 的过滤口径提取后落到 CCWEB_DATA_DIR/session-search/ 的
+//   - 语义文本由 history 的过滤口径提取后落到 CODEXUI_DATA_DIR/session-search/ 的
 //     会话侧缓存（mtime+size+inode+ctime 身份校验），原始 jsonl 不重复解析；
 //   - 匹配用大小写不敏感的字面子串（空白分隔的多个词按 AND），兼容中文。
 package sessionsearch
@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/history"
 )
 
 const (
@@ -91,7 +91,7 @@ func New(opts Options) (*Searcher, error) {
 	}
 	ws := canonicalPath(opts.Workspace)
 	if ws == "" {
-		return nil, errors.New("无法确定当前工作区路径（缺少 CCWEB_SESSION_CWD）")
+		return nil, errors.New("无法确定当前工作区路径（缺少 CODEXUI_SESSION_CWD）")
 	}
 	exclude := make(map[string]bool, len(opts.ExcludeIDs))
 	for _, id := range opts.ExcludeIDs {

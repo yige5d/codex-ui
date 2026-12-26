@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/config"
 )
 
 // originAllowed 判断一次请求是否来自允许的来源。

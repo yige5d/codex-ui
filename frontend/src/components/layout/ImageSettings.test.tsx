@@ -94,7 +94,7 @@ describe("ImageSettings 内置生图", () => {
     });
     useMcpStore.setState({
       data: {
-        user: [{ name: "ccweb-image", scope: "user", type: "stdio", disabled: true, builtin: true, config_path: "" }],
+        user: [{ name: "codexui-image", scope: "user", type: "stdio", disabled: true, builtin: true, config_path: "" }],
         project: [],
         project_root: "",
         user_path: "",

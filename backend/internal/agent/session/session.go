@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // 会话状态。
@@ -592,9 +592,9 @@ func (s *Session) UpdateCwd(cwd string) {
 	s.currentCwd.Store(&c)
 }
 
-// subToolsDataDir 返回数据目录（用于记录子代理时间线工具 id，优先读环境变量 CCWEB_DATA_DIR）。
+// subToolsDataDir 返回数据目录（用于记录子代理时间线工具 id，优先读环境变量 CODEXUI_DATA_DIR）。
 func (s *Session) subToolsDataDir() string {
-	if v := os.Getenv("CCWEB_DATA_DIR"); v != "" {
+	if v := os.Getenv("CODEXUI_DATA_DIR"); v != "" {
 		return v
 	}
 	return ""

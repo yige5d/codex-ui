@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/gitctl"
 )
 
 // netOptsForRemote 为指定 remote 构造 `git -c ...` 凭据配置与附加环境：

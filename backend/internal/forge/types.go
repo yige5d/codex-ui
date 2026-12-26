@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/netproxy"
 )
 
 // Service 封装 gh / glab 的 PR / MR 读取与简单写操作。

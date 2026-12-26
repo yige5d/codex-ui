@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/settings"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/settings"
+	"codexui/backend/internal/timeline"
 )
 
 func setUpTimelineActive(t *testing.T) *Server {

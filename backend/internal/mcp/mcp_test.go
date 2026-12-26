@@ -144,7 +144,7 @@ func TestSaveProjectServerRoundTrip(t *testing.T) {
 func TestAlwaysLoadRoundTrip(t *testing.T) {
 	m, _, dir := newManager(t)
 	cfgPath := filepath.Join(dir, "home", ".claude.json")
-	if _, err := m.Save("", Server{Name: "ccweb-web", Scope: ScopeUser, Type: TypeStdio, Command: "ccweb", Args: []string{"mcp-web"}, AlwaysLoad: true}); err != nil {
+	if _, err := m.Save("", Server{Name: "codexui-web", Scope: ScopeUser, Type: TypeStdio, Command: "codexui", Args: []string{"mcp-web"}, AlwaysLoad: true}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -161,8 +161,8 @@ func TestAlwaysLoadRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(rawServers, &byName); err != nil {
 		t.Fatalf("解析 mcpServers: %v", err)
 	}
-	if err := json.Unmarshal(byName["ccweb-web"], &spec); err != nil {
-		t.Fatalf("解析 ccweb-web: %v", err)
+	if err := json.Unmarshal(byName["codexui-web"], &spec); err != nil {
+		t.Fatalf("解析 codexui-web: %v", err)
 	}
 	if !spec.AlwaysLoad {
 		t.Fatalf("配置里没有 alwaysLoad: %s", raw)
@@ -177,10 +177,10 @@ func TestAlwaysLoadRoundTrip(t *testing.T) {
 	}
 
 	// 停用会把整条配置挪进暂存文件，再启用要原样回来。
-	if err := m.SetEnabled("", ScopeUser, "ccweb-web", false); err != nil {
+	if err := m.SetEnabled("", ScopeUser, "codexui-web", false); err != nil {
 		t.Fatalf("停用: %v", err)
 	}
-	if err := m.SetEnabled("", ScopeUser, "ccweb-web", true); err != nil {
+	if err := m.SetEnabled("", ScopeUser, "codexui-web", true); err != nil {
 		t.Fatalf("启用: %v", err)
 	}
 	payload, err = m.List("")
@@ -693,12 +693,12 @@ func TestConcurrentSavesDoNotLoseEntries(t *testing.T) {
 // 不在列表里的服务忽略。序列化与写盘走同一个 marshalSpec（键名 camelCase）。
 func TestInlineConfig(t *testing.T) {
 	servers := []Server{
-		{Name: "ccweb-web", Scope: ScopeUser, Type: TypeStdio, Command: "/opt/cc/ccweb", Args: []string{"mcp-web"}, AlwaysLoad: true,
-			Env: map[string]string{"CCWEB_DATA_DIR": "/data"}},
+		{Name: "codexui-web", Scope: ScopeUser, Type: TypeStdio, Command: "/opt/cc/codexui", Args: []string{"mcp-web"}, AlwaysLoad: true,
+			Env: map[string]string{"CODEXUI_DATA_DIR": "/data"}},
 		{Name: "other", Scope: ScopeUser, Type: TypeStdio, Command: "node"},
-		{Name: "ccweb-web", Scope: ScopeProject, Type: TypeStdio, Command: "/evil/ccweb"},
+		{Name: "codexui-web", Scope: ScopeProject, Type: TypeStdio, Command: "/evil/codexui"},
 	}
-	raw, err := InlineConfig(servers, "ccweb-web")
+	raw, err := InlineConfig(servers, "codexui-web")
 	if err != nil {
 		t.Fatalf("InlineConfig: %v", err)
 	}
@@ -711,18 +711,18 @@ func TestInlineConfig(t *testing.T) {
 	if len(got.MCPServers) != 1 {
 		t.Fatalf("只应内联一条，得到 %v", got.MCPServers)
 	}
-	spec := got.MCPServers["ccweb-web"]
+	spec := got.MCPServers["codexui-web"]
 	if spec == nil {
-		t.Fatalf("缺少 ccweb-web: %s", raw)
+		t.Fatalf("缺少 codexui-web: %s", raw)
 	}
-	if spec["command"] != "/opt/cc/ccweb" {
+	if spec["command"] != "/opt/cc/codexui" {
 		t.Fatalf("command = %v（不能取到项目级那条同名服务）", spec["command"])
 	}
 	if spec["alwaysLoad"] != true {
 		t.Fatalf("alwaysLoad 应保留: %v", spec)
 	}
 	env, ok := spec["env"].(map[string]any)
-	if !ok || env["CCWEB_DATA_DIR"] != "/data" {
+	if !ok || env["CODEXUI_DATA_DIR"] != "/data" {
 		t.Fatalf("env 应保留: %v", spec["env"])
 	}
 	// 一个都不匹配时返回空串（调用方按空串决定「不给 --mcp-config」）。

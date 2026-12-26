@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/usagestat"
+	"codexui/backend/internal/usagestat"
 )
 
 // 1×1 PNG 的最短字节（只要能被嗅探成 image/png 就够，不需要真解出像素）。
@@ -30,7 +30,7 @@ func TestImageHandshakeAndToolList(t *testing.T) {
 	}
 	res, _ := resp.Result.(map[string]any)
 	info, _ := res["serverInfo"].(map[string]any)
-	if info["name"] != "ccweb-image" {
+	if info["name"] != "codexui-image" {
 		t.Fatalf("serverInfo = %v", info)
 	}
 	if s, _ := res["instructions"].(string); s != imageInstructions {
@@ -88,7 +88,7 @@ func TestImageGenerateFromB64JSON(t *testing.T) {
 		"image_gen": map[string]any{"provider": "gw", "model": "raccoon-image"},
 	})
 	ws := t.TempDir()
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 
 	res := callImage(t, toolGenerateImage, map[string]any{
 		"prompt": "一只微笑的猫", "size": "1024x1024", "output_path": "out/cat.png",
@@ -153,7 +153,7 @@ func TestImageGenerateFromURLAndAuthSwitch(t *testing.T) {
 		"image_gen": map[string]any{"provider": "gw", "model": "raccoon-image"},
 	})
 	ws := t.TempDir()
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 
 	res := callImage(t, toolGenerateImage, map[string]any{"prompt": "图"})
 	if res.IsError {
@@ -182,7 +182,7 @@ func TestImageToolRejectsOutputPathEscape(t *testing.T) {
 		"image_gen": map[string]any{"provider": "gw", "model": "img"},
 	})
 	ws := t.TempDir()
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 	res := callImage(t, toolGenerateImage, map[string]any{"prompt": "x", "output_path": "../outside.png"})
 	if !res.IsError || !strings.Contains(imageText(res), "工作区内") {
 		t.Fatalf("越界路径应被拒绝: %+v", res)
@@ -206,7 +206,7 @@ func TestImageToolSurfacesUpstreamError(t *testing.T) {
 		"providers": []map[string]any{{"id": "gw", "base_url": srv.URL, "models": []string{"img"}}},
 		"image_gen": map[string]any{"provider": "gw", "model": "img"},
 	})
-	t.Setenv("CCWEB_SESSION_CWD", t.TempDir())
+	t.Setenv("CODEXUI_SESSION_CWD", t.TempDir())
 	res := callImage(t, toolGenerateImage, map[string]any{"prompt": "x", "size": "999x999"})
 	if !res.IsError || !strings.Contains(imageText(res), "HTTP 400") || !strings.Contains(imageText(res), "不支持的尺寸") {
 		t.Fatalf("应透出上游错误: %+v", res)
@@ -260,7 +260,7 @@ func TestImageEditMultipart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "mask.png"), tinyPNG, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 
 	res := callImage(t, toolEditImage, map[string]any{
 		"prompt": "把背景换成蓝色", "image_path": "cat.png", "mask_path": "mask.png",
@@ -298,7 +298,7 @@ func TestImageEditRejectsOutsideWorkspace(t *testing.T) {
 		"providers": []map[string]any{{"id": "gw", "base_url": "http://127.0.0.1:1", "models": []string{"img"}}},
 		"image_gen": map[string]any{"provider": "gw", "model": "img"},
 	})
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 	for _, p := range []string{"../secret.png", outside} {
 		res := callImage(t, toolEditImage, map[string]any{"prompt": "x", "image_path": p})
 		if !res.IsError || !strings.Contains(imageText(res), "工作区内") {
@@ -320,7 +320,7 @@ func TestImageEditNoEndpoint(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "a.png"), tinyPNG, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 	res := callImage(t, toolEditImage, map[string]any{"prompt": "x", "image_path": "a.png"})
 	if !res.IsError || !strings.Contains(imageText(res), "/v1/images/edits") {
 		t.Fatalf("应提示网关不支持 edits: %+v", res)
@@ -358,7 +358,7 @@ func imageText(res toolContent) string {
 // （usage_calls 只统计带 usage 的调用）；统计关掉时不写。
 func TestImageGenerateRecordsToolUsage(t *testing.T) {
 	dataDir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dataDir)
+	t.Setenv("CODEXUI_DATA_DIR", dataDir)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/v1/images/generations") {
 			http.NotFound(w, r)
@@ -384,7 +384,7 @@ func TestImageGenerateRecordsToolUsage(t *testing.T) {
 		"usage_stats_enabled": true,
 	})
 	ws := t.TempDir()
-	t.Setenv("CCWEB_SESSION_CWD", ws)
+	t.Setenv("CODEXUI_SESSION_CWD", ws)
 
 	if res := callImage(t, toolGenerateImage, map[string]any{"prompt": "一只猫"}); res.IsError {
 		t.Fatalf("生成失败: %s", imageText(res))

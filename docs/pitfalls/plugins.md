@@ -4,7 +4,7 @@
 
 ## 插件管理（`internal/plugin`）
 
-- **claude 是唯一真源**：插件状态分散在 `$CCWEB_CLAUDE_HOME/.claude/settings.json`
+- **claude 是唯一真源**：插件状态分散在 `$CODEXUI_CLAUDE_HOME/.claude/settings.json`
   （`enabledPlugins` / `extraKnownMarketplaces`）、`.claude/plugins/installed_plugins.json`
   （现在 `version: 2`）、`known_marketplaces.json` 与 `plugins/cache/<市场>/<插件>/<版本>`，
   格式随 claude 版本漂移。**不要像 MCP 那样手写这些文件**——`claude plugin` 自带非交互接口
@@ -33,7 +33,7 @@
   每次打开设置页都拉一遍既慢又白占内存。现在的分层是：
   ① CLI 自己会把目录缓存到 `$HOME/.claude/plugins/plugin-catalog-cache.json`，之后
   `plugin list --available` **离线 1.2s** 就能出结果（只有首次抓目录要联网、约 13s）；
-  ② 面板把读到的目录落盘到 `CCWEB_DATA_DIR/plugins-available.json`（带 claude HOME，原子写），
+  ② 面板把读到的目录落盘到 `CODEXUI_DATA_DIR/plugins-available.json`（带 claude HOME，原子写），
   进程启动/重进设置页先读它；没有缓存时 `GET /api/plugins` **只自动补一次**（每进程一次，
   失败留给用户点「刷新」）。**刷新失败只更新 `note`、必须保留上一次的目录**：离线是常态，
   清空的话界面上 3743 条会凭空变成 0，而 `pluginAvailLoaded` 已是 true、不会再读回落盘缓存，

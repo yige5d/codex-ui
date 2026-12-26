@@ -13,11 +13,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/customruntime"
-	"ccweb/backend/internal/runtimebin"
-	"ccweb/backend/internal/runtimereg"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/customruntime"
+	"codexui/backend/internal/runtimebin"
+	"codexui/backend/internal/runtimereg"
+	"codexui/backend/internal/settings"
 )
 
 // registrySnapshot 是运行时页一次性拉走的全量快照。

@@ -11,7 +11,7 @@ import (
 // TestUnsupportedSyncRecognizesEINVAL 钉住「不支持 ≠ 失败」这张名单。
 //
 // 这两个 errno 是 NFS / 部分 SMB 对目录 fsync 的实际答复。把它们当成真失败的话，
-// 用户把 CCWEB_DATA_DIR 指到网络盘之后**任何设置都保存不了**——这条分支没有别的
+// 用户把 CODEXUI_DATA_DIR 指到网络盘之后**任何设置都保存不了**——这条分支没有别的
 // 办法在单测里触发（本机全是本地 fs），所以直接测判定函数。
 func TestUnsupportedSyncRecognizesEINVAL(t *testing.T) {
 	for _, err := range []error{syscall.EINVAL, syscall.ENOTSUP} {

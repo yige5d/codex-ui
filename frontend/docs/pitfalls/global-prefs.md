@@ -2,7 +2,7 @@
 
 > 从 frontend/AGENTS.md「不可破坏的约定」拆出（规则 5、7、8）。每一条都已在代码里修好——**别改回去**。
 
-5. **凭据只存 localStorage**（键名 `ccweb-token`；存的是登录会话令牌或环境变量令牌，
+5. **凭据只存 localStorage**（键名 `codexui-token`；存的是登录会话令牌或环境变量令牌，
    绝不存访问密码），并通过 `?token=` 传给 WS（浏览器限制，无法设头）。
    鉴权页必须先用 `loginAccess` 换令牌再写入：直接把输入存下再刷新，输错只会看到
    「无法连接服务」；密码本身也不能当 Bearer 用（后端只认会话令牌）。
@@ -28,6 +28,6 @@
 
 8. 主题由 `<html data-theme="light|dark">` 决定，Tailwind 的 `dark:` 已绑定该属性；
    禁止再用 `@media (prefers-color-scheme: dark)` 覆盖设计令牌。
-   **主题偏好只存浏览器**（`ccweb-theme-pref`，`lib/theme.ts` 的 `themePreference` /
+   **主题偏好只存浏览器**（`codexui-theme-pref`，`lib/theme.ts` 的 `themePreference` /
    `setThemePreference`），不进 `settings.json`：设置页切主题不调后端，`applyPreferences`
    也绝不读 `settings.theme`。`index.html` 的启动脚本读同一份缓存，避免闪白。

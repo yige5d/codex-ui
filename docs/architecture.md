@@ -22,7 +22,7 @@
   文件页顶部显示完整工作区路径（宽度不够从开头省略），带 300ms 防抖的文件名搜索；
   终端跑在服务端托管的 Linux PTY 上，`xterm.js` 只做渲染；
 - **授权目录 = 工作区**，持久化在 `workspaces.json`；对话列表来自 claude 转录 +
-  `conversations.json` 元数据，首屏只恢复 `ccweb-active-session` 里上次打开的未归档对话（打开只回放转录、不起进程）；
+  `conversations.json` 元数据，首屏只恢复 `codexui-active-session` 里上次打开的未归档对话（打开只回放转录、不起进程）；
 - **左侧栏工作区行**只有图标 + 名字（文件夹开/合两张图，悬停/键盘聚焦换方向箭头，当前组图标带
   主题色）；一个工作区的会话超过 5 条只露前 5 条，其余折成「展开其余 N 个会话」
   （`sidebarView.SESSION_GROUP_LIMIT`，搜索时全露）；
@@ -41,13 +41,13 @@
   - **访问**：TCP 端口开关、端口、访问密码与登录有效期（12–72 小时、默认 24，会话落盘重启不掉登录）；
 - **左侧栏功能区**是整页视图（模型 / 插件 / MCP / BOT / 技能中心 / 代码评审 / 自动化任务 / 用量 /
   历史记录）：打开后接管左侧栏以外的区域，再点一次回到对话；插件 / 技能中心 / 自动化任务 / 用量 /
-  代码评审默认收进「更多」。图钉切换固定状态，只缓存浏览器（`ccweb-sidebar-feature-hidden`）。
+  代码评审默认收进「更多」。图钉切换固定状态，只缓存浏览器（`codexui-sidebar-feature-hidden`）。
   **模型页不放在设置抽屉里**，每个提供商的推理强度/图片能力/上下文窗口/最大输出/子代理模型都在模型页配；
 - **侧栏底部只有「设置」**（需要时加更新提示 / 退出登录），不显示对话连接状态（进程状态由会话行的
   `StateDot` 表达），前端禁止呼吸灯 / 无限 pulse 动画；
 - **会话模式（标准 / 极简 / 聊天）是进程启动参数，对话一开始就固定**：新对话页工作区选择器右侧
   的胶囊（`ModePicker`）写 `store.newChatMode`（只管这一次，新建结束复位 `null`）；设置 → CLI
-  的「默认会话模式」只写本机偏好（`ccweb-session-mode`），两者互不覆盖。模式随 `POST /api/session
+  的「默认会话模式」只写本机偏好（`codexui-session-mode`），两者互不覆盖。模式随 `POST /api/session
   {mode}` 落进 `conversations.json`；恢复 / 重启一律读 `Server.conversationMode` 的记录值。
   极简模式 = `--bare`，聊天模式只连内置联网搜索，详见 [坑库 session-modes](pitfalls/session-modes.md)。
   复用同工作区空壳时若模式不一致，收掉旧空壳按目标模式新建，不静默忽略用户所选档位；
@@ -59,13 +59,13 @@
   张新对话页默认值）；重开已有对话（resume / 空闲回收 / 改代理 / 定时投递 / 分叉）一律读记录里的
   `manager.ModelRef`，**不读全局 `selected`**（仅新建与记录里无模型的老对话用全局）。
   空对话没有转录时由后端 `StartFresh` 用同一 UUID `--session-id` 新建；后端无启动预热
-  （`CCWEB_AUTO_START` 已删，重启不拉起任何对话）；
+  （`CODEXUI_AUTO_START` 已删，重启不拉起任何对话）；
 - 品牌图标统一用 `frontend/src/assets/claude-code.svg`（侧栏、TokenGate 的 `BrandMark`、
   `index.html` favicon 共用同一份）。
 
-部署约定：**只部署 `ccweb` 本身**。`claude` 不随包分发、不回退 PATH、也不接受环境变量覆盖：
+部署约定：**只部署 `codexui` 本身**。`claude` 不随包分发、不回退 PATH、也不接受环境变量覆盖：
 只能由「设置 → 部署」从 npm 平台包按版本下载到
-`CCWEB_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
+`CODEXUI_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
 
 ## 2. 分层架构
 

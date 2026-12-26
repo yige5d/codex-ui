@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/search"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/search"
+	"codexui/backend/internal/settings"
 )
 
 // 内置搜索：把 DeepSeek 的 Search / Fetch API 通过「本二进制的一个 MCP 子命令」
-// （`ccweb mcp-web`）接到 claude 上。
+// （`codexui mcp-web`）接到 claude 上。
 //
 // 为什么不是 Claude Code 的 plugin：plugin 要走 marketplace 与 `claude plugin`
 // 安装，本项目没有那条链路；MCP 反而是它已经管起来的东西。
@@ -33,7 +33,7 @@ import (
 // MCP 的通用语义，把整条服务摘进暂存），不要在这里再造一个开关。
 
 // mcpSearchServer 是写进 claude 的 mcpServers 的键名。
-const mcpSearchServer = "ccweb-web"
+const mcpSearchServer = "codexui-web"
 
 // SearchMCPServer 是对外暴露的服务名：装配层要靠它判断「内置搜索是否已注册」。
 const SearchMCPServer = mcpSearchServer
@@ -52,7 +52,7 @@ var (
 //
 // 为什么要在会话参数里做，而不是让用户去改 settings.json：
 //   - 内置那两个工具在自建中转下走的是 Anthropic 服务端工具，通常根本调不通；
-//     但它们仍会以裸名字出现在延迟工具名单里，和 mcp__ccweb-web__web_search 抢选择。
+//     但它们仍会以裸名字出现在延迟工具名单里，和 mcp__codexui-web__web_search 抢选择。
 //     实测 --disallowedTools 会把它们从延迟名单里一并抹掉，模型看不到也就不会试。
 //   - MCP 工具默认要过 can_use_tool 审批。每搜一次弹一次审批（或被拒一次）之后，
 //     模型就学会不用它了。允许列表让搜索像 Read 一样直接可用——代价是它会自己花钱，
@@ -189,7 +189,7 @@ func (s *Server) handleTestSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 
-	// 与 `ccweb mcp-web` 的 runWebSearch 同一条链：有密钥先打 DeepSeek，
+	// 与 `codexui mcp-web` 的 runWebSearch 同一条链：有密钥先打 DeepSeek，
 	// 失败或没密钥就落到免费引擎。按钮的语义是「现在这套设置能不能搜到东西」，
 	// 所以**没填密钥也要能测**——否则用户没配密钥时永远点不下去，也就永远
 	// 不知道免费兜底到底通不通。
@@ -254,7 +254,7 @@ func searchPreview(results []search.Result) []map[string]string {
 // 曾经这里是「有密钥才写配置、没密钥就删」——免费兜底之后那个条件必须去掉：
 // 留着的话没配密钥的用户永远连不上这条服务，免费引擎也就永远用不到。
 // 代价是「一条没有密钥也能用的联网工具」这件事必须由 instructions 说清
-// （见 cmd/ccweb/mcpweb.go 的 webInstructions），否则模型不知道降级档的证据等级。
+// （见 cmd/codexui/mcpweb.go 的 webInstructions），否则模型不知道降级档的证据等级。
 //
 // 判定「要不要写」不看配置里有没有，而是逐字段比对——老版本注册的条目没有
 // alwaysLoad，只有比对才会被这次启动顺手修好，而不是永远留一颗「重新注册」按钮。
@@ -264,12 +264,12 @@ func (s *Server) EnsureSearchMCP() error {
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
 	// env 让子命令读同一份设置：数据目录用于兜底定位，配置文件路径优先。
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.SettingsFile != "" {
-		env["CCWEB_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
+		env["CODEXUI_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
 	}
 	want := mcp.Server{
 		Name:    mcpSearchServer,

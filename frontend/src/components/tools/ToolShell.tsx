@@ -84,7 +84,7 @@ interface Props {
   /**
    * 标题的悬停提示。
    *
-   * 给「标题被缩短过」的工具用：MCP 调用只显示 `web_fetch`（`mcp__ccweb-web__web_fetch`
+   * 给「标题被缩短过」的工具用：MCP 调用只显示 `web_fetch`（`mcp__codexui-web__web_fetch`
    * 的前缀会吃掉整行宽度），完整名字得有个地方查得到——不写的话用户分不清调的是
    * 哪个服务的同名工具。
    */

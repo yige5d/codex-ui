@@ -68,8 +68,8 @@ beforeEach(() => {
         search_api_key_set: false,
         search_api_key_masked: "",
         attached: false,
-        server_name: "ccweb-web",
-        command: "/bin/ccweb",
+        server_name: "codexui-web",
+        command: "/bin/codexui",
         mcp_supported: true,
       });
     }
@@ -126,7 +126,7 @@ describe("McpSettings", () => {
     expect(classes).toContain("md:pr-6");
   });
 
-  // 内置增强（服务名 `ccweb`）这一块只回答「这是个啥」：服务由启动流程维护、
+  // 内置增强（服务名 `codexui`）这一块只回答「这是个啥」：服务由启动流程维护、
   // 开关在下面的用户级列表里，所以它没有启停/编辑，也没有表单。折叠形态与上面
   // 几块内置能力保持一致（默认收起），否则这一排里它的样子像是贴错了位置。
   //
@@ -135,11 +135,11 @@ describe("McpSettings", () => {
   it("内置增强是同款折叠块：默认收起，逐条说明它给模型补了什么", async () => {
     setup();
     await screen.findByRole("button", { name: /内置搜索/ });
-    const card = document.querySelector('[data-mcp-card="ccweb"]') as HTMLElement;
+    const card = document.querySelector('[data-mcp-card="codexui"]') as HTMLElement;
     expect(card).not.toBeNull();
     const header = within(card).getByRole("button", { name: /内置增强/ });
     // 收起态：一行标题，正文不渲染（与内置搜索、内置浏览器一致）。
-    // 摘要留空——服务名 ccweb 在下面的用户级列表里已经出现过一次，
+    // 摘要留空——服务名 codexui 在下面的用户级列表里已经出现过一次，
     // 而这张卡上用户改不了任何东西。
     expect(header).toHaveAttribute("aria-expanded", "false");
     expect(card).not.toHaveTextContent(/到点由本应用把消息发进指定的对话/);
@@ -176,15 +176,15 @@ describe("McpSettings", () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp?cwd=%2Fdata%2Fws", undefined));
   });
 
-  // ccweb 自己那条内置服务由 ccweb 每次启动写回配置：改完下次启动被覆盖、
+  // codexui 自己那条内置服务由 codexui 每次启动写回配置：改完下次启动被覆盖、
   // 删掉下次启动又长回来。所以这一行只留探测与启停，没有编辑/删除。
   it("内置服务只留探测与启停，普通服务照旧有编辑与删除", async () => {
     const builtin = {
-      name: "ccweb",
+      name: "codexui",
       scope: "user",
       type: "stdio",
-      command: "/bin/ccweb",
-      args: ["mcp-ccweb"],
+      command: "/bin/codexui",
+      args: ["mcp-codexui"],
       always_load: true,
       builtin: true,
       disabled: false,
@@ -199,8 +199,8 @@ describe("McpSettings", () => {
           search_api_key_masked: "",
           attached: false,
           disabled: false,
-          server_name: "ccweb-web",
-          command: "/bin/ccweb",
+          server_name: "codexui-web",
+          command: "/bin/codexui",
           mcp_supported: true,
         });
       }
@@ -211,9 +211,9 @@ describe("McpSettings", () => {
 
     // 内置服务的 command 是本应用自己的可执行文件绝对路径（`selfPath()`），
     // 摘要只留文件名 + 子命令：那串安装位置对用户没有用处，截图/录屏时却是泄漏。
-    const summary = await screen.findByText("ccweb mcp-ccweb");
+    const summary = await screen.findByText("codexui mcp-codexui");
     expect(summary).toBeInTheDocument();
-    expect(screen.queryByText("/bin/ccweb mcp-ccweb")).toBeNull();
+    expect(screen.queryByText("/bin/codexui mcp-codexui")).toBeNull();
     expect(screen.getByText("内置")).toBeInTheDocument();
     // 按行断言：内置那一行只有探测与停用，没有编辑/删除。
     const row = summary.closest(".rounded-xl") as HTMLElement;

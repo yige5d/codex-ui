@@ -989,7 +989,7 @@ export function ComposerEditor({
   // 初次内容：用 `initial` 建一次树，之后由 `revision` 驱动。
   const initialConfig = useMemo(
     () => ({
-      namespace: "ccweb-composer",
+      namespace: "codexui-composer",
       theme: THEME,
       nodes: [QuoteNode],
       editable: !disabled,

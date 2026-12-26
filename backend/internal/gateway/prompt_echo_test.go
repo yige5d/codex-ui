@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/hub"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/hub"
 )
 
 // prompt.echo：别的设备发的提示词必须补到本机。

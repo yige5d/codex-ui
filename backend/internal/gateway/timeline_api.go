@@ -1,8 +1,8 @@
 // 时间线：用户级 MCP 服务的按需注册 + 只读查询接口。
 //
-// 真正的任务树状态与工具实现在 internal/timeline 与 `ccweb mcp-timeline` 子命令里。
+// 真正的任务树状态与工具实现在 internal/timeline 与 `codexui mcp-timeline` 子命令里。
 // 这一层只负责两件事：
-//   - 设置里开启「时间线」时把 `ccweb-timeline` 注册成用户级 MCP 服务，关闭时摘掉；
+//   - 设置里开启「时间线」时把 `codexui-timeline` 注册成用户级 MCP 服务，关闭时摘掉；
 //   - GET /api/timeline 把某条对话的任务树视图交给右侧栏 / 输入框进度条。
 //
 // 默认关闭：没开启时既没有 MCP 服务，也没有右侧栏入口，现有会话行为完全不变。
@@ -16,15 +16,15 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/project"
-	"ccweb/backend/internal/timeline"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/project"
+	"codexui/backend/internal/timeline"
 )
 
 // TimelineMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
-const TimelineMCPServer = "ccweb-timeline"
+const TimelineMCPServer = "codexui-timeline"
 
 var timelineAllowedTools = []string{
 	"mcp__" + TimelineMCPServer + "__timeline_tree",
@@ -54,7 +54,7 @@ func TimelineToolRules() (allow, deny []string) {
 
 // EnsureTimelineMCP 按当前设置同步时间线 MCP 服务（幂等）。
 //
-// 关闭时把用户级配置与停用暂存里的条目一起摘掉；开启时写入 `ccweb mcp-timeline`。
+// 关闭时把用户级配置与停用暂存里的条目一起摘掉；开启时写入 `codexui mcp-timeline`。
 // 与其它内置服务同一语义：用户在 MCP 页「停用」时保持停用，不被这里重新启用。
 func (s *Server) EnsureTimelineMCP() error {
 	if s.d.Mcp == nil || s.d.Settings == nil {
@@ -70,14 +70,14 @@ func (s *Server) EnsureTimelineMCP() error {
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.ConversationsFile != "" {
-		env["CCWEB_CONVERSATIONS_FILE"] = s.d.Cfg.ConversationsFile
+		env["CODEXUI_CONVERSATIONS_FILE"] = s.d.Cfg.ConversationsFile
 	}
 	if s.d.Cfg.SettingsFile != "" {
-		env["CCWEB_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
+		env["CODEXUI_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
 	}
 	want := mcp.Server{
 		Name:    TimelineMCPServer,

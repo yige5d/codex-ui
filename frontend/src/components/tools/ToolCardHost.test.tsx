@@ -269,11 +269,11 @@ describe("工具卡片的复制入口", () => {
   // `--shiki-token-function`，这才是 dsh 那边「curl 高亮」的来源（它的终端块命令行
   // 本身是纯文本）。**不要为此手写命令名单**——语法认得所有 shell。
   //
-  // 测试环境默认关掉高亮（`test-setup.ts` 的 `__ccwebNoHighlight`）：否则懒加载 chunk
+  // 测试环境默认关掉高亮（`test-setup.ts` 的 `__codexuiNoHighlight`）：否则懒加载 chunk
   // 何时回来会让别的用例里「`getByText` 找纯文本」偶发翻红。这一条测的就是高亮本身，
   // 显式打开并等引擎到位。
   it("命令名被分词着色，而不是整行一个颜色", async () => {
-    (globalThis as { __ccwebNoHighlight?: boolean }).__ccwebNoHighlight = false;
+    (globalThis as { __codexuiNoHighlight?: boolean }).__codexuiNoHighlight = false;
     try {
       const cmd = "curl --unix-socket /tmp/x.sock -X POST http://localhost/api";
       render(<ToolCardHost item={tool({ input: { command: cmd } })} />);
@@ -294,7 +294,7 @@ describe("工具卡片的复制入口", () => {
       // 普通正文/空格落在基础色上（命令区把它指到绿色令牌，见 styles.css 的 `.bg-cmd`）。
       expect(spans.some((s) => s.color.includes("shiki-foreground"))).toBe(true);
     } finally {
-      (globalThis as { __ccwebNoHighlight?: boolean }).__ccwebNoHighlight = true;
+      (globalThis as { __codexuiNoHighlight?: boolean }).__codexuiNoHighlight = true;
     }
   });
 
@@ -337,9 +337,9 @@ describe("工具名的中文标题", () => {
 
   // 联网工具给中文名：这条服务本来就是内置 WebSearch/WebFetch 的替代品。
   it("MCP 的联网工具写成「联网搜索」「网页抓取」", () => {
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-web__web_search", input: { query: "新闻" } })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-web__web_search", input: { query: "新闻" } })} />);
     expect(screen.getByText("联网搜索")).toBeInTheDocument();
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-web__web_fetch", input: { url: "https://x.test" } })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-web__web_fetch", input: { url: "https://x.test" } })} />);
     expect(screen.getByText("网页抓取")).toBeInTheDocument();
   });
 
@@ -347,17 +347,17 @@ describe("工具名的中文标题", () => {
   // **查询串就是全部信息**，只写「联网搜索」等于什么都没说。未注册的 MCP 工具照旧
   // 不显示参数（上一条用例钉住）。
   it("联网搜索的步骤行写出查询串，抓取写出地址", () => {
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-web__web_search", input: { query: "国际新闻" } })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-web__web_search", input: { query: "国际新闻" } })} />);
     expect(screen.getByText("国际新闻")).toBeInTheDocument();
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-web__web_fetch", input: { url: "https://x.test/a" } })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-web__web_fetch", input: { url: "https://x.test/a" } })} />);
     expect(screen.getByText("https://x.test/a")).toBeInTheDocument();
   });
 
   // 内置浏览器的每一步也是一句人话，不是一串 `browser_*`。
   it("浏览器操作写成中文说法", () => {
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-browser__browser_click", input: {} })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-browser__browser_click", input: {} })} />);
     expect(screen.getByText("点击元素")).toBeInTheDocument();
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-browser__browser_screenshot", input: {} })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-browser__browser_screenshot", input: {} })} />);
     expect(screen.getByText("网页截图")).toBeInTheDocument();
     expect(screen.queryByText(/browser_/)).toBeNull();
   });
@@ -367,19 +367,19 @@ describe("工具名的中文标题", () => {
   // 比「有没有 svg」能区分出到底画的是哪一枚。
   it("三组 MCP 工具各有专属图标，不是通用扳手", () => {
     const { container: web } = render(
-      <ToolCardHost dense item={tool({ name: "mcp__ccweb-web__web_search", input: {} })} />,
+      <ToolCardHost dense item={tool({ name: "mcp__codexui-web__web_search", input: {} })} />,
     );
     // IconGlobe：那条经线弧。
     expect(web.querySelector('path[d^="M3.5 12h17"]')).not.toBeNull();
 
     const { container: browser } = render(
-      <ToolCardHost dense item={tool({ name: "mcp__ccweb-browser__browser_click", input: {} })} />,
+      <ToolCardHost dense item={tool({ name: "mcp__codexui-browser__browser_click", input: {} })} />,
     );
     // IconMonitor：底座与支架。
     expect(browser.querySelector('path[d="M8 21h8M12 17v4"]')).not.toBeNull();
 
     const { container: schedule } = render(
-      <ToolCardHost dense item={tool({ name: "mcp__ccweb__schedule_create", input: {} })} />,
+      <ToolCardHost dense item={tool({ name: "mcp__codexui__schedule_create", input: {} })} />,
     );
     // IconClock：指针。
     expect(schedule.querySelector('path[d="M12 7.5V12l3 2"]')).not.toBeNull();
@@ -467,7 +467,7 @@ describe("工具名的中文标题", () => {
   // 用 `browser_future` 而不是 `browser_screenshot`：后者已经收录了短名（「网页截图」，
   // 见 `lib/tools.MCP_TOOL_LABELS`），拿它测「未收录的工具补前缀」不对题。
   it("没有摘要时标题占满整行，不被 45% 提前截断", () => {
-    render(<ToolCardHost dense item={tool({ name: "mcp__ccweb-browser__browser_future", input: {} })} />);
+    render(<ToolCardHost dense item={tool({ name: "mcp__codexui-browser__browser_future", input: {} })} />);
     const title = screen.getByText("调用工具 browser_future");
     expect(title.className).toContain("flex-1");
     expect(title.className).not.toContain("max-w-[45%]");
@@ -501,8 +501,8 @@ describe("ToolSearch 卡片", () => {
       <ToolCardHost
         item={search({
           input: { query: "web search fetch", max_results: 5 },
-          result: JSON.stringify([{ type: "tool_reference", tool_name: "mcp__ccweb-web__web_search" }]),
-          structured: { matches: ["mcp__ccweb-web__web_search"], total_deferred_tools: 16 },
+          result: JSON.stringify([{ type: "tool_reference", tool_name: "mcp__codexui-web__web_search" }]),
+          structured: { matches: ["mcp__codexui-web__web_search"], total_deferred_tools: 16 },
           doneAt: 1,
         })}
       />,
@@ -510,7 +510,7 @@ describe("ToolSearch 卡片", () => {
     expect(screen.getByText("查找到 1 个工具")).toBeInTheDocument();
     // MCP 工具拆成「工具名 + 服务名」：只看 web_search 分不清是内置搜索还是第三方的。
     expect(screen.getByText("web_search")).toBeInTheDocument();
-    expect(screen.getByText("ccweb-web")).toBeInTheDocument();
+    expect(screen.getByText("codexui-web")).toBeInTheDocument();
     // **卡片上只剩清单**：查询串、max_results、延迟工具总数、结果原文都不显示。
     expect(screen.queryByText(/web search fetch/)).not.toBeInTheDocument();
     expect(screen.queryByText(/最多 5 个/)).not.toBeInTheDocument();
@@ -670,12 +670,12 @@ describe("ListAgents 卡片", () => {
   });
 });
 
-// 交付文件声明（后端 `ccweb mcp-ccweb` 的 present_files）：兜底卡片会把
+// 交付文件声明（后端 `codexui mcp-codexui` 的 present_files）：兜底卡片会把
 // `{files:[{path,description}]}` 摊成一块 JSON，而这条调用在过程里只说明「交付了什么」。
 describe("present_files 卡片", () => {
   const present = (files: unknown, over: Partial<ToolItem> = {}) =>
     tool({
-      name: "mcp__ccweb__present_files",
+      name: "mcp__codexui__present_files",
       input: { files },
       result: "已声明以下文件为本轮交付",
       doneAt: 1,

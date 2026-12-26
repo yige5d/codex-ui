@@ -82,7 +82,7 @@ export function applySystem(items: Item[], m: Raw, at: number): Item[] {
   //
   // 也不能把原文摊给用户：`Schema validation failed: [{"expected": "boolean",
   // "code": "invalid_type", "path": ["ok"], …}]` 是 zod 的内部结构，用户读到只会
-  // 以为 ccweb 坏了。要如实说的是三件事——**哪个环节失败、这一轮会怎样、怎么办**。
+  // 以为 codexui 坏了。要如实说的是三件事——**哪个环节失败、这一轮会怎样、怎么办**。
   // 原始报错留在 `title` 里（排查时要看得到），正文只给一句人话。
   if (m.subtype === "stop_hook_summary") {
     const errors = Array.isArray(m.hookErrors) ? m.hookErrors.filter((e) => typeof e === "string") : [];

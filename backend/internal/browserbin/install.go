@@ -22,11 +22,11 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // runnerSource 是随二进制分发的驱动脚本。它只有一份真源（本目录的 runner.mjs），
-// 安装时释放到运行时目录，`ccweb mcp-browser` 再用 node 启动它。
+// 安装时释放到运行时目录，`codexui mcp-browser` 再用 node 启动它。
 //
 //go:embed runner.mjs
 var runnerSource []byte

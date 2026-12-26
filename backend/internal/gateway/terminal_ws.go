@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/terminal"
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/terminal"
+	"codexui/backend/internal/wsframe"
 )
 
 // maxTerminals 是同一进程内最多同时存在的内置终端数（含已退出尚未关闭的终端）。

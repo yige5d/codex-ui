@@ -35,7 +35,7 @@ describe("工具归属", () => {
     // 第三方 MCP 的同名工具不是自家的。
     expect(isOfficeTool("mcp__other__office_render")).toBe(false);
     expect(isScheduleTool(SCHEDULE_TOOLS.create)).toBe(true);
-    expect(isScheduleTool("mcp__ccweb-schedule__schedule_list")).toBe(false);
+    expect(isScheduleTool("mcp__codexui-schedule__schedule_list")).toBe(false);
   });
 });
 

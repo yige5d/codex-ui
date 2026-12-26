@@ -164,7 +164,7 @@ export function CliSettings() {
   const permissionField = (settings?.sandbox_enabled ?? true) && sandbox?.available !== false
     ? ("permission_mode" as const)
     : ("permission_mode_no_sandbox" as const);
-  // 沙箱关掉时后端不加 Bash 前缀规则（见 cmd/ccweb/main.go 的注入点）：没有沙箱时
+  // 沙箱关掉时后端不加 Bash 前缀规则（见 cmd/codexui/main.go 的注入点）：没有沙箱时
   // 一份 allow 规则就是「免审批 + 无隔离」。这里只是让界面如实说这件事。
   const sandboxOff = !(settings?.sandbox_enabled ?? true) || sandbox?.available === false;
 
@@ -453,7 +453,7 @@ export function CliSettings() {
         {/* 转录保留期：claude 自己的 `cleanupPeriodDays`，我们只是把它做成设置项。
             放在「空闲回收」后面是刻意的——两行都是「什么时候清掉东西」，但清的
             对象不同（一个是常驻进程，一个是磁盘上的转录）。
-            **这一项同时写两处**：会话进程的 `--settings`（管 ccweb 起的对话）与
+            **这一项同时写两处**：会话进程的 `--settings`（管 codexui 起的对话）与
             claude 的用户级 settings.json（管用户在终端里裸跑的 `claude`）。
             两处必须说同一个数——sweep 是全局的，用跑它那个进程自己那份保留期扫
             所有 project 目录，只写一处的话裸跑那次会按 CLI 默认的 30 天把这里的
@@ -564,7 +564,7 @@ export function CliSettings() {
           </Button>
         </SettingRow>
 
-        {/* 提交署名排在整页最末：它**不归 ccweb 执行**，只是把 claude 的
+        {/* 提交署名排在整页最末：它**不归 codexui 执行**，只是把 claude 的
             `attribution` 设置项转成一颗开关（关 = commit/pr/sessionUrl 全清空）。
             放在页尾是因为它与上面「宿主自己执行」的几项性质又不同：改完只影响
             新进程，且连用户在终端里裸跑的 claude 也一起变（那一份写进用户级

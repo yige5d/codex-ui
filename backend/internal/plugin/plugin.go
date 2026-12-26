@@ -28,8 +28,8 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/agent/process"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/agent/process"
+	"codexui/backend/internal/netproxy"
 )
 
 // 超时。marketplace 的克隆/刷新在 CLI 内部就有 120s 上限，这里再留点余量：
@@ -97,7 +97,7 @@ func currentProxy() string {
 type Manager struct {
 	// bin 返回当前生效的 claude 二进制（装配层接 claudebin 的 BinPath）。
 	bin func() (string, error)
-	// home 是 claude 子进程的 HOME（CCWEB_CLAUDE_HOME）：插件状态与 marketplace
+	// home 是 claude 子进程的 HOME（CODEXUI_CLAUDE_HOME）：插件状态与 marketplace
 	// 缓存都落在这里。**不是宿主机的 HOME**——写错位置会「装上了但会话里没有」。
 	home string
 	// dir 是可选的 cwd：project 作用域靠它决定写哪个工作区的 .claude/settings.json。

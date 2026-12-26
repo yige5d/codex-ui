@@ -37,12 +37,12 @@ describe("imageSrcOf", () => {
   });
 
   it("外置的带 token（<img> 带不上 Authorization 头）", () => {
-    localStorage.setItem("ccweb-token", "tok-1");
+    localStorage.setItem("codexui-token", "tok-1");
     try {
       const src = imageSrcOf({ mediaType: "image/png", data: "", ref: "d".repeat(64) }, "sess-1");
       expect(src).toContain("token=tok-1");
     } finally {
-      localStorage.removeItem("ccweb-token");
+      localStorage.removeItem("codexui-token");
     }
   });
 });

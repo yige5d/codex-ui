@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/history"
+	"codexui/backend/internal/history"
 )
 
 const (

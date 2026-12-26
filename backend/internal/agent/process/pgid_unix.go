@@ -10,7 +10,7 @@ import (
 // setPgid 让子进程自成进程组。
 //
 // claude 用 Bash 工具起的 shell、`npm run dev`、`tail -f` 之类都会落在这个组里；
-// 不设的话它们与 ccweb 同组（或另起组），关闭会话时只杀直接子进程会留下孤儿，
+// 不设的话它们与 codexui 同组（或另起组），关闭会话时只杀直接子进程会留下孤儿，
 // 占着 CPU 与文件锁且界面上看不见。
 func setPgid(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {

@@ -1,4 +1,4 @@
-// `mcp__ccweb__present_files` 的卡片：这一轮声明了哪些交付文件。
+// `mcp__codexui__present_files` 的卡片：这一轮声明了哪些交付文件。
 //
 // 为什么要有专属卡片：兜底卡片（`GenericCard`）会把 `{files: [{path, description}]}`
 // 摊成一块 JSON，而这条工具在过程里出现的唯一意义就是「这里交付了什么」——一串带转义

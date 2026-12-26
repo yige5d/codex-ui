@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/config"
 )
 
 // debugMemStats 取一份内存快照（只给 /_debug 看，不参与任何判断）。
@@ -89,7 +89,7 @@ func (s *Server) serveDebug() http.Handler {
 		// 未鉴权的诊断口。
 		//
 		// **但它仍然要过令牌校验**：约定 1 的第 ③ 条是「免访问密码，**但仍校验
-		// `CCWEB_AUTH_TOKEN`**」。以前这里直接调 handleDebugInfo，于是配了令牌的部署
+		// `CODEXUI_AUTH_TOKEN`**」。以前这里直接调 handleDebugInfo，于是配了令牌的部署
 		// 上同一进程的 `/api/info` 要 401，而 `/_debug` 裸着回 200——NAS 是多用户宿主，
 		// 「只绑回环」只挡住局域网，挡不住同机其它 uid 去读宿主路径、工作区、
 		// 数据目录与 claude 二进制位置。
@@ -120,7 +120,7 @@ func (s *Server) logDebugBanner() {
 	s.log.Printf("========== 调试模式 ==========")
 	s.log.Printf("地址      http://%s/", snap.Addr)
 	s.log.Printf("诊断      http://%s/_debug", snap.Addr)
-	s.log.Printf("凭据      免访问密码（仍校验 CCWEB_AUTH_TOKEN）")
+	s.log.Printf("凭据      免访问密码（仍校验 CODEXUI_AUTH_TOKEN）")
 	s.log.Printf("绑定      仅回环，局域网不可达")
 	s.log.Printf("主入口    unix %s（前缀 %q）", s.d.Cfg.AdminSock, s.d.Cfg.BaseURL)
 	if port, listening, errText := s.TCPStatus(); listening {

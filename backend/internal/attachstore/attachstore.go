@@ -49,7 +49,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // ErrNotFound 表示这份字节不存在（从没传过，或已经被回收）。
@@ -123,7 +123,7 @@ type Store struct {
 	memIdxSize   int64
 }
 
-// New 建一个存储，数据落在 dir 下（通常是 `<CCWEB_DATA_DIR>/attachments`）。
+// New 建一个存储，数据落在 dir 下（通常是 `<CODEXUI_DATA_DIR>/attachments`）。
 //
 // 目录不存在时会在第一次写入时创建：**不在构造期写盘**，这样「数据目录只读」的
 // 部署也能正常启动，只是附件存不下来（接口会如实报错，不静默吞）。

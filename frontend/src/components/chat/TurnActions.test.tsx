@@ -6,7 +6,7 @@ import { TurnActions } from "./TurnActions";
  * 轮末动作行：复制 / 分叉 / 时间 · 本轮用量。
  *
  * 对齐 DSH 的 `TurnTailNodeView`（`MessageIconActions` + `TurnUsagePanel`）——助手正文
- * 没有动作行，一切都在 turn-tail 上。ccweb 只在**没有正常结论**的轮（被中断 / 出错）
+ * 没有动作行，一切都在 turn-tail 上。codexui 只在**没有正常结论**的轮（被中断 / 出错）
  * 用这个组件，正常收尾的轮仍旧挂在最后一条回答下面。
  */
 const badge = { durationMs: 21_000, usage: { contextTokens: 9_000, turnInputTokens: 17_000, outputTokens: 1_100 } };

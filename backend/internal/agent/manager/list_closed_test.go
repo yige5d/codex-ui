@@ -4,7 +4,7 @@ import (
 	"io"
 	"testing"
 
-	"ccweb/backend/internal/agent/session"
+	"codexui/backend/internal/agent/session"
 )
 
 type nopTransport struct{}

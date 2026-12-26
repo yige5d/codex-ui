@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/fsapi"
+	"codexui/backend/internal/fsapi"
 )
 
 // 目录打包下载是异步任务：先扫描清单（带进度、可超预算失败），就绪后前端再让

@@ -170,9 +170,9 @@ describe("组头文案", () => {
   // MCP 工具整串 `mcp__<服务>__<工具>` 永远查不到内置名表，于是 web_search 这类
   // 明明看得懂的步骤全落进兜底的「调用工具」——组头等于什么都没说。
   it("MCP 工具按短名归类，查不到才兜底", () => {
-    expect(toolCategory("mcp__ccweb-web__web_search")).toBe("webSearch");
-    expect(toolCategory("mcp__ccweb-web__web_fetch")).toBe("webFetch");
-    expect(toolCategory("mcp__ccweb__todo_write")).toBe("plan");
+    expect(toolCategory("mcp__codexui-web__web_search")).toBe("webSearch");
+    expect(toolCategory("mcp__codexui-web__web_fetch")).toBe("webFetch");
+    expect(toolCategory("mcp__codexui__todo_write")).toBe("plan");
     expect(toolCategory("mcp__fs__grep")).toBe("search");
     expect(toolCategory("mcp__fs__edit")).toBe("edit");
     expect(toolCategory("mcp__weird__thing")).toBe("tools");
@@ -189,7 +189,7 @@ describe("组头文案", () => {
       ts: 0,
       kind: "tool",
       toolUseId: "s1",
-      name: "mcp__ccweb-web__web_search",
+      name: "mcp__codexui-web__web_search",
       input: { query: "来点新闻" },
     };
     expect(groupTitle([search], "running", "zh")).toBe("正在搜索网页 · 来点新闻");

@@ -32,9 +32,9 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/envpath"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/envpath"
+	"codexui/backend/internal/netproxy"
 )
 
 // 支持的托管工具标识。
@@ -139,7 +139,7 @@ type Manager struct {
 	latestMu sync.Mutex
 }
 
-// New 创建工具管理器；dir 例如 CCWEB_DATA_DIR/clitool/gh。
+// New 创建工具管理器；dir 例如 CODEXUI_DATA_DIR/clitool/gh。
 func New(tool, dir string) *Manager {
 	m := &Manager{
 		tool:      tool,

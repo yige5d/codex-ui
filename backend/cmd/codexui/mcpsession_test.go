@@ -6,18 +6,18 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 func setupSessionSearchEnv(t *testing.T, currentID string) (string, string) {
 	t.Helper()
 	dataDir := t.TempDir()
-	t.Setenv("CCWEB_DATA_DIR", dataDir)
-	t.Setenv("CCWEB_CLAUDE_HOME", "")
-	t.Setenv("CCWEB_HOME", "")
-	t.Setenv("CCWEB_CONVERSATIONS_FILE", filepath.Join(dataDir, "conversations.json"))
-	t.Setenv("CCWEB_BOTS_FILE", filepath.Join(dataDir, "bots.json"))
-	t.Setenv("CCWEB_SCHEDULES_FILE", filepath.Join(dataDir, "schedules.json"))
+	t.Setenv("CODEXUI_DATA_DIR", dataDir)
+	t.Setenv("CODEXUI_CLAUDE_HOME", "")
+	t.Setenv("CODEXUI_HOME", "")
+	t.Setenv("CODEXUI_CONVERSATIONS_FILE", filepath.Join(dataDir, "conversations.json"))
+	t.Setenv("CODEXUI_BOTS_FILE", filepath.Join(dataDir, "bots.json"))
+	t.Setenv("CODEXUI_SCHEDULES_FILE", filepath.Join(dataDir, "schedules.json"))
 	t.Setenv(envConversationID, currentID)
 	ws := t.TempDir()
 	t.Setenv(envSessionCWD, ws)
@@ -35,14 +35,14 @@ func writeSessionTranscript(t *testing.T, projects, project, id string, rows ...
 	}
 }
 
-func TestMCPCcwebSessionSearchAndRead(t *testing.T) {
+func TestMCPCodexuiSessionSearchAndRead(t *testing.T) {
 	const currentID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 	projects, ws := setupSessionSearchEnv(t, currentID)
 	other := t.TempDir()
 	const pastID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 	const otherID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
-	conv, err := conversation.Open(os.Getenv("CCWEB_CONVERSATIONS_FILE"))
+	conv, err := conversation.Open(os.Getenv("CODEXUI_CONVERSATIONS_FILE"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestMCPCcwebSessionSearchAndRead(t *testing.T) {
 		`{"type":"user","sessionId":"`+otherID+`","cwd":"`+other+`","timestamp":"2026-12-01T12:00:00Z","message":{"role":"user","content":[{"type":"text","text":"别的工作区的连接池"}]}}`,
 	)
 
-	text, isErr := callCcwebMCP(t, "session_search", map[string]any{"query": "连接池"})
+	text, isErr := callCodexuiMCP(t, "session_search", map[string]any{"query": "连接池"})
 	if isErr {
 		t.Fatalf("session_search 失败: %s", text)
 	}
@@ -72,7 +72,7 @@ func TestMCPCcwebSessionSearchAndRead(t *testing.T) {
 		t.Fatalf("搜索结果混入了当前/其他工作区会话: %s", text)
 	}
 
-	read, isErr := callCcwebMCP(t, "session_read", map[string]any{"session_id": pastID, "line": 2, "limit": 2})
+	read, isErr := callCodexuiMCP(t, "session_read", map[string]any{"session_id": pastID, "line": 2, "limit": 2})
 	if isErr {
 		t.Fatalf("session_read 失败: %s", read)
 	}
@@ -80,10 +80,10 @@ func TestMCPCcwebSessionSearchAndRead(t *testing.T) {
 		t.Fatalf("读取结果不对: %s", read)
 	}
 
-	if _, isErr := callCcwebMCP(t, "session_read", map[string]any{"session_id": otherID}); !isErr {
+	if _, isErr := callCodexuiMCP(t, "session_read", map[string]any{"session_id": otherID}); !isErr {
 		t.Fatal("跨工作区 session_read 应当失败")
 	}
-	if _, isErr := callCcwebMCP(t, "session_search", map[string]any{"query": " "}); !isErr {
+	if _, isErr := callCodexuiMCP(t, "session_search", map[string]any{"query": " "}); !isErr {
 		t.Fatal("空 query 应当报错")
 	}
 }

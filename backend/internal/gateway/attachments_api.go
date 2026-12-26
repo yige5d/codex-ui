@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ccweb/backend/internal/attachstore"
+	"codexui/backend/internal/attachstore"
 )
 
 // 草稿附件**不再有类型或大小上限**（对齐 dsh 的 `saveFile` / `saveFileStream`：
@@ -228,7 +228,7 @@ func (s *Server) handleDropDraftAttachments(w http.ResponseWriter, r *http.Reque
 // 分页：`offset` / `limit`，`limit` 上限 200（见 `attachstore.ListAll`）。越界的
 // offset 回空页而不是 400：用户可能在别的标签页删过东西，页码跳过了不该报错。
 //
-// **这里不做路径围栏**：附件不在工作区里，它们住在 `CCWEB_DATA_DIR/attachments`，
+// **这里不做路径围栏**：附件不在工作区里，它们住在 `CODEXUI_DATA_DIR/attachments`，
 // 由 `attachstore` 自己按内容地址寻址。这条路由挂 `s.authed`（见 gateway.go），
 // 与其他 /api 路由同一套鉴权。
 func (s *Server) handleListAttachments(w http.ResponseWriter, r *http.Request) {

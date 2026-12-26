@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/settings"
 )
 
 func TestCreateSessionWorktreeAutoBranchUsesSessionPrefix(t *testing.T) {
@@ -57,14 +57,14 @@ func TestCreateSessionWorktreeAutoBranchUsesSessionPrefix(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
 		t.Fatal(err)
 	}
-	// 会话 id 被预生成，worktree 分支名应为 ccweb/<id 前 8 位>。
+	// 会话 id 被预生成，worktree 分支名应为 codexui/<id 前 8 位>。
 	if len(info.ID) < 8 || len(mgr.fresh) != 1 || mgr.fresh[0] != info.ID {
 		t.Fatalf("expected preallocated id via StartFreshWithModel, info=%+v fresh=%v", info, mgr.fresh)
 	}
 	srv.worktreeMu.Lock()
 	wt := srv.pendingWorktrees[info.ID]
 	srv.worktreeMu.Unlock()
-	if wt == nil || wt.Branch != "ccweb/"+info.ID[:8] || !wt.Auto {
+	if wt == nil || wt.Branch != "codexui/"+info.ID[:8] || !wt.Auto {
 		t.Fatalf("pending worktree = %+v", wt)
 	}
 }
@@ -105,8 +105,8 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 	gitRun("config", "user.email", "t@t")
 	gitRun("config", "user.name", "t")
 	gitRun("commit", "-q", "--allow-empty", "-m", "init")
-	gitRun("worktree", "add", "-q", "-b", "ccweb/15b93e8a", filepath.Join(repo, ".claude", "worktrees", "ccweb-15b93e8a"))
-	wtPath := filepath.Join(repo, ".claude", "worktrees", "ccweb-15b93e8a")
+	gitRun("worktree", "add", "-q", "-b", "codexui/15b93e8a", filepath.Join(repo, ".claude", "worktrees", "codexui-15b93e8a"))
+	wtPath := filepath.Join(repo, ".claude", "worktrees", "codexui-15b93e8a")
 
 	// 1) Auto=true 且 cwd 在 worktree 内：改名成功，且不改路径、Auto 清 false。
 	sid := "11111111-1111-1111-1111-111111111111"
@@ -115,11 +115,11 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 	}
 	_ = conv.SetCwd(sid, wtPath)
 	_ = conv.SetWorktree(sid, &conversation.WorktreeRecord{
-		Path: wtPath, Branch: "ccweb/15b93e8a", SourceCwd: repo, Auto: true,
+		Path: wtPath, Branch: "codexui/15b93e8a", SourceCwd: repo, Auto: true,
 	})
 	srv.maybeSemanticWorktreeBranch(sid, "修复登录重试", "登录一直转圈")
 	rec, _ := conv.Get(sid)
-	if rec.Worktree == nil || rec.Worktree.Branch != "ccweb/fix-login-retry" || rec.Worktree.Auto {
+	if rec.Worktree == nil || rec.Worktree.Branch != "codexui/fix-login-retry" || rec.Worktree.Auto {
 		t.Fatalf("branch not renamed: %+v", rec.Worktree)
 	}
 	if filepath.Clean(rec.Cwd) != filepath.Clean(wtPath) {
@@ -130,7 +130,7 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 		t.Fatalf("worktree dir missing: %v", err)
 	}
 	out, _ := exec.Command("git", "-C", wtPath, "rev-parse", "--abbrev-ref", "HEAD").Output()
-	if strings.TrimSpace(string(out)) != "ccweb/fix-login-retry" {
+	if strings.TrimSpace(string(out)) != "codexui/fix-login-retry" {
 		t.Fatalf("git branch = %s", string(out))
 	}
 
@@ -138,7 +138,7 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 	srv.maybeSemanticWorktreeBranch(sid, "另一个标题", "别的请求")
 	_ = rec
 	rec, _ = conv.Get(sid)
-	if rec.Worktree.Branch != "ccweb/fix-login-retry" || atomic.LoadInt32(&slugCalls) != 1 {
+	if rec.Worktree.Branch != "codexui/fix-login-retry" || atomic.LoadInt32(&slugCalls) != 1 {
 		t.Fatalf("renamed twice or extra model call: %+v calls=%d", rec.Worktree, slugCalls)
 	}
 
@@ -159,17 +159,17 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 
 	// 4) Auto=true 但会话已 ExitWorktree 离开：不改。
 	sid3 := "33333333-3333-3333-3333-333333333333"
-	gitRun("worktree", "add", "-q", "-b", "ccweb/abcd1234", filepath.Join(repo, ".claude", "worktrees", "ccweb-abcd1234"))
-	wtPath3 := filepath.Join(repo, ".claude", "worktrees", "ccweb-abcd1234")
+	gitRun("worktree", "add", "-q", "-b", "codexui/abcd1234", filepath.Join(repo, ".claude", "worktrees", "codexui-abcd1234"))
+	wtPath3 := filepath.Join(repo, ".claude", "worktrees", "codexui-abcd1234")
 	_ = conv.Touch(sid3, repo)
 	_ = conv.SetCwd(sid3, repo)
 	_ = conv.SetWorktree(sid3, &conversation.WorktreeRecord{
-		Path: wtPath3, Branch: "ccweb/abcd1234", SourceCwd: repo, Auto: true,
+		Path: wtPath3, Branch: "codexui/abcd1234", SourceCwd: repo, Auto: true,
 	})
 	srv.maybeSemanticWorktreeBranch(sid3, "修复问题", "修 bug")
 	time.Sleep(50 * time.Millisecond)
 	rec3, _ := conv.Get(sid3)
-	if rec3.Worktree.Branch != "ccweb/abcd1234" {
+	if rec3.Worktree.Branch != "codexui/abcd1234" {
 		t.Fatalf("renamed after leaving worktree: %+v", rec3.Worktree)
 	}
 }
@@ -196,24 +196,24 @@ func TestManualBranchRenameScopedToSameRepo(t *testing.T) {
 		}
 		return wt, filepath.Join(dir, ".git")
 	}
-	wtA, gitA := mkRepoWt(t.TempDir(), "ccweb/topic-a")
-	wtB, _ := mkRepoWt(t.TempDir(), "ccweb/topic-a")
+	wtA, gitA := mkRepoWt(t.TempDir(), "codexui/topic-a")
+	wtB, _ := mkRepoWt(t.TempDir(), "codexui/topic-a")
 	_ = conv.Touch("a", wtA)
-	_ = conv.SetWorktree("a", &conversation.WorktreeRecord{Path: wtA, Branch: "ccweb/topic-a", SourceCwd: filepath.Dir(gitA), Auto: true})
+	_ = conv.SetWorktree("a", &conversation.WorktreeRecord{Path: wtA, Branch: "codexui/topic-a", SourceCwd: filepath.Dir(gitA), Auto: true})
 	_ = conv.Touch("b", wtB)
-	_ = conv.SetWorktree("b", &conversation.WorktreeRecord{Path: wtB, Branch: "ccweb/topic-a", SourceCwd: wtB, Auto: true})
+	_ = conv.SetWorktree("b", &conversation.WorktreeRecord{Path: wtB, Branch: "codexui/topic-a", SourceCwd: wtB, Auto: true})
 
-	if err := exec.Command("git", "-C", wtA, "branch", "-m", "ccweb/topic-a", "ccweb/renamed-a").Run(); err != nil {
+	if err := exec.Command("git", "-C", wtA, "branch", "-m", "codexui/topic-a", "codexui/renamed-a").Run(); err != nil {
 		t.Fatal(err)
 	}
-	srv.noteManualBranchRename(wtA, "ccweb/topic-a", "ccweb/renamed-a")
+	srv.noteManualBranchRename(wtA, "codexui/topic-a", "codexui/renamed-a")
 
 	recA, _ := conv.Get("a")
 	recB, _ := conv.Get("b")
-	if recA.Worktree.Branch != "ccweb/renamed-a" || recA.Worktree.Auto {
+	if recA.Worktree.Branch != "codexui/renamed-a" || recA.Worktree.Auto {
 		t.Fatalf("repo A not updated: %+v", recA.Worktree)
 	}
-	if recB.Worktree.Branch != "ccweb/topic-a" || !recB.Worktree.Auto {
+	if recB.Worktree.Branch != "codexui/topic-a" || !recB.Worktree.Auto {
 		t.Fatalf("repo B wrongly modified: %+v", recB.Worktree)
 	}
 }

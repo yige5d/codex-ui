@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/schedule"
+	"codexui/backend/internal/schedule"
 )
 
 // taskForTest 造一条最小可用的任务（只有名称 / 内容 / 目标 / 规则）。
@@ -21,7 +21,7 @@ func taskForTest(root, name string) schedule.Task {
 }
 
 // openOtherScheduleStore 用同一个路径再开一份 Store：模拟另一个进程
-// （`ccweb mcp-ccweb` 子命令），不复用 f.store 那份带 mtime 缓存的内存状态。
+// （`codexui mcp-codexui` 子命令），不复用 f.store 那份带 mtime 缓存的内存状态。
 func openOtherScheduleStore(path string) (*schedule.Store, error) {
 	return schedule.Open(path)
 }
@@ -30,7 +30,7 @@ func openOtherScheduleStore(path string) (*schedule.Store, error) {
 // 永远不出现（`useScheduleStore.load()` 只在打开那一页时调一次）。
 //
 // 这一条盯的是**主进程的循环**（`StartSchedulesWatchLoop`）：它统一覆盖三种写入方
-// —— 面板 HTTP、调度器投递记账、以及 `ccweb mcp-ccweb` 子进程（模型建的提醒，
+// —— 面板 HTTP、调度器投递记账、以及 `codexui mcp-codexui` 子进程（模型建的提醒，
 // 另一个进程直接写文件，推不出来，只能靠主进程盯文件）。
 func TestSchedulesWatchLoopBroadcastsOnFileChange(t *testing.T) {
 	f := newSchedServer(t)
@@ -95,7 +95,7 @@ func TestSchedulesWatchLoopSilentWhenUnchanged(t *testing.T) {
 	}
 }
 
-// 另一个进程（`ccweb mcp-ccweb`）直接写文件同样要推：它是模型建任务走的那条路。
+// 另一个进程（`codexui mcp-codexui`）直接写文件同样要推：它是模型建任务走的那条路。
 func TestSchedulesWatchLoopCatchesExternalWrite(t *testing.T) {
 	f := newSchedServer(t)
 	rec := &recClient{}

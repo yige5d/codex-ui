@@ -27,7 +27,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "plugins", "mcp", 
 export const DEFAULT_HIDDEN: readonly FeatureKey[] = ["plugins", "skills", "schedules", "usage", "review"];
 
 /** 取消固定的偏好键（值是被隐藏的入口 id 数组）。 */
-const HIDDEN_KEY = "ccweb-sidebar-feature-hidden";
+const HIDDEN_KEY = "codexui-sidebar-feature-hidden";
 
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === "string" && (FEATURE_KEYS as readonly string[]).includes(value);

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/process"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/agent/process"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/settings"
 )
 
 func TestNewUUIDAndValidation(t *testing.T) {
@@ -176,11 +176,11 @@ func TestSessionsUsingAndClose(t *testing.T) {
 
 // 任务清单工具固定放行，且不能污染装配层交回来的切片（它有富余容量时会被 append 写进底层数组）。
 //
-// 这里覆盖的是「ccweb MCP 不在」的回退路径（旧行为）：放行 CLI 内置 Task 工具。
+// 这里覆盖的是「codexui MCP 不在」的回退路径（旧行为）：放行 CLI 内置 Task 工具。
 func TestSessionToolRulesAlwaysAllowsTaskTools(t *testing.T) {
 	allow, deny, mcpTodo := sessionToolRules(nil, "")
 	if mcpTodo {
-		t.Fatal("没有 ccweb todo_write 时不应走 MCP 任务清单")
+		t.Fatal("没有 codexui todo_write 时不应走 MCP 任务清单")
 	}
 	for _, want := range taskToolNames {
 		if !slices.Contains(allow, want) {
@@ -208,11 +208,11 @@ func TestSessionToolRulesAlwaysAllowsTaskTools(t *testing.T) {
 	}
 }
 
-// ccweb MCP 的 todo_write 可用时，由它替代 CLI 内置任务工具：内置那套进 deny，
-// 避免快照与增量两套清单同时被模型使用；调用方据此注入 CCWEB_TODO_WRITE。
+// codexui MCP 的 todo_write 可用时，由它替代 CLI 内置任务工具：内置那套进 deny，
+// 避免快照与增量两套清单同时被模型使用；调用方据此注入 CODEXUI_TODO_WRITE。
 func TestSessionToolRulesPrefersMcpTodoWrite(t *testing.T) {
 	allow, deny, mcpTodo := sessionToolRules(func(string) ([]string, []string) {
-		return []string{"mcp__ccweb__schedule_create", mcpTodoWriteTool}, nil
+		return []string{"mcp__codexui__schedule_create", mcpTodoWriteTool}, nil
 	}, "")
 	if !mcpTodo {
 		t.Fatal("todo_write 在 allow 里时应走 MCP 任务清单")
@@ -561,12 +561,12 @@ func TestNormalizePermissionModeKeepsProjectModes(t *testing.T) {
 // --allowedTools，否则同一批工具同时出现在允许与禁用列表里。
 func TestSessionToolRulesTimelineDropsTaskTools(t *testing.T) {
 	allow, deny, mcpTodo := sessionToolRules(func(string) ([]string, []string) {
-		return []string{"mcp__ccweb-timeline__timeline_tasks", mcpTodoWriteTool}, []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
+		return []string{"mcp__codexui-timeline__timeline_tasks", mcpTodoWriteTool}, []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 	}, "")
 	if mcpTodo {
 		t.Fatal("时间线接管时不应再走 MCP todo_write")
 	}
-	if !slices.Contains(allow, "mcp__ccweb-timeline__timeline_tasks") {
+	if !slices.Contains(allow, "mcp__codexui-timeline__timeline_tasks") {
 		t.Fatalf("时间线工具应在放行列表里: %v", allow)
 	}
 	for _, name := range taskToolNames {

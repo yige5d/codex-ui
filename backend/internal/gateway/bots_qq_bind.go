@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // handleQQBindStart 发起一次 QQ 机器人扫码绑定，返回会话 id 与二维码链接。

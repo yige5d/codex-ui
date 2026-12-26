@@ -189,7 +189,7 @@ LibreOffice 的替换链（`宋体→SimSun→Noto Serif CJK SC→…`）也全�
 ### 修法：托管 Noto CJK，用 `--font-directory` 交给引擎
 
 `internal/officefonts` 负责下载 Debian 的 `fonts-noto-cjk`（56.6MB，OFL-1.1），
-抽出四款字体放进 `CCWEB_OFFICE_DIR/fonts/<版本>/`，由 `officebin` 给**每一条**
+抽出四款字体放进 `CODEXUI_OFFICE_DIR/fonts/<版本>/`，由 `officebin` 给**每一条**
 `dsoffice` 子命令追加 `--font-directory`。装完实测 79.6MB / 6.6 秒。
 
 几条不能改回去的口径：
@@ -294,7 +294,7 @@ $ dsoffice capabilities --json --font-directory /path
 
 ## 缓存回收：三条规则缺一条就会「永远不清」
 
-预览缓存（`CCWEB_OFFICE_PREVIEW_DIR`，与运行时目录**分开**）的回收有三条独立规则：
+预览缓存（`CODEXUI_OFFICE_PREVIEW_DIR`，与运行时目录**分开**）的回收有三条独立规则：
 
 | 规则 | 触发 | 口径 |
 |---|---|---|
@@ -310,7 +310,7 @@ $ dsoffice capabilities --json --font-directory /path
   所以加了启动时的 `Trim()` 与年龄维度。
 - **年龄不受总量影响**：过期就该走，哪怕目录还很空。反过来（只在超总量时才看年龄）
   等于什么都没做。
-- **卸载必须清**：缓存目录是 `CCWEB_OFFICE_PREVIEW_DIR`，**不在 `CCWEB_OFFICE_DIR` 下**，
+- **卸载必须清**：缓存目录是 `CODEXUI_OFFICE_PREVIEW_DIR`，**不在 `CODEXUI_OFFICE_DIR` 下**，
   `officebin.Remove()` 删不到它。引擎没了之后那些 PDF 只剩占地方——用户会疑惑
   「我都卸载了，怎么还占着几个 G」。
 

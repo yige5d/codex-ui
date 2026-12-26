@@ -158,7 +158,7 @@
     `draftKey` 已回到原键时会把缺的条目补回 `files`，否则只写清单等换回来时恢复）。
   - **页面卸载丢掉「还没传完的附件」要给提示**（对齐 DSH 的 `pagehide` 标记）：传完的字节在服务端、
     清单在 localStorage，刷新后能恢复；还在内存里的随机 id（上传中 / 上传失败）刷新后必然丢。
-    `pagehide` 时若有这类附件就记一条 `ccweb-draft-attachments-unloaded:<draftKey>` 标记，下次
+    `pagehide` 时若有这类附件就记一条 `codexui-draft-attachments-unloaded:<draftKey>` 标记，下次
     挂载该键时读掉并提示同一句话；`pageshow.persisted`（bfcache 回来内存还在）要把标记撤掉，不能误报。
   - 发送清空时释放引用用的键必须是**发送那一刻的 `sendKey`**，不是此刻的 `draftKeyRef`：用户可能
     在等 `onSend` 时切走了，按新键释放会去删一个根本没引用过这些字节的草稿。

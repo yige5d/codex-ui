@@ -23,7 +23,7 @@ export type BranchNameProblemCode =
 const FORBIDDEN = /[\u0000-\u001f\u007f~^:?*[\\]/;
 
 /** 新工作树分支名的默认前缀（自动生成与「加前缀」勾选共用）。 */
-export const DEFAULT_WORKTREE_BRANCH_PREFIX = "ccweb/";
+export const DEFAULT_WORKTREE_BRANCH_PREFIX = "codexui/";
 
 /**
  * 找出候选分支名违反的第一条规则；通过返回 null。
@@ -109,9 +109,9 @@ export function worktreeNameErrorCode(err: unknown): WorktreeNameErrorCode | nul
   return typeof code === "string" && WORKTREE_NAME_ERROR_CODES.has(code) ? (code as WorktreeNameErrorCode) : null;
 }
 
-const PREFIX_CHOICE_KEY = "ccweb-worktree-branch-prefix";
+const PREFIX_CHOICE_KEY = "codexui-worktree-branch-prefix";
 
-/** 读用户上次在命名弹窗里的「包含 ccweb/ 前缀」选择；默认 true。 */
+/** 读用户上次在命名弹窗里的「包含 codexui/ 前缀」选择；默认 true。 */
 export function getWorktreePrefixChoice(): boolean {
   try {
     return localStorage.getItem(PREFIX_CHOICE_KEY) !== "0";

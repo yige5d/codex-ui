@@ -1,4 +1,4 @@
-# Claude Code 控制台（ccweb）
+# Claude Code 控制台（codexui）
 
 把本地 `claude` CLI 包成一个**可视化 Web 界面**：单 Go 二进制、内嵌前端。默认由网关注入
 baseurl 前缀反代到 unix socket，同时可直连一个 TCP 端口（默认 3141，根路径、不需要 baseurl）。
@@ -17,22 +17,22 @@ baseurl 前缀反代到 unix socket，同时可直连一个 TCP 端口（默认 
 
 ```bash
 # 1. 编译（前端 → 内嵌 → 单二进制）
-make dev            # 产物：bin/ccweb
+make dev            # 产物：bin/codexui
 
 # 2. 部署二进制（claude 由应用内「设置 → 部署」安装）
-cp bin/ccweb /opt/cc/
+cp bin/codexui /opt/cc/
 
 # 3. 启动（首次打开页面会提示安装 claude）
-CCWEB_BASEURL=/app/ccweb \
-CCWEB_ADMIN_SOCK=/run/ccweb/ccweb.sock \
-/opt/cc/ccweb
+CODEXUI_BASEURL=/app/codexui \
+CODEXUI_ADMIN_SOCK=/run/codexui/codexui.sock \
+/opt/cc/codexui
 ```
 
 用 nginx 反代到 socket：
 
 ```nginx
-location /app/ccweb/ {
-    proxy_pass http://unix:/run/ccweb/ccweb.sock:/;
+location /app/codexui/ {
+    proxy_pass http://unix:/run/codexui/codexui.sock:/;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;      # WebSocket 必须
     proxy_set_header Connection "upgrade";
@@ -41,18 +41,18 @@ location /app/ccweb/ {
 }
 ```
 
-> `/` 结尾与 `proxy_pass` 的路径要成对：`location /app/ccweb/` + `proxy_pass .../`
-> 才能把前缀剥掉；后端同时也会校验 `CCWEB_BASEURL`，两者必须一致。
+> `/` 结尾与 `proxy_pass` 的路径要成对：`location /app/codexui/` + `proxy_pass .../`
+> 才能把前缀剥掉；后端同时也会校验 `CODEXUI_BASEURL`，两者必须一致。
 
 ## TCP 直连访问（默认关闭）
 
 不想配网关时，可以在「设置 → 访问」里开启端口访问，然后用 `http://<NAS 地址>:3141/` 打开：
 
 - **端口访问默认关闭**；开启前必须设置访问密码，端口保存在设置里（默认 3141）；
-- TCP 入口挂在**根路径**，不需要 baseurl（unix socket 入口的 `CCWEB_BASEURL` 前缀照旧）；
+- TCP 入口挂在**根路径**，不需要 baseurl（unix socket 入口的 `CODEXUI_BASEURL` 前缀照旧）；
 - 开启后，经 TCP 访问必须先输入**访问密码**登录（单密码，无用户名）。
   密码只以加盐 PBKDF2-SHA256 摘要保存在 `settings.json`，浏览器保存的是登录会话令牌；
-  设置了 `CCWEB_AUTH_TOKEN` 的部署也可以直接在鉴权页输入该令牌；
+  设置了 `CODEXUI_AUTH_TOKEN` 的部署也可以直接在鉴权页输入该令牌；
 - **unix socket 入口（前置网关）不校验这个密码**——那是本机可信通道；
 - 端口范围 **1025–65535**；保存后立即换监听（服务端先 bind 成功才落盘，
   端口被占用或没有权限会直接报错、设置不变，旧端口继续服务）；
@@ -62,30 +62,30 @@ location /app/ccweb/ {
 - 登录会话落盘（`access_sessions.json`，只存令牌的 SHA-256），**重启/升级不掉登录**；
   有效期在「设置 → 访问」里配（12–72 小时，默认 24），改完对已登录设备也立刻生效。
   改密码会让旧会话立刻失效；关闭端口访问不会清会话（关一下再开不用重输）；
-- 想只绑定某个网卡时用 `CCWEB_TCP_HOST=127.0.0.1`（默认绑定所有网卡）。
+- 想只绑定某个网卡时用 `CODEXUI_TCP_HOST=127.0.0.1`（默认绑定所有网卡）。
 
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `CCWEB_ADMIN_SOCK` | `$TMPDIR/ccweb/ccweb.sock` | 唯一监听入口（unix socket） |
-| `CCWEB_BASEURL` | 空（根路径） | 网关路径前缀，自动归一成 `/x/y` |
-| `CCWEB_AUTH_TOKEN` | 空 | 非空即启用 Bearer 鉴权（两条入口都校验；WS 走 `?token=`） |
-| `CCWEB_TCP_HOST` | 空（所有网卡） | TCP 直连入口绑定的地址；端口在设置页配置（默认 3141） |
-| `CCWEB_DATA_DIR` | `$TMPDIR/ccweb` | **数据目录**：socket、设置、授权目录、claude 家目录都在这下面 |
-| `CCWEB_SETTINGS_FILE` | `$DATA_DIR/settings.json` | 持久化配置（含第三方端点、密钥与界面偏好），权限 0600 |
-| `CCWEB_WORKSPACES_FILE` | `$DATA_DIR/workspaces.json` | 授权目录与当前工作区，权限 0600 |
-| `CCWEB_CONVERSATIONS_FILE` | `$DATA_DIR/conversations.json` | 对话元数据（归档/删除/重命名/最近活跃），权限 0600 |
-| `CCWEB_CLAUDE_HOME` | `$DATA_DIR/claude` | 派给 claude 子进程的 HOME（登录态与转录落在这里）；旧变量 `CCWEB_HOME` 仍认，优先于它 |
-| `CCWEB_CLAUDE_VERSIONS` | `$DATA_DIR/claude/versions` | 托管 claude 的版本目录（每个版本一个子目录；部署页可删除未生效版本） |
-| `CCWEB_SCHEDULES_FILE` | `$DATA_DIR/schedules.json` | 自动化任务的持久化文件（`ccweb mcp-ccweb` 读同一份） |
-| `CCWEB_BROWSER_DIR` | `$DATA_DIR/browser` | 内置浏览器运行时（固定版本 playwright + 内核）的根目录 |
-| `CCWEB_PROJECTS_ROOT` | `$HOME` | 首次启动时自动授权的默认目录 |
-| `CCWEB_PERMISSION_MODE` | 空 | 新会话默认权限模式（设置里两份默认都没值时用它；沙箱开 / 关各存一份） |
-| `CCWEB_MODEL` | 空 | 新会话默认模型（设置里没值时用它） |
-| `CCWEB_TERMINAL_SHELL` | 空 | 右侧栏内置终端使用的 shell；空则依次尝试 `$SHELL` / `bash` / `sh` |
-| `CCWEB_TRIM_SOCKET` | `/var/run/trim_open_gateway_apiscope.socket` | 飞牛应用开放 API 的 apiscope unix socket（用于「已授权目录」） |
-| `CCWEB_DEBUG_ADDR` | 空（关闭） | 调试模式监听地址（等价于 `--debug`）：**强制只绑回环**、免访问密码但仍校验 `CCWEB_AUTH_TOKEN`，见 `docs/pitfalls/debug-mode.md` |
+| `CODEXUI_ADMIN_SOCK` | `$TMPDIR/codexui/codexui.sock` | 唯一监听入口（unix socket） |
+| `CODEXUI_BASEURL` | 空（根路径） | 网关路径前缀，自动归一成 `/x/y` |
+| `CODEXUI_AUTH_TOKEN` | 空 | 非空即启用 Bearer 鉴权（两条入口都校验；WS 走 `?token=`） |
+| `CODEXUI_TCP_HOST` | 空（所有网卡） | TCP 直连入口绑定的地址；端口在设置页配置（默认 3141） |
+| `CODEXUI_DATA_DIR` | `$TMPDIR/codexui` | **数据目录**：socket、设置、授权目录、claude 家目录都在这下面 |
+| `CODEXUI_SETTINGS_FILE` | `$DATA_DIR/settings.json` | 持久化配置（含第三方端点、密钥与界面偏好），权限 0600 |
+| `CODEXUI_WORKSPACES_FILE` | `$DATA_DIR/workspaces.json` | 授权目录与当前工作区，权限 0600 |
+| `CODEXUI_CONVERSATIONS_FILE` | `$DATA_DIR/conversations.json` | 对话元数据（归档/删除/重命名/最近活跃），权限 0600 |
+| `CODEXUI_CLAUDE_HOME` | `$DATA_DIR/claude` | 派给 claude 子进程的 HOME（登录态与转录落在这里）；旧变量 `CODEXUI_HOME` 仍认，优先于它 |
+| `CODEXUI_CLAUDE_VERSIONS` | `$DATA_DIR/claude/versions` | 托管 claude 的版本目录（每个版本一个子目录；部署页可删除未生效版本） |
+| `CODEXUI_SCHEDULES_FILE` | `$DATA_DIR/schedules.json` | 自动化任务的持久化文件（`codexui mcp-codexui` 读同一份） |
+| `CODEXUI_BROWSER_DIR` | `$DATA_DIR/browser` | 内置浏览器运行时（固定版本 playwright + 内核）的根目录 |
+| `CODEXUI_PROJECTS_ROOT` | `$HOME` | 首次启动时自动授权的默认目录 |
+| `CODEXUI_PERMISSION_MODE` | 空 | 新会话默认权限模式（设置里两份默认都没值时用它；沙箱开 / 关各存一份） |
+| `CODEXUI_MODEL` | 空 | 新会话默认模型（设置里没值时用它） |
+| `CODEXUI_TERMINAL_SHELL` | 空 | 右侧栏内置终端使用的 shell；空则依次尝试 `$SHELL` / `bash` / `sh` |
+| `CODEXUI_TRIM_SOCKET` | `/var/run/trim_open_gateway_apiscope.socket` | 飞牛应用开放 API 的 apiscope unix socket（用于「已授权目录」） |
+| `CODEXUI_DEBUG_ADDR` | 空（关闭） | 调试模式监听地址（等价于 `--debug`）：**强制只绑回环**、免访问密码但仍校验 `CODEXUI_AUTH_TOKEN`，见 `docs/pitfalls/debug-mode.md` |
 
 常驻会话上限不在环境变量里：它和空闲回收、TCP 端口一样是**设置项**，在「设置 → CLI」
 里调（常驻会话数默认 8、范围 6–12、步进 2；空闲回收默认 10 分钟、范围 5–60、步进 5；
@@ -95,7 +95,7 @@ location /app/ccweb/ {
 
 左侧栏的「工作区」就是**授权目录**列表：
 
-- 首次启动会把 `CCWEB_PROJECTS_ROOT` 写进 `workspaces.json` 作为默认工作区；
+- 首次启动会把 `CODEXUI_PROJECTS_ROOT` 写进 `workspaces.json` 作为默认工作区；
 - 点「工作区」标题右侧的文件夹图标打开「添加授权目录」弹窗：可浏览服务器目录、
   新建文件夹，也可以直接点「选择飞牛目录」用飞牛自己的选择器挑（挑选即授权）；
 - 添加时会先请飞牛把该目录的 ACL 授予应用用户（`authorizeUserFile`），用户取消就不登记。
@@ -142,7 +142,7 @@ location /app/ccweb/ {
 - 「历史」页签是**提交图**：每行一条泳道（5 色调色板）、ref 胶囊（当前分支 / 本地 / 远程 /
   标签），一页 60 条，滚到底自动续一页（也有「加载更多」兜底）；顶部可按分支筛选（只换视图不
   checkout），点开一项看该提交的「详情 / 差异」两页（差异按文件折叠）；
-- 「工作树」页签在 `.claude/worktrees/` 下管理独立工作树（托管分支自动命名为 `ccweb/<会话短码>`，
+- 「工作树」页签在 `.claude/worktrees/` 下管理独立工作树（托管分支自动命名为 `codexui/<会话短码>`，
   归档时自动回收无未提交改动的托管工作树）；新对话页可勾选「独立工作树」直接在工作树中开始；
 - 「PR/MR」页签跟踪当前分支、自动发现的仓库开放 PR 或手动 URL 关联的 GitHub PR / GitLab MR
   （检查、评审结论、代码差异、行内评论与提交评审、合并与自动合并），需先在「设置 → 运行时」安装
@@ -175,7 +175,7 @@ CLI 在两次请求之间调度，要么是上游还没吐字，画成某个实�
 - **中文可以输入**：补发被 xterm 读成空串的输入法组合提交，组合期间忽略第三方键盘的物理按键
   （见坑库 sidebar-terminal）；字体栈带 CJK 兜底，宽度表用 `@xterm/addon-unicode11`。
 - **仅 Linux**：PTY 依赖 `/dev/ptmx`，其他平台会显示明确的「不支持」提示；
-- shell 可用 `CCWEB_TERMINAL_SHELL` 指定。
+- shell 可用 `CODEXUI_TERMINAL_SHELL` 指定。
 
 ### 浏览器
 
@@ -205,7 +205,7 @@ CLI 在两次请求之间调度，要么是上游还没吐字，画成某个实�
 ### 安全边界
 
 - 所有 `/api/fs/*`、`/api/git/*` 都要求鉴权；`/ws/terminal` 走 `?token=`；
-  （调试模式 `--debug` 是唯一例外：它只绑回环、免访问密码但仍校验 `CCWEB_AUTH_TOKEN`，
+  （调试模式 `--debug` 是唯一例外：它只绑回环、免访问密码但仍校验 `CODEXUI_AUTH_TOKEN`，
   且 `/api/fs/list`、`/api/fs/mkdir` 在那条通道上不受工作区围栏约束——所以它只用于排障，
   `0.0.0.0` 之类的监听地址会被强制改写成 `127.0.0.1`，见 `docs/pitfalls/debug-mode.md`）；
 - `cwd` 必须落在已授权工作区内，相对路径解析符号链接后仍要留在工作区内；
@@ -220,17 +220,17 @@ CLI 在两次请求之间调度，要么是上游还没吐字，画成某个实�
 
 侧栏的对话列表来自两处，并以后端接口合并后的结果为准：
 
-1. **claude 转录**：`$CCWEB_CLAUDE_HOME/.claude/projects/**/*.jsonl`，提供标题、消息数与时间；
+1. **claude 转录**：`$CODEXUI_CLAUDE_HOME/.claude/projects/**/*.jsonl`，提供标题、消息数与时间；
 2. **应用元数据**：`conversations.json`，保存自定义标题、归档、删除墓碑、最近打开时间和模型信息。
 
 新建对话时后端生成一个 UUID，同时作为应用侧会话 id 和 claude 的 `--session-id`；
-因此转录文件名、侧栏条目、前端 localStorage 中的 `ccweb-active-session` 完全一致。
+因此转录文件名、侧栏条目、前端 localStorage 中的 `codexui-active-session` 完全一致。
 恢复对话时用 `--resume <uuid>` 拉起新进程，再用 `/api/history/transcript` 回放旧事件，
 前端走与实时流相同的 `lib/normalize.ts`，所以工具卡片、thinking、diff 都能还原。
 
 行为：
 
-- 进入前端**只恢复上次打开的那条**（`ccweb-active-session`，且必须未归档）；
+- 进入前端**只恢复上次打开的那条**（`codexui-active-session`，且必须未归档）；
   恢复不出来就摆新对话页。**没有「回落到当前工作区最近一条」**——那会让「记忆里的对话
   已经不存在」变成悄悄站进另一条旧对话，接着说的时候上下文是别人的；
 - 当成新对话页时（`+`、或上次那条已被归档/删除）刷新后仍停在新对话页，不会被旧对话接走；
@@ -257,8 +257,8 @@ CLI 在两次请求之间调度，要么是上游还没吐字，画成某个实�
 - 侧栏对话菜单里显式的「重开」；
 - 定时任务到点投递。
 
-重启 ccweb（升级、改配置、NAS 重启）**不会**拉起任何对话——没有预热，也没有
-`CCWEB_AUTO_START`。首屏只是转录回放，那是磁盘上的 jsonl，本来就不需要进程。
+重启 codexui（升级、改配置、NAS 重启）**不会**拉起任何对话——没有预热，也没有
+`CODEXUI_AUTO_START`。首屏只是转录回放，那是磁盘上的 jsonl，本来就不需要进程。
 常驻进程的清理仍然由「设置 → CLI」的常驻会话数与空闲回收负责。
 
 ## 设置页
@@ -339,19 +339,19 @@ CLI 在两次请求之间调度，要么是上游还没吐字，画成某个实�
   腾讯云、华为云或官方 registry；下载后按官方 `dist.integrity`（sha512）校验；安装中可取消，
   临时目录会被清理。命令沙箱依赖 bubblewrap 已移到「设置 → 运行时」托管安装；沙箱与权限档位的
   关系见 `docs/pitfalls/sandbox.md`——**沙箱只自动放行 Bash**，Write/Edit 仍由权限档位判定。
-- **技能**（左侧栏功能区）：读写 SKILL.md——个人技能（对所有会话生效，落在 `CCWEB_CLAUDE_HOME/.claude/skills`）
+- **技能**（左侧栏功能区）：读写 SKILL.md——个人技能（对所有会话生效，落在 `CODEXUI_CLAUDE_HOME/.claude/skills`）
   与项目技能（跟着当前工作区走）；claude.ai 同步来的技能只读。改完热加载，无需重启会话。
-- **MCP**（左侧栏功能区）：管理 claude 的两份 MCP 配置（用户级 `$CCWEB_CLAUDE_HOME/.claude.json`、
+- **MCP**（左侧栏功能区）：管理 claude 的两份 MCP 配置（用户级 `$CODEXUI_CLAUDE_HOME/.claude.json`、
   项目级 `<工作区>/.mcp.json`），可探测连通性、临时停用；改完重开会话生效。
   这一页还有几块内置能力：
-  - **内置搜索**（可选配密钥）：启用后自动注册成用户级 `ccweb-web`，给模型 `web_search` / `web_fetch`；
-  - **内置浏览器**：注册成用户级 `ccweb-browser`，模型可以打开网页、取正文、点按填表、
+  - **内置搜索**（可选配密钥）：启用后自动注册成用户级 `codexui-web`，给模型 `web_search` / `web_fetch`；
+  - **内置浏览器**：注册成用户级 `codexui-browser`，模型可以打开网页、取正文、点按填表、
     截图、执行页面脚本。运行时（固定 Playwright 1.66.1 + Chromium 161 无头内核）
-    由本应用下载到 `CCWEB_DATA_DIR/browser`，不装进系统；点「安装」即可，装完会自检内核
+    由本应用下载到 `CODEXUI_DATA_DIR/browser`，不装进系统；点「安装」即可，装完会自检内核
     能不能真正启动。无头浏览器一个进程常占几百 MB，
     所以模型被要求在给出最终答复前调用 `browser_close`；忘了也会在空闲 90 秒后自动回收，
     会话结束（MCP 进程退出）时一并收掉。
-  - **内置增强**（`ccweb`，无开关、启动时自动注册）：
+  - **内置增强**（`codexui`，无开关、启动时自动注册）：
     - 自动化任务三个工具（`schedule_create` / `schedule_list` / `schedule_edit`）；
     - 交付文件声明（`present_files`）：模型做出 Office 文档 / 图片 / PDF 这类成品时声明一次，
       轮末多出一张「交付 N 个文件」卡；
@@ -394,7 +394,7 @@ claude 干活时（回合进行中）你照样可以接着说话：
 输入框左侧的 `+` 可以选择文件或图片，发送时随 prompt 一起传给 claude：
 
 - 不设类型白名单与大小上限：字节走流式上传 `POST /api/attachments/upload` 存到服务端
-  （`$CCWEB_DATA_DIR/attachments`），发送时只带内容地址；
+  （`$CODEXUI_DATA_DIR/attachments`），发送时只带内容地址；
 - 只有光栅图片（PNG / JPEG / GIF / WebP）进原生 Anthropic `image` block（同时附路径说明）；
   PDF 与其它文件一律走可读路径引用（有路径时不内联 `document` block）。
 
@@ -402,7 +402,7 @@ claude 干活时（回合进行中）你照样可以接着说话：
 
 ### 任务清单
 
-模型用任务清单（时间线关闭时由内置增强 MCP 的 `mcp__ccweb__todo_write` 提供；旧对话里的
+模型用任务清单（时间线关闭时由内置增强 MCP 的 `mcp__codexui__todo_write` 提供；旧对话里的
 `TaskCreate` / `TaskUpdate` / `TaskList` / `TodoWrite` 同样识别）时，对话区会出现一块
 可收起的任务面板：标题只报「已完成 · 进行中 · 待完成」的数量，展开才是清单。
 面板**从消息流现算**、不读磁盘上的 task 文件——读盘会把别的对话留下的任务一起翻出来。
@@ -477,11 +477,11 @@ Qwen / MiniMax / 小米等的 `/anthropic` 路径），或者你自己架一层�
 
 ## 数据目录
 
-`CCWEB_DATA_DIR` 下统一生成：
+`CODEXUI_DATA_DIR` 下统一生成：
 
 ```
-$CCWEB_DATA_DIR/
-  ccweb.sock            # 唯一监听入口（TCP 端口另开，不落文件）
+$CODEXUI_DATA_DIR/
+  codexui.sock            # 唯一监听入口（TCP 端口另开，不落文件）
   settings.json         # 设置 + 界面偏好（0600）
   workspaces.json       # 授权目录 + 当前工作区（0600）
   conversations.json    # 对话元数据：标题/归档/置顶/删除/最近活跃（0600）
@@ -500,8 +500,8 @@ $CCWEB_DATA_DIR/
   claude/               # claude 的 HOME：登录态、~/.claude/projects 转录、versions/<版本>/
 ```
 
-会话转录读 `$CCWEB_CLAUDE_HOME/.claude/projects/**/*.jsonl`；侧栏的归档/重命名等状态
-读 `conversations.json`。把 `CCWEB_CLAUDE_HOME` 指回 `$HOME` 可复用操作者已有的登录态
+会话转录读 `$CODEXUI_CLAUDE_HOME/.claude/projects/**/*.jsonl`；侧栏的归档/重命名等状态
+读 `conversations.json`。把 `CODEXUI_CLAUDE_HOME` 指回 `$HOME` 可复用操作者已有的登录态
 （但数据就不再集中）。
 
 ## 安全提醒
@@ -509,8 +509,8 @@ $CCWEB_DATA_DIR/
 **这是一个浏览器里的命令执行面板。** 一旦反代到内网可访问地址而没有任何鉴权，
 等于把机器的 shell 敞开。部署时至少做到：
 
-1. 设置 `CCWEB_AUTH_TOKEN`，或在「设置 → 访问」里开启 TCP 访问鉴权；
-2. 网关层再加一层认证 / 仅监听 localhost（`CCWEB_TCP_HOST`）/ 只对内网开放；
+1. 设置 `CODEXUI_AUTH_TOKEN`，或在「设置 → 访问」里开启 TCP 访问鉴权；
+2. 网关层再加一层认证 / 仅监听 localhost（`CODEXUI_TCP_HOST`）/ 只对内网开放；
 3. 不要用 `bypassPermissions` 作为默认权限模式；
 4. 授权目录会扩大 Claude 可读写的范围——只添加确实需要的目录。
 
@@ -533,9 +533,9 @@ cd frontend && npm run dev    # Vite 开发服务器，需自行把 /api 与 /ws
 
 ```
 backend/
-  cmd/ccweb/            进程入口（配置装配、信号、emit 接线）+ MCP 子命令
-                        （ccweb mcp-web / mcp-browser / mcp-office / mcp-image /
-                        mcp-ccweb / mcp-timeline / mcp-terminal）
+  cmd/codexui/            进程入口（配置装配、信号、emit 接线）+ MCP 子命令
+                        （codexui mcp-web / mcp-browser / mcp-office / mcp-image /
+                        mcp-codexui / mcp-timeline / mcp-terminal）
   internal/
     config/             环境变量 → Config
     gateway/            unix socket、baseurl 剥离、路由、WS 升级、SPA

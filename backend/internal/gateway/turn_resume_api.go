@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/history"
-	"ccweb/backend/internal/turnresume"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/history"
+	"codexui/backend/internal/turnresume"
 )
 
 // interruptedItem 是恢复提醒卡片上的一个候选项。

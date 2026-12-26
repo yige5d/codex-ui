@@ -96,7 +96,7 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 /**
- * MCP 工具的**短名** → 中文显示名（`mcp__ccweb-web__web_search` → `web_search` → 「联网搜索」）。
+ * MCP 工具的**短名** → 中文显示名（`mcp__codexui-web__web_search` → `web_search` → 「联网搜索」）。
  *
  * 为什么单列一张表而不是塞进 `TOOL_LABELS`：那张表是「CLI 内置工具」的清单
  * （收录门槛是「确认过那一版真的存在」），MCP 工具是用户装的服务，名字不归我们定义。
@@ -104,7 +104,7 @@ const TOOL_LABELS: Record<string, string> = {
  *
  *   - `web_search` / `web_fetch` 是内置 `WebSearch` / `WebFetch` 的替代品（会话里甚至用
  *     `--disallowedTools WebSearch,WebFetch` 把它们换掉，见坑库 search-browser-oauth）；
- *   - `ccweb-browser` 那一组是本项目自己的服务（`backend/cmd/ccweb/mcpbrowser*.go`），
+ *   - `codexui-browser` 那一组是本项目自己的服务（`backend/cmd/codexui/mcpbrowser*.go`），
  *     工具名与行为一一对应，不存在「同名不同义」的风险。
  *
  * 不收的照旧显示短名（`调用工具 stat`）：第三方服务里名字像不代表行为像，
@@ -124,18 +124,18 @@ const MCP_TOOL_LABELS: Record<string, string> = {
   browser_text: "读取网页正文",
   browser_eval: "执行页面脚本",
   browser_status: "浏览器状态",
-  // 自动化任务的三个工具（与 `present_files` 同在 `ccweb` 服务下）。
+  // 自动化任务的三个工具（与 `present_files` 同在 `codexui` 服务下）。
   schedule_list: "列出自动化任务",
   schedule_create: "新建自动化任务",
   schedule_edit: "修改自动化任务",
-  // 历史会话搜索 / 读取（同在 `ccweb` 服务下）。
+  // 历史会话搜索 / 读取（同在 `codexui` 服务下）。
   session_search: "搜索历史会话",
   session_read: "读取历史会话",
-  // 时间线关闭时替代 CLI 内置任务清单的整份快照工具（同在 `ccweb` 服务下）。
+  // 时间线关闭时替代 CLI 内置任务清单的整份快照工具（同在 `codexui` 服务下）。
   todo_write: "更新任务清单",
   runtime_list: "查看运行时列表",
   runtime_register: "注册自定义运行时",
-  // 内置 Office（`backend/cmd/ccweb/mcpoffice.go` 的常量表，五个一个不多一个不少）。
+  // 内置 Office（`backend/cmd/codexui/mcpoffice.go` 的常量表，五个一个不多一个不少）。
   // 同样是本项目自己的服务：工具名与行为一一对应，不存在同名不同义的风险。
   // 名字要能把「生成」与「看」分开：模型与用户都会以为 render 能产文件，
   // 而它只把**已有**文件渲染成图片。会产出文件的只有 office_create。
@@ -144,16 +144,16 @@ const MCP_TOOL_LABELS: Record<string, string> = {
   office_convert: "转换文档格式",
   office_recalculate: "重算表格公式",
   office_env: "检查 Office 环境",
-  // 内置生图（`ccweb-image`）：与上面几组同一档，本项目自己的服务。
+  // 内置生图（`codexui-image`）：与上面几组同一档，本项目自己的服务。
   generate_image: "生成图片",
   edit_image: "编辑图片",
-  // 时间线（`ccweb-timeline`）：持久任务树与进度。
+  // 时间线（`codexui-timeline`）：持久任务树与进度。
   timeline_tree: "创建或选择任务树",
   timeline_tasks: "更新任务进度",
   timeline_pull: "检查剩余任务",
   timeline_read: "读取任务树",
   timeline_reply: "回复时间线讨论",
-  // 持久终端（ccweb-terminal）：在侧栏可见终端里跑长命令 / 交互式程序。
+  // 持久终端（codexui-terminal）：在侧栏可见终端里跑长命令 / 交互式程序。
   terminal_open: "打开持久终端",
   terminal_send: "向终端发送",
   terminal_read: "读取终端输出",
@@ -164,7 +164,7 @@ const MCP_TOOL_LABELS: Record<string, string> = {
 /**
  * 工具显示名；`t` 就是 `useT()` 给的那个（中文 / 英文双串）。
  *
- * **MCP 工具默认只留最后一段**（`mcp__ccweb-web__web_fetch` → `web_fetch`）：整串前缀
+ * **MCP 工具默认只留最后一段**（`mcp__codexui-web__web_fetch` → `web_fetch`）：整串前缀
  * `mcp__<服务>__` 占掉标题几乎全部宽度，而「哪一步在做什么」看的是工具名本身。
  * 完整名字留在卡片的 `title` 悬停里（见 `ToolCardHost`），需要时仍查得到归属。
  * 语义明确的那些（`MCP_TOOL_LABELS`）给中文名：`联网搜索` / `网页抓取` / `点击元素` /
@@ -293,7 +293,7 @@ function rawToolSummary(item: ToolItem): string {
       return line ?? firstLine(plan);
     }
     case "TodoWrite":
-    case "mcp__ccweb__todo_write": {
+    case "mcp__codexui__todo_write": {
       const todos = Array.isArray(input.todos) ? input.todos : [];
       return todos.length > 0 ? `[${todos.length}]` : "";
     }

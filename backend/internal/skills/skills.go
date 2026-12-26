@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 技能来源。与 claude 的加载位置一一对应。
@@ -89,7 +89,7 @@ type Manager struct {
 // New 构造管理器。personalRoot 是 claude 子进程 HOME 下的 .claude/skills。
 //
 // 注意不能用进程自己的 ~/.claude/skills：claude 的 HOME 被 process.CleanEnv
-// 改成了 CCWEB_CLAUDE_HOME，两者通常不是同一个目录。
+// 改成了 CODEXUI_CLAUDE_HOME，两者通常不是同一个目录。
 func New(personalRoot string) *Manager {
 	return &Manager{personal: personalRoot}
 }

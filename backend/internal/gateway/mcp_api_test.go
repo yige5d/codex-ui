@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/mcp"
+	"codexui/backend/internal/mcp"
 )
 
 // 请求头的值不能原样回给浏览器：里面装的就是凭据（企微 apikey / 腾讯会议 token /

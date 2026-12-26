@@ -31,7 +31,7 @@
   建会话时才返回「请去设置 → 部署安装」。
 - **`/api/info` 只在装配了部署管理时才带 `claude_installed`**：前端据此区分"确实没装"与
   "这套部署不走托管安装"，否则会弹一个装不了东西的提示。
-- **后台每小时查一次新版本**：`cmd/ccweb` 的 `startClaudeUpdateWatch` 在启动时查一次、
+- **后台每小时查一次新版本**：`cmd/codexui` 的 `startClaudeUpdateWatch` 在启动时查一次、
   之后每小时一次，走的是面板里选中的下载源（`claudebin.Check` 内部按 source 取 registry），
   与手动点「检查更新」等价。失败只记日志、不推送——NAS 上内网/离线是常态。
   **定时策略在装配层，不要在 gateway 里再塞一个 ticker**：gateway 只提供
@@ -55,7 +55,7 @@
 ## 技能管理（`internal/skills`）
 
 - **个人技能目录必须跟着 claude 的 HOME 走**：`process.CleanEnv` 把子进程 HOME 改成
-  `CCWEB_CLAUDE_HOME`，所以个人技能是 `$CCWEB_CLAUDE_HOME/.claude/skills`，不是应用自己的
+  `CODEXUI_CLAUDE_HOME`，所以个人技能是 `$CODEXUI_CLAUDE_HOME/.claude/skills`，不是应用自己的
   `~/.claude/skills`。写错位置会「保存成功但 claude 永远看不到」。
 - **只写 personal / project 两类**：它们就是文件，改完 claude 会热加载，不用重启会话。
   `synced/`（claude.ai 同步）只读——下次同步会覆盖；插件技能归 `claude plugin`；
@@ -94,7 +94,7 @@
 
 ## MCP 管理（`internal/mcp`）
 
-- **真源是两份文件**：用户级 `$CCWEB_CLAUDE_HOME/.claude.json` 的 `mcpServers`
+- **真源是两份文件**：用户级 `$CODEXUI_CLAUDE_HOME/.claude.json` 的 `mcpServers`
   （注意是 claude 子进程的 HOME，不是宿主机 `~/.claude.json`），项目级
   `<工作区>/.mcp.json` 的同名字段。`claude mcp add` 是交互式命令，本项目没有终端给它。
 - **`.claude.json` 只碰 `mcpServers`**：它是 claude 自己的状态文件（projects / 计数器 /
@@ -110,7 +110,7 @@
   决定目标只会让人反复切对话。**编辑已有条目时工作区下拉锁定**（换目录等于搬走一条现成
   配置，界面没有这个语义，要换就删了重加）。后端没变：`GET/POST/DELETE /api/mcp`
   仍然按传入的 `cwd` 工作，网关照旧过 `authorizedCwd`。
-- **停用 = 把整条配置摘到本应用自己的暂存文件**（`CCWEB_DATA_DIR/mcp-disabled.json`），
+- **停用 = 把整条配置摘到本应用自己的暂存文件**（`CODEXUI_DATA_DIR/mcp-disabled.json`），
   启用再原样写回。不用 claude 的 `disabledMcpjsonServers`：那个只对项目级生效，用户级
   没有官方开关，两种作用域要同一套语义。代价是停用期间外部工具看不到这条配置。
 - **暂存条目必须记归属工作区**（`stashEntry.Cwd`，用户级为空；匹配按 `scope+cwd+name`）：
@@ -127,23 +127,23 @@
 - **「读整份配置 → 改 → 写回」必须串行**（`Manager.mu`）：两个标签页同时增删会互相覆盖，
   表现为「删了一条，另一条还在」。
 - **改完不会热加载**：MCP server 在会话启动时连接，界面与文档都要说「重开会话才生效」。
-- **内置服务只留探测与启停**（ccweb 自己那条 `ccweb`）：`EnsureCcwebMCP` 每次启动
+- **内置服务只留探测与启停**（codexui 自己那条 `codexui`）：`EnsureCodexuiMCP` 每次启动
   都会把它写回 `.claude.json`，所以「编辑 / 删除」必然是假的——改完下次启动被覆盖、删掉下次
   启动又原样长回来，中间那段时间只是让模型白丢那几个工具。`GET /api/mcp` 给它打 `builtin`
   标记（网关算，`internal/mcp` 不认识「哪些名字是内置的」），前端据此不给编辑/删除按钮，
   `POST /api/mcp` 与 `DELETE /api/mcp` 也都回 409。想临时关掉用「停用」（写进暂存文件，
   重启后保持）。内置搜索同样在 `builtinUserMcpServers` 里，但它的日常开关不是这里——
   填没填搜索密钥就决定了它注不注册（见坑库 [search-browser-oauth](./search-browser-oauth.md)）。
-- **内置服务的摘要不显示可执行文件路径**：`ccweb-web` / `ccweb-browser` / `ccweb`
+- **内置服务的摘要不显示可执行文件路径**：`codexui-web` / `codexui-browser` / `codexui`
   的 `command` 是 `Ensure*MCP` 里的 `selfPath()`（本应用自己的绝对路径），摆到设置页上
   等于把安装位置写进界面——用户改不了、看了也没用，截图/录屏/远程求助时却是泄漏。
-  `mcpForm.summarize` 对 `builtin` 条目只留文件名（`ccweb mcp-web`）；用户自己加的服务
+  `mcpForm.summarize` 对 `builtin` 条目只留文件名（`codexui mcp-web`）；用户自己加的服务
   照旧整条显示（那是他填的，他得能认出来）。摘要不是唯一的泄漏面：探测失败时
   stderr 原文（可能带同样的路径）仍会照实显示，那是排障必需。
 - **内置服务的 `initialize` 必须带 `instructions`**：`mcp_instructions_delta` 那条注入列的
   不是「连上了哪几个 MCP」，而是**哪几个 MCP 在握手时给了 `instructions`**。缺了这个字段
   的服务在「上下文注入」里根本不出现（补之前实测 362 条 delta 里 354 条只有
-  `["ccweb-browser"]`、7 条 `["a2a","ccweb-browser"]`、1 条 `["a2a"]`，从来没有
+  `["codexui-browser"]`、7 条 `["a2a","codexui-browser"]`、1 条 `["a2a"]`，从来没有
   web/schedule——而同一份转录的 `prompt_snapshot.tools` 里三个服务的工具都在）。
   工具 `description` 只说单个工具怎么用，跨工具的约定（「别只在正文里答应提醒」
   「搜索不可用时用浏览器兜底」）只能写在这里。三条内置服务都写了，新增服务时别漏。

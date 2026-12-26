@@ -17,7 +17,7 @@ func TestTerminalMCPInitializeAndTools(t *testing.T) {
 	}
 	result := resp.Result.(map[string]any)
 	info := result["serverInfo"].(map[string]any)
-	if info["name"] != "ccweb-terminal" {
+	if info["name"] != "codexui-terminal" {
 		t.Fatalf("serverInfo = %v", info)
 	}
 	if !strings.Contains(result["instructions"].(string), "terminal_open") {

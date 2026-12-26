@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/gitctl"
 )
 
 // 轮末改动卡的「改前 / 改后」内容源与逐文件 diff 接口。

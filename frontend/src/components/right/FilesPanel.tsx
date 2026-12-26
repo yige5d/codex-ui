@@ -411,9 +411,9 @@ export function FilesPanel({ cwd, active, pending = null, onQuoted }: Props) {
     // 底部安全区：右侧栏当全屏抽屉时面板底边就是屏幕底边——文件树的最后一行
     // 会被 iPhone 的 Home Indicator 盖住。留白放在整列上而不是滚动区里：树、预览、
     // PDF/Office 的 iframe 都是这一层之下的分支，逐个加漏一个就是一整块内容贴着屏幕底边。
-    // **值走 `--ccweb-safe-bottom`**：`RightSidebar` 在平板以上把 inset 清零
+    // **值走 `--codexui-safe-bottom`**：`RightSidebar` 在平板以上把 inset 清零
     // （那一栏底边不再等于屏幕底边，见 styles.css），不要在这里直接读 `env()`。
-    <div className="flex h-full min-h-0 flex-col pb-[calc(var(--ccweb-safe-bottom)+8px)]">
+    <div className="flex h-full min-h-0 flex-col pb-[calc(var(--codexui-safe-bottom)+8px)]">
       {/* 顶部这条是**文件树页头**（工作区路径 + 搜索/隐藏项/刷新），进预览之后整条不渲染：
           预览自己有一条标题栏（文件名 + 目录 + 体积 + 各种开关 + 返回键），两条叠在一起时
           下面那条说的是文件、上面那条说的是工作区，而它上面的三颗按钮（搜索、隐藏项、刷新）

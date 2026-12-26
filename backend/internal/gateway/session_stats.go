@@ -22,7 +22,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"ccweb/backend/internal/conversation"
+	"codexui/backend/internal/conversation"
 )
 
 // maxGenerationTPS 是真模型速度的上限（与前端 MAX_GENERATION_TPS 同值）。

@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // ErrNoUpdate 表示没有可更新到的新版本（还没检查过，或当前已是最新）。

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/authz"
+	"codexui/backend/internal/authz"
 )
 
 func openTemp(t *testing.T) (*Store, string) {

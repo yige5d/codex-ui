@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	// DefaultSocket 是飞牛应用网关的固定位置；`CCWEB_TRIM_SOCKET` 只用于测试与联调。
+	// DefaultSocket 是飞牛应用网关的固定位置；`CODEXUI_TRIM_SOCKET` 只用于测试与联调。
 	DefaultSocket = "/var/run/trim_open_gateway_apiscope.socket"
 
 	// 网关不给 reqId 时会原样回空串，所以它只是排障线索，不参与业务判断。

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/gitctl"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/gitctl"
 )
 
 // noteSessionCwdChange 在会话工具结果里观察到 EnterWorktree / ExitWorktree 改换目录后调用：

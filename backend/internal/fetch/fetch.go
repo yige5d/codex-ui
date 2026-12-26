@@ -1,6 +1,6 @@
 // Package fetch 是「直连抓取一个网页」的实现：一次 HTTP GET → 正文文本。
 //
-// 为什么要有它：`ccweb mcp-web` 的 web_fetch 过去只有 DeepSeek 的 /fetch 那一路，
+// 为什么要有它：`codexui mcp-web` 的 web_fetch 过去只有 DeepSeek 的 /fetch 那一路，
 // 没配密钥就完全没有抓取能力，模型搜到链接也点不进去。这一层免费、**零依赖**
 // （只用标准库），自己处理重定向、编码、大小上限与 HTML→文本。
 //
@@ -33,7 +33,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // 默认上限。与 DSH 的 dsh-web-fetch-http 取同一量级（5MB / 100k 字符 / 30s），
@@ -47,7 +47,7 @@ const (
 	MaxURLLength = 2048
 )
 
-// 错误分类。调用方（`ccweb mcp-web`）据此决定给模型哪一句建议。
+// 错误分类。调用方（`codexui mcp-web`）据此决定给模型哪一句建议。
 var (
 	ErrBlockedURL    = errors.New("fetch: 地址被拒绝")
 	ErrUnsupported   = errors.New("fetch: 内容类型不支持")
@@ -169,7 +169,7 @@ func Get(ctx context.Context, rawURL string, opt Options) (Result, error) {
 			}
 			return Result{URL: finalURL, ContentType: ctype},
 				fmt.Errorf("%w: 页面编码是 %q（直连抓取只支持 UTF-8）。"+
-					"要读这种页面请用内置浏览器 ccweb-browser 的 browser_open / browser_text——"+
+					"要读这种页面请用内置浏览器 codexui-browser 的 browser_open / browser_text——"+
 					"它按浏览器的方式解码，本来就是对的", ErrUnsupportedCS, declared)
 		}
 		title, out := htmlToText(text)
@@ -205,7 +205,7 @@ func normalize(opt Options) Options {
 		opt.MaxChars = DefaultMaxChars
 	}
 	if opt.UserAgent == "" {
-		opt.UserAgent = "ccweb"
+		opt.UserAgent = "codexui"
 	}
 	return opt
 }
@@ -266,7 +266,7 @@ func resolvePublicAddrs(ctx context.Context, host string) ([]net.IPAddr, error) 
 	for _, ip := range ips {
 		if !isPublicIP(ip.IP) {
 			return nil, fmt.Errorf("%w: %s 解析到非公网地址 %s（内网 / 回环 / 云元数据一律不抓，"+
-				"要读本机或内网页面请用内置浏览器 ccweb-browser）", ErrBlockedURL, host, ip.IP)
+				"要读本机或内网页面请用内置浏览器 codexui-browser）", ErrBlockedURL, host, ip.IP)
 		}
 	}
 	return ips, nil

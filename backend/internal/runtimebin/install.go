@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // maxArchiveBytes 是单个归档的上限（node 32MB、uv 8MB，给 256MB 足够）。
@@ -267,7 +267,7 @@ func (m *Manager) installNode(ctx context.Context, job *installJob, version stri
 	}
 	// npm 是个指向 lib/node_modules/npm/bin/npm-cli.js 的相对符号链接。**必须用
 	// 解包出来的 node 显式跑 npm-cli.js**，不能直接 exec `bin/npm`：它是
-	// `#!/usr/bin/env node` 脚本，会去 PATH 找 node，而 ccweb 进程的 PATH 里通常
+	// `#!/usr/bin/env node` 脚本，会去 PATH 找 node，而 codexui 进程的 PATH 里通常
 	// 没有托管 node（正是这个函数要装的那份）。实测裸跑会回 env: 'node': No such
 	// file or directory。先在临时目录跑，确认能跑再换入。
 	ctx2, cancel := context.WithTimeout(ctx, 30*time.Second)

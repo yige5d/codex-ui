@@ -14,13 +14,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/agent/protocol"
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/attachstore"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/gitctl"
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/attachstore"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/gitctl"
+	"codexui/backend/internal/wsframe"
 )
 
 // writeTimeout 是单帧写超时：一个不读数据的客户端不能让写循环永久阻塞。

@@ -42,7 +42,7 @@
       又切一遍；同理 `×` 上 `stopPropagation`，从关闭按钮按下去不该起拖。
       窗口兜底的 `pointerup` 照常落位，`pointercancel` / `blur` 一律不落位。
     不要再加「启动页 + 返回」式的切换。**标签状态按对话各存一份**（`lib/rightTabs.ts`，
-    键 `ccweb-right-tabs:<作用域>`，作用域由 `rightTabsScope(cwd, sessionId)` 给出：
+    键 `codexui-right-tabs:<作用域>`，作用域由 `rightTabsScope(cwd, sessionId)` 给出：
     有对话就是 `s:<id>`，新对话页按工作区分桶是 `c:<cwd>`）。这一条对齐 DSH 的
     `dsh.sidebar-right.v1.<sessionId>`，四个口径别改：
     - **切对话 / 切工作区只换显示，不关别人的标签**：`RightSidebar` 里是

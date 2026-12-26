@@ -1,6 +1,6 @@
 // MCP 工具入参/结果里的公共取值手段。
 //
-// 本仓库自己那几组 MCP 服务（`ccweb-browser` / `ccweb-web` / `ccweb-office` / `ccweb`）
+// 本仓库自己那几组 MCP 服务（`codexui-browser` / `codexui-web` / `codexui-office` / `codexui`）
 // 的入参形状是我们自己定的：扁平对象、字段名 snake_case、`false` 与 `0` 表示「用默认」。
 // 每个服务的卡片各写一遍 `fields()` / `str()` 只会让「什么算空值」慢慢漂移，所以收在这里。
 //

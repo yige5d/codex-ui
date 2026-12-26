@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/bot"
-	"ccweb/backend/internal/conversation"
-	"ccweb/backend/internal/schedule"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/bot"
+	"codexui/backend/internal/conversation"
+	"codexui/backend/internal/schedule"
 )
 
 // newBotPushServer 造一个带 Bots + Supervisor 的网关（推送这条链路需要它们）。

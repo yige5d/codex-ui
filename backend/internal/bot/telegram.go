@@ -573,7 +573,7 @@ func telegramInboundOf(botID, username string, m tgMessage) (Inbound, bool) {
 // telegramShouldHandle 判断一条更新是否该交给 supervisor。
 //
 // 私聊全部处理；群聊默认（GroupMode 为空/mention）只处理 **@ 机器人 或 回复机器人**
-// 的消息——以前 ccweb 是来什么处理什么，靠 Telegram 隐私模式在平台侧挡；一旦机器人被
+// 的消息——以前 codexui 是来什么处理什么，靠 Telegram 隐私模式在平台侧挡；一旦机器人被
 // 设为管理员或关了隐私模式，群里每句话都会触发模型（而且 qps 很快吃满）。配置里
 // 显式选 all 才放开。其他机器人的消息一律跳过，避免互相触发。
 func telegramShouldHandle(b Bot, me tgUser, m tgMessage) bool {

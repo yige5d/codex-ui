@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/wsframe"
 )
 
 // hangTransport 是「永远不回话」的假 CLI：写进管道（在本测试的量级下不会阻塞），

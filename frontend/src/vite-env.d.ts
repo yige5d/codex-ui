@@ -13,8 +13,8 @@
 declare const process: {
   env: {
     /** `1` = 取证版（不压缩 + sourcemap），由 `make diag` 设置。 */
-    CCWEB_DIAG_BUILD?: string;
+    CODEXUI_DIAG_BUILD?: string;
     /** 版本号，由 Makefile 的 `V` 传入（`make release V=1.2.3`）。 */
-    CCWEB_VERSION?: string;
+    CODEXUI_VERSION?: string;
   };
 };

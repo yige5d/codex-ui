@@ -66,11 +66,11 @@ describe("本机偏好", () => {
   it("写进去之后读得回来", () => {
     setSessionModePref("minimal");
     expect(sessionModePref()).toBe("minimal");
-    expect(localStorage.getItem("ccweb-session-mode")).toBe("minimal");
+    expect(localStorage.getItem("codexui-session-mode")).toBe("minimal");
   });
 
   it("盘上存着不认识的值时按标准模式算", () => {
-    localStorage.setItem("ccweb-session-mode", "ptc");
+    localStorage.setItem("codexui-session-mode", "ptc");
     expect(sessionModePref()).toBe("standard");
   });
 

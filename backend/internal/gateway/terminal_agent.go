@@ -11,14 +11,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ccweb/backend/internal/agent/manager"
-	"ccweb/backend/internal/authz"
-	"ccweb/backend/internal/mcp"
-	"ccweb/backend/internal/terminal"
+	"codexui/backend/internal/agent/manager"
+	"codexui/backend/internal/authz"
+	"codexui/backend/internal/mcp"
+	"codexui/backend/internal/terminal"
 )
 
 // TerminalMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
-const TerminalMCPServer = "ccweb-terminal"
+const TerminalMCPServer = "codexui-terminal"
 
 var terminalMCPTools = []string{
 	"mcp__" + TerminalMCPServer + "__terminal_open",
@@ -31,7 +31,7 @@ var terminalMCPTools = []string{
 // TerminalToolRules 返回持久终端暴露给模型的全部工具名。
 func TerminalToolRules() []string { return append([]string(nil), terminalMCPTools...) }
 
-// TerminalMCPServerRegistered 报告用户级 MCP 配置里是否有可用的 ccweb-terminal。
+// TerminalMCPServerRegistered 报告用户级 MCP 配置里是否有可用的 codexui-terminal。
 func TerminalMCPServerRegistered(user []mcp.Server) bool {
 	for _, srv := range user {
 		if srv.Scope == mcp.ScopeUser && srv.Name == TerminalMCPServer && !srv.Disabled {
@@ -67,20 +67,20 @@ func (s *Server) EnsureTerminalMCP() error {
 	}
 	exe := selfPath()
 	if exe == "" {
-		return errors.New("无法确定 ccweb 可执行文件路径")
+		return errors.New("无法确定 codexui 可执行文件路径")
 	}
-	env := map[string]string{"CCWEB_DATA_DIR": s.d.Cfg.DataDir}
+	env := map[string]string{"CODEXUI_DATA_DIR": s.d.Cfg.DataDir}
 	if s.d.Cfg.AdminSock != "" {
-		env["CCWEB_ADMIN_SOCK"] = s.d.Cfg.AdminSock
+		env["CODEXUI_ADMIN_SOCK"] = s.d.Cfg.AdminSock
 	}
 	if s.d.Cfg.BaseURL != "" {
-		env["CCWEB_BASEURL"] = s.d.Cfg.BaseURL
+		env["CODEXUI_BASEURL"] = s.d.Cfg.BaseURL
 	}
 	if s.d.Cfg.ConversationsFile != "" {
-		env["CCWEB_CONVERSATIONS_FILE"] = s.d.Cfg.ConversationsFile
+		env["CODEXUI_CONVERSATIONS_FILE"] = s.d.Cfg.ConversationsFile
 	}
 	if s.d.Cfg.SettingsFile != "" {
-		env["CCWEB_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
+		env["CODEXUI_SETTINGS_FILE"] = s.d.Cfg.SettingsFile
 	}
 	want := mcp.Server{
 		Name:    TerminalMCPServer,
@@ -124,7 +124,7 @@ func (s *Server) terminalActive() bool {
 	return false
 }
 
-// buildBwrapArgv 按 ccweb 的沙箱档位包装 agent 终端 shell。
+// buildBwrapArgv 按 codexui 的沙箱档位包装 agent 终端 shell。
 //
 // workspace-write：只读根 + 工作区目录、/tmp、/dev/shm 可写；read-only：只读根，
 // 不挂任何可写目录。网络与 CLI 的沙箱策略一致（AllowedDomains ["*"]）。
@@ -135,7 +135,7 @@ func buildBwrapArgv(bwrapPath, shell, cwd, mode, controlSock string) []string {
 // buildBwrapArgvForDataDir 同 buildBwrapArgv，额外接收数据目录 dataDir：
 // Agent 终端在沙箱档下是**预放行**的，而这里走的是裸 bwrap、没有 claude Bash 沙箱自带的
 // apply-seccomp unix-socket 拦截——不遮控制 socket，模型就能用 terminal_open + terminal_send
-// 免审批往 shell 里发命令，直连 `ccweb.sock` 调内部 RPC（如借 bypassPermissions 会话 id 开
+// 免审批往 shell 里发命令，直连 `codexui.sock` 调内部 RPC（如借 bypassPermissions 会话 id 开
 // 无沙箱终端），把「免审批沙箱」变成「免审批宿主 shell」。
 func buildBwrapArgvForDataDir(bwrapPath, shell, cwd, mode, controlSock, dataDir string) []string {
 	args := []string{

@@ -10,13 +10,13 @@ import (
 )
 
 // timelineToolPrefix 是内置时间线 MCP 工具名前缀（与 gateway.TimelineMCPServer 一致）。
-const timelineToolPrefix = "mcp__ccweb-timeline__"
+const timelineToolPrefix = "mcp__codexui-timeline__"
 
 // 子代理时间线工具调用归属记录：
 // 文件 `<dataDir>/timeline/<convID>.subtools.jsonl`（0600），每行一个 tool_use id 的 JSON 字符串。
 //
 // 为什么需要这份表：mcp-timeline 子进程与主代理共享同一个 claude 进程，环境变量里只有主会话的
-// `CCWEB_CONVERSATION_ID`，MCP `tools/call` 的 `_meta` 也只有 `claudecode/toolUseId` 而没有
+// `CODEXUI_CONVERSATION_ID`，MCP `tools/call` 的 `_meta` 也只有 `claudecode/toolUseId` 而没有
 // agent_id；`--allowedTools` 预放行 / bypassPermissions / dontAsk 模式下连 can_use_tool 都不发。
 // 实测 claude 会先把带 `parent_tool_use_id`/`agent_id` 的 `assistant` 帧写到 stdout，
 // 随后（约 3ms 后）MCP 才收到 `tools/call`，且 `tool_use.id == _meta["claudecode/toolUseId"]`。

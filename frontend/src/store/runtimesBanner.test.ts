@@ -80,7 +80,7 @@ describe("运行时横幅随设置页状态更新", () => {
     expect(useAppStore.getState().runtimesMissing).toBe(false);
   });
 
-  // 升级 ccweb 之后磁盘上只剩旧版本：仍然是「缺」，但要标成 outdated，
+  // 升级 codexui 之后磁盘上只剩旧版本：仍然是「缺」，但要标成 outdated，
   // 横幅才能说「需要更新」而不是「未安装」。
   it("只剩旧版本时标成需要更新", async () => {
     const s = ready(true);

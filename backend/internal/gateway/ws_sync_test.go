@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
+	"codexui/backend/internal/agent/session"
 )
 
 // fakeCLI 是一条「会握手、之后照常吐事件」的假 claude：测试写进去的每一行都会被

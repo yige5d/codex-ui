@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/grouphistory"
+	"codexui/backend/internal/grouphistory"
 )
 
 // groupHistoryScope 区分同一聊天 id 在不同应用下的归属：QQ 的群 openid 按应用隔离，
@@ -29,7 +29,7 @@ func (s *Supervisor) SetGroupHistory(st *grouphistory.Store) {
 }
 
 // GroupHistoryKey 返回某条对话绑定群聊对应的归档键；单聊或没有归档时返回空串。
-// manager 在拉起 claude 子进程前用它注入 CCWEB_GROUP_HISTORY_KEY 环境变量。
+// manager 在拉起 claude 子进程前用它注入 CODEXUI_GROUP_HISTORY_KEY 环境变量。
 func (s *Supervisor) GroupHistoryKey(conversationID string) string {
 	if conversationID == "" || s.store == nil {
 		return ""

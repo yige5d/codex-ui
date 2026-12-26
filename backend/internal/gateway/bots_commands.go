@@ -11,8 +11,8 @@ import (
 	"context"
 	"strings"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/bot"
 )
 
 // StopBotChat 实现 bot.ChatController：中断这条绑定对话当前运行中的回合。

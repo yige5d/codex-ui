@@ -4,7 +4,7 @@
 // 后端在返回 index.html 时注入 <base href="…">，所以这里统一以 <base> 为准，
 // 前端任何请求都不得硬编码路径。
 
-const TOKEN_KEY = "ccweb-token";
+const TOKEN_KEY = "codexui-token";
 
 /** 返回去掉尾斜杠的 baseurl 前缀（无前缀时返回空串）。 */
 export function runtimeBase(): string {
@@ -221,7 +221,7 @@ export function hostRawFileUrl(path: string): string {
 /**
  * 转录里被外置的一张图片（内容寻址）。
  *
- * 后端回放时把内联 base64 换成了 `ccweb_sha256`（见 `backend/internal/history/images.go`），
+ * 后端回放时把内联 base64 换成了 `codexui_sha256`（见 `backend/internal/history/images.go`），
  * 字节落在会话旁路目录，前端 `<img>` 直接指这里。**能走 `<img src>` 而不是 fetch**
  * 是因为它是个 GET 资源：浏览器自己缓存（`immutable`，同一个 sha 的字节永不改变），
  * 刷新、重进、翻回同一屏都不会再传一遍。

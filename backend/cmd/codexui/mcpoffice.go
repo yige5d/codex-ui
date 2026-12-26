@@ -1,4 +1,4 @@
-// 内置 Office MCP 服务：`ccweb mcp-office`。
+// 内置 Office MCP 服务：`codexui mcp-office`。
 //
 // 为什么要有它：本项目的会话是 claude 在跑。它能写 docx/xlsx/pptx（在 Bash 里跑
 // python-docx 之类的脚本），但**看不到自己写出来的东西长什么样**——python-docx
@@ -32,7 +32,7 @@
 // 每次会话启动都要超时一次。所以注册成一个在**MCP 卡里按需拉取**的服务
 // （见 gateway/office_api.go），装完才写进 claude 的 mcpServers。
 //
-// 协议与 `ccweb mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
+// 协议与 `codexui mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
 // **stdout 只能放协议帧**，日志一律走 stderr。
 package main
 
@@ -51,9 +51,9 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/config"
-	"ccweb/backend/internal/officebin"
-	"ccweb/backend/internal/runtimebin"
+	"codexui/backend/internal/config"
+	"codexui/backend/internal/officebin"
+	"codexui/backend/internal/runtimebin"
 )
 
 // officeGenScript 是随二进制分发的生成器（Python）。
@@ -66,7 +66,7 @@ import (
 //go:embed officegen.py
 var officeGenScript []byte
 
-// 工具名（claude 侧最终是 mcp__ccweb-office__<tool>）。
+// 工具名（claude 侧最终是 mcp__codexui-office__<tool>）。
 const (
 	toolOfficeRender      = "office_render"
 	toolOfficeConvert     = "office_convert"
@@ -150,7 +150,7 @@ func runMCPOffice() int {
 	dir := config.Load(version).OfficeDir
 	mgr, err := officebin.Open(dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-office: 打开运行时目录: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-office: 打开运行时目录: %v\n", err)
 		return 1
 	}
 
@@ -167,7 +167,7 @@ func runMCPOffice() int {
 	// 「找不到 node 运行时」，而主进程的 /api/office 一切正常。
 	rt, rtErr := runtimebin.Open(config.Load(version).RuntimeDir)
 	if rtErr != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-office: 打开运行时目录: %v\n", rtErr)
+		fmt.Fprintf(os.Stderr, "codexui mcp-office: 打开运行时目录: %v\n", rtErr)
 	}
 	if rt != nil {
 		// 把 Office 需要的库清单交过去：office_env 与安装都要它。
@@ -212,7 +212,7 @@ func runMCPOffice() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-office: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-office: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0
@@ -234,7 +234,7 @@ func (r *officeRunner) handleRPC(req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-office", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-office", "version": version},
 			"instructions":    officeInstructions,
 		}}, true
 	case "notifications/initialized", "initialized", "notifications/cancelled":

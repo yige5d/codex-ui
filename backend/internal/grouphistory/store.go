@@ -441,7 +441,7 @@ func (s *Store) CopyAttachment(key, attachmentID, destDir string) (string, error
 			if name == "" || name == "." {
 				name = "attachment"
 			}
-			dst := filepath.Join(destDir, ".ccweb-group-files", hashKey(attachmentID)[:12]+"-"+name)
+			dst := filepath.Join(destDir, ".codexui-group-files", hashKey(attachmentID)[:12]+"-"+name)
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				return "", err
 			}

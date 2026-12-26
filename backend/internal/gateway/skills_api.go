@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"ccweb/backend/internal/skills"
+	"codexui/backend/internal/skills"
 )
 
 // 技能管理：文件层面的 SKILL.md 读写。

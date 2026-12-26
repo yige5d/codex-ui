@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
-	"ccweb/backend/internal/plugin"
+	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/plugin"
 )
 
 // 「可安装插件」目录的缓存与分页。
@@ -24,12 +24,12 @@ import (
 //     `plugin-catalog-cache.json`）；慢的是首次把目录抓下来（约 13s，要联网）。
 //
 // 所以分成两件事：
-//  1. 面板把「上次读到的目录」落盘（`CCWEB_DATA_DIR/plugins-available.json`），
+//  1. 面板把「上次读到的目录」落盘（`CODEXUI_DATA_DIR/plugins-available.json`），
 //     重开设置页/重启进程先读它，不用等、也不用手点刷新；
 //  2. 目录只在服务端缓存，HTTP 只回**一页**（默认 20 条）+ 命中数，
 //     搜索与翻页都在服务端做（内存里过滤 3743 条是微秒级）。
 const (
-	// pluginAvailableCacheFile 是目录缓存的落盘文件名（在 CCWEB_DATA_DIR 下）。
+	// pluginAvailableCacheFile 是目录缓存的落盘文件名（在 CODEXUI_DATA_DIR 下）。
 	pluginAvailableCacheFile = "plugins-available.json"
 	// 一页的默认/上限条数。
 	pluginPageDefault = 20
@@ -106,7 +106,7 @@ func (s *Server) loadPluginCache() {
 	}
 }
 
-// savePluginCache 把目录落到 CCWEB_DATA_DIR（原子替换）。
+// savePluginCache 把目录落到 CODEXUI_DATA_DIR（原子替换）。
 //
 // 写入失败只记日志：缓存丢了顶多下次多读一次 CLI，不该让一次刷新变成失败。
 // 这是全项目唯一用 BestEffort 的落盘——它确实可再生产，其余文件都抗掉电。

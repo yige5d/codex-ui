@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/envpath"
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/envpath"
+	"codexui/backend/internal/netproxy"
 )
 
 // 输出与行数上限：一个病态仓库不能把网关内存打爆。

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"ccweb/backend/internal/clitool"
-	"ccweb/backend/internal/forge"
-	"ccweb/backend/internal/settings"
+	"codexui/backend/internal/clitool"
+	"codexui/backend/internal/forge"
+	"codexui/backend/internal/settings"
 )
 
 func TestRemoteBranchDeleteCleansStaleLocalRefAndUsesGhCredentialHelper(t *testing.T) {

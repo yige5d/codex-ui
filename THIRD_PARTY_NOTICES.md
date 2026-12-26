@@ -10,7 +10,7 @@
   `fonts-noto-cjk` 包（钉住版本、校验 SHA-256），抽出 SC face 放进数据目录，
   再由内置 LibreOffice 引擎的 `--font-directory` 加载。**不随本仓库分发**，
   也不嵌入二进制；包里的 LICENSE 与版权声明随字体一起落在
-  `CCWEB_OFFICE_DIR/fonts/<版本>/`（Debian 包内自带 `copyright`）。
+  `CODEXUI_OFFICE_DIR/fonts/<版本>/`（Debian 包内自带 `copyright`）。
 - 为什么需要它：NAS 上通常没有任何中文衬线字体，而中文 Office 文档都用宋体/楷体；
   缺字体时 LibreOffice 渲染出整页豆腐块（□）。详见 `docs/pitfalls/office-preview.md` 4.28.1.3。
 

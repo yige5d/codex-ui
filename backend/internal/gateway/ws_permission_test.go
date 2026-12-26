@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/agent/session"
-	"ccweb/backend/internal/wsframe"
+	"codexui/backend/internal/agent/session"
+	"codexui/backend/internal/wsframe"
 )
 
 // pipeCLI 是一条已经完成握手、并把**两侧管道都留给测试**的假 claude。

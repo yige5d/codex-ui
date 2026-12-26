@@ -33,7 +33,7 @@ describe("CodeHostingSettings", () => {
       glab: { installed: false, hosts: [] },
     });
     const events: CustomEvent[] = [];
-    window.addEventListener("ccweb:open-settings", ((e: Event) => events.push(e as CustomEvent)) as EventListener);
+    window.addEventListener("codexui:open-settings", ((e: Event) => events.push(e as CustomEvent)) as EventListener);
 
     render(<CodeHostingSettings />);
     await screen.findAllByText("去运行时页安装");

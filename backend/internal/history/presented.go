@@ -1,4 +1,4 @@
-// 从转录里取这一轮的交付文件声明（`mcp__ccweb__present_files`）。
+// 从转录里取这一轮的交付文件声明（`mcp__codexui__present_files`）。
 //
 // 与前端 `frontend/src/lib/deliveries.ts` 同一口径：只认模型自己声明的
 // `present_files` 工具调用、且调用**已返回且没报错**（`is_error` 为 false）；
@@ -23,9 +23,9 @@ type PresentedFile struct {
 	Description string
 }
 
-// presentedFilesTool 必须与 `backend/cmd/ccweb/mcpccweb.go` 的工具名、
+// presentedFilesTool 必须与 `backend/cmd/codexui/mcpcodexui.go` 的工具名、
 // 前端 `PRESENT_FILES_TOOL` 保持一致。
-const presentedFilesTool = "mcp__ccweb__present_files"
+const presentedFilesTool = "mcp__codexui__present_files"
 
 type presentedUse struct {
 	id    string

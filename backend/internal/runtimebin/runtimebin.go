@@ -13,7 +13,7 @@
 // 两者都不是产品该依赖的东西。沙箱依赖（bubblewrap）已经证明了这个形态可行：
 // 钉版本、校验摘要、落在数据目录、不回退系统。这里照抄那套做法。
 //
-// ## 目录布局（都在 CCWEB_RUNTIME_DIR 下，可整目录删除重装）
+// ## 目录布局（都在 CODEXUI_RUNTIME_DIR 下，可整目录删除重装）
 //
 //	<root>/node/<版本>/                     ← 官方 node tarball，自带 npm
 //	<root>/python/uv/<uv 版本>/uv           ← uv 可执行（管 Python，自己也是钉死的）
@@ -50,7 +50,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/netproxy"
+	"codexui/backend/internal/netproxy"
 )
 
 // NodeVersion 是默认的 Node.js 版本（新装、种子版本 / 状态丢失时的回退；与 claude 无关）。
@@ -194,7 +194,7 @@ type NodeStatus struct {
 	Version2  string `json:"version_actual"`
 	SizeBytes int64  `json:"size_bytes"`
 	// OutdatedVersion 是当前生效版本没装、但磁盘上还留着旧托管版本时的那个版本号。
-	// 升级 ccweb 会改默认 node 版本，旧目录还在，界面据此说「需要更新」而不是「未安装」。
+	// 升级 codexui 会改默认 node 版本，旧目录还在，界面据此说「需要更新」而不是「未安装」。
 	OutdatedVersion string `json:"outdated_version"`
 	// Latest 是最近一次「检查更新」在 26.x 里发现的最新版本；UpdateAvailable 表示它
 	// 比当前生效版本新。CheckError 是上一次检查失败的原因（不阻塞其它信息）。

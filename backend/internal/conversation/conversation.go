@@ -4,7 +4,7 @@
 // 没有归档、自定义标题、最后一次打开时间这些界面状态；本包只存这些增量，
 // 转录本身仍然以 claude 的 jsonl 为准（见 history 包）。
 //
-// 文件落在 CCWEB_CONVERSATIONS_FILE（默认数据目录），权限 0600，原子替换。
+// 文件落在 CODEXUI_CONVERSATIONS_FILE（默认数据目录），权限 0600，原子替换。
 package conversation
 
 import (
@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // ErrNotFound 表示对话没有应用级记录。
@@ -27,14 +27,14 @@ const fileVersion = 1
 
 // 标题来源。它决定自动标题能不能覆盖已有标题：
 //   - user：用户在界面上改名、终端 /rename、定时任务/分叉预设的名字，pinned；
-//   - auto：ccweb 自己生成的 AI 标题，可以随对话继续更新。
+//   - auto：codexui 自己生成的 AI 标题，可以随对话继续更新。
 //
 // 老记录没有这个字段：Title 非空且来源为空时按 user 处理（不能把用户改过的名字
 // 当成自动标题覆盖掉）。
 const (
 	// TitleSourceUser 表示用户/预设显式定的标题，自动标题不得覆盖。
 	TitleSourceUser = "user"
-	// TitleSourceAuto 表示 ccweb 自动生成的标题，后续消息可以更新它。
+	// TitleSourceAuto 表示 codexui 自动生成的标题，后续消息可以更新它。
 	TitleSourceAuto = "auto"
 )
 
@@ -64,7 +64,7 @@ type Record struct {
 	// `api-session/activity`）。
 	//
 	// 它现在**不参与任何服务端排序**：首屏恢复读的是浏览器 localStorage 里的
-	// `ccweb-active-session`，列表排序用 `max(created_at, last_message_at)`
+	// `codexui-active-session`，列表排序用 `max(created_at, last_message_at)`
 	// （`gateway.conversationListTime`）。留着它是为了「你上次打开的是哪条」
 	// 这个事实本身——它与「哪条最新」是两个问题，将来做多设备同步恢复时要用。
 	LastActive time.Time `json:"last_active"`

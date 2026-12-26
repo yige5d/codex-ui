@@ -209,7 +209,7 @@ describe("subagentProgressLine（行内进度）", () => {
       status: "running" as const,
       description: "查找一篇新闻",
       progressText: "查找一篇新闻",
-      progressTool: "mcp__ccweb-web__web_fetch",
+      progressTool: "mcp__codexui-web__web_fetch",
     };
     expect(subagentProgressLine(sub, "web_fetch · 新闻：某地暴雨")).toBe("web_fetch · 新闻：某地暴雨");
     // 没有第三档时也不摆那句派发描述——它不是「在做什么」。
@@ -235,7 +235,7 @@ describe("subagentProgressLine（行内进度）", () => {
     ).toBe("读取 · Reading b.txt");
     expect(
       subagentProgressLine(
-        { taskId: "t", status: "running", progressText: "查资料", progressTool: "mcp__ccweb-web__web_fetch" },
+        { taskId: "t", status: "running", progressText: "查资料", progressTool: "mcp__codexui-web__web_fetch" },
         undefined,
         undefined,
         (name) => toolLabel(name, zh),
@@ -247,7 +247,7 @@ describe("subagentProgressLine（行内进度）", () => {
   // 里才有，重进前端时那条帧早过去了——回放出来的卡片上 `description` 是空的，
   // 而 `progressText` 记的是 CLI 的回落值（`?? 派发描述`）。判据于是不成立，
   // 回落值被当成真实活动，那一行从派发之后一直定住到结束
-  // （截图里是「mcp__ccweb-web__web_search · 搜索今日科技新闻」）。
+  // （截图里是「mcp__codexui-web__web_search · 搜索今日科技新闻」）。
   // Agent 的 `tool_use` 入参一直带着同一个 description，第三参就是它。
   it("重进前端后 sub.description 为空时，用入参那份派发描述挡住回落值", () => {
     const sub = {
@@ -255,7 +255,7 @@ describe("subagentProgressLine（行内进度）", () => {
       status: "running" as const,
       // 没有 description（task_started 已经过去了）
       progressText: "搜索今日科技新闻",
-      progressTool: "mcp__ccweb-web__web_search",
+      progressTool: "mcp__codexui-web__web_search",
     };
     // 没有第三档时：回落值不算进度，那一行不摆。
     expect(subagentProgressLine(sub, undefined, "搜索今日科技新闻")).toBeUndefined();
@@ -281,7 +281,7 @@ describe("subagentLastAction（子代理自己最近一步）", () => {
   it("取最后一次工具调用，MCP 名只留最后一段", () => {
     const items: Item[] = [
       frame({ name: "Read", input: { file_path: "a.ts" } }),
-      frame({ name: "mcp__ccweb-web__web_fetch", input: { url: "https://example.com/news" } }),
+      frame({ name: "mcp__codexui-web__web_fetch", input: { url: "https://example.com/news" } }),
     ];
     expect(subagentLastAction(items)).toBe("web_fetch · https://example.com/news");
   });
@@ -293,7 +293,7 @@ describe("subagentLastAction（子代理自己最近一步）", () => {
   it("传入 labelTool 时用中文工具名（与主流程一致）", () => {
     const items: Item[] = [
       frame({ name: "Bash", input: { command: "ls", description: "看看目录" } }),
-      frame({ name: "mcp__ccweb-web__web_fetch", input: { url: "https://example.com/news" } }),
+      frame({ name: "mcp__codexui-web__web_fetch", input: { url: "https://example.com/news" } }),
     ];
     expect(subagentLastAction(items, (name) => toolLabel(name, zh))).toBe("网页抓取 · https://example.com/news");
     expect(subagentLastAction([frame({ name: "Bash", input: { description: "看看目录" } })], (name) => toolLabel(name, zh))).toBe(

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"ccweb/backend/internal/plugin"
+	"codexui/backend/internal/plugin"
 )
 
 // 插件管理：把 `claude plugin` 包成面板里的界面。

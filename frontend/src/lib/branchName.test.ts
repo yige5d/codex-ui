@@ -10,7 +10,7 @@ import {
 describe("branchNameProblem", () => {
   it("接受合法分支名", () => {
     expect(branchNameProblem("feat/login")).toBeNull();
-    expect(branchNameProblem("ccweb/fix-login-retry")).toBeNull();
+    expect(branchNameProblem("codexui/fix-login-retry")).toBeNull();
     expect(branchNameProblem("a")).toBeNull();
     expect(branchNameProblem("123-topic")).toBeNull();
   });

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"ccweb/backend/internal/sandboxbin"
+	"codexui/backend/internal/sandboxbin"
 )
 
 // 命令沙箱依赖（bubblewrap）的路由：探测 / 安装 / 删除托管那份 / 检查更新 / 更新。

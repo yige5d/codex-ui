@@ -10,7 +10,7 @@ import "@testing-library/jest-dom/vitest";
  * 真实浏览器里这个属性是可信的；测试里必须走「不支持」那条退化路径。
  * 需要测原生 `scrollend` 的用例自己 `delete` 这个开关、再手动派发事件。
  */
-(globalThis as { __ccwebNoScrollEnd?: boolean }).__ccwebNoScrollEnd = true;
+(globalThis as { __codexuiNoScrollEnd?: boolean }).__codexuiNoScrollEnd = true;
 
 /**
  * 语法高亮在测试里**默认关掉**（`highlightLines` 直接返回 `undefined`，组件渲染纯文本）。
@@ -22,9 +22,9 @@ import "@testing-library/jest-dom/vitest";
  *
  * 需要测高亮本身的用例（`highlight.test.tsx`、`ToolCardHost` 的「命令名被分词着色」、
  * `PermissionPanel` 的「命令带语法着色」）把开关关掉并 `await loadHighlighter()`。
- * 与 `__ccwebNoScrollEnd` 同一条模式：真实浏览器里可信，测试里必须走确定性的那条路。
+ * 与 `__codexuiNoScrollEnd` 同一条模式：真实浏览器里可信，测试里必须走确定性的那条路。
  */
-(globalThis as { __ccwebNoHighlight?: boolean }).__ccwebNoHighlight = true;
+(globalThis as { __codexuiNoHighlight?: boolean }).__codexuiNoHighlight = true;
 
 /**
  * jsdom 的 `Range` 没有 `getBoundingClientRect` / `getClientRects`，而 Lexical 在

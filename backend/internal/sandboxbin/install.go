@@ -240,7 +240,7 @@ func download(ctx context.Context, client *http.Client, url string, dst io.Write
 const maxDebBytes = 32 << 20
 
 // userAgent 是下载请求用的标识。
-const userAgent = "ccweb-sandbox-installer"
+const userAgent = "codexui-sandbox-installer"
 
 // extractBwrap 从 .deb 里取出 usr/bin/bwrap 的字节。
 //

@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"ccweb/backend/internal/agent/session"
+	"codexui/backend/internal/agent/session"
 )
 
 func TestInterruptedTurnsSurvivesRestartAndClearsOnResult(t *testing.T) {

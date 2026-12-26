@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ccweb/backend/internal/authz"
+	"codexui/backend/internal/authz"
 )
 
 // DirAuth 是飞牛「用户授权目录」的读写入口（scope `trim.file.userAccess`）。

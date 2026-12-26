@@ -1,4 +1,4 @@
-// 内置浏览器 MCP 服务：`ccweb mcp-browser`。
+// 内置浏览器 MCP 服务：`codexui mcp-browser`。
 //
 // 为什么要有它：本项目的会话是 claude 在跑，它默认只会抓 HTML（web_fetch 那一类），
 // 遇到 JS 渲染、需要登录态、要点击翻页或要确认像素布局时没有手段。而 MCP 是本项目
@@ -8,7 +8,7 @@
 // build，只能由 playwright 的 JS 驱动。既然必须依赖它，就把两者都交给它，Go 侧只做
 // MCP 协议、工具描述与进程回收——这也让工具描述可以完全按本项目的口径写。
 //
-// 协议与 `ccweb mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
+// 协议与 `codexui mcp-web` 完全一致：stdio 上换行分隔的 JSON-RPC 2.0，
 // **stdout 只能放协议帧**，日志一律走 stderr。
 //
 // 进程回收（这台机器是常驻 NAS，无头浏览器一个进程几百 MB）：
@@ -33,11 +33,11 @@ import (
 	"syscall"
 	"time"
 
-	"ccweb/backend/internal/browserbin"
-	"ccweb/backend/internal/config"
+	"codexui/backend/internal/browserbin"
+	"codexui/backend/internal/config"
 )
 
-// 工具名（claude 侧最终是 mcp__ccweb-browser__<tool>）。
+// 工具名（claude 侧最终是 mcp__codexui-browser__<tool>）。
 const (
 	toolBrowserOpen       = "browser_open"
 	toolBrowserSnapshot   = "browser_snapshot"
@@ -76,7 +76,7 @@ const errTailBytes = 8 << 10
 //
 // **兜底那半句要写在这里**：`web_fetch` 的免费档（直连抓取）不执行 JS、不解析 PDF、
 // 只认 UTF-8，这三种情况浏览器是唯一能读到内容的工具。搜索/抓取都有免费档
-// （见 ccweb-web 的 webInstructions），但模型不要把「拿到的内容只有骨架」误解成
+// （见 codexui-web 的 webInstructions），但模型不要把「拿到的内容只有骨架」误解成
 // 「这页没有正文」。
 const browserInstructions = "内置浏览器（Playwright，Chromium 无头）。" +
 	"三条路径从省到贵：只要正文用 browser_open + browser_text；要看像素或布局用 browser_screenshot 存成文件再 Read 打开；要交互先用 browser_snapshot 拿 ref 再 browser_click / browser_type。" +
@@ -154,16 +154,16 @@ func (r *browserRunner) ensure() error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("ccweb mcp-browser: 接驱动进程 stdin: %w", err)
+		return fmt.Errorf("codexui mcp-browser: 接驱动进程 stdin: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Errorf("ccweb mcp-browser: 接驱动进程 stdout: %w", err)
+		return fmt.Errorf("codexui mcp-browser: 接驱动进程 stdout: %w", err)
 	}
 	errs := &tailBuffer{limit: errTailBytes}
 	cmd.Stderr = errs
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("ccweb mcp-browser: 启动浏览器驱动: %w", err)
+		return fmt.Errorf("codexui mcp-browser: 启动浏览器驱动: %w", err)
 	}
 	r.cmd, r.in, r.outClose, r.out, r.errs = cmd, stdin, stdout, bufio.NewReaderSize(stdout, 1<<20), errs
 	r.pid.Store(int64(cmd.Process.Pid))
@@ -282,7 +282,7 @@ func (r *browserRunner) running() bool {
 	return r.cmd != nil
 }
 
-// workRoot 是本会话的工作区：claude 用会话 cwd 启动本进程（MCP 注册里只带 CCWEB_* 环境变量）。
+// workRoot 是本会话的工作区：claude 用会话 cwd 启动本进程（MCP 注册里只带 CODEXUI_* 环境变量）。
 //
 // 截图落点的围栏要用它，所以取不到 cwd 时必须报错而不是放行。
 func workRoot() (string, error) {
@@ -295,7 +295,7 @@ func workRoot() (string, error) {
 
 // screenshotPath 把模型给的截图落点收进工作区。
 //
-// 空串表示「用驱动进程的默认值」（`.ccweb-browser/shot-*.png`，本来就在工作区里）。
+// 空串表示「用驱动进程的默认值」（`.codexui-browser/shot-*.png`，本来就在工作区里）。
 // 相对路径按工作区解析；绝对路径必须在工作区里面，符号链接也要按真实路径判。
 func screenshotPath(root, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
@@ -603,7 +603,7 @@ func handleBrowserRPC(r *browserRunner, req rpcRequest) (rpcResponse, bool) {
 		return rpcResponse{ID: id, Result: map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "ccweb-browser", "version": version},
+			"serverInfo":      map[string]any{"name": "codexui-browser", "version": version},
 			// instructions 会进 claude 的系统提示：这里是「不做就会出事」的契约，
 			// 包括收尾前必须关浏览器、不可逆动作后要复核。
 			"instructions": browserInstructions,
@@ -637,7 +637,7 @@ func runMCPBrowser() int {
 	cfg := config.Load(version)
 	mgr, err := browserbin.Open(cfg.BrowserDir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-browser: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-browser: %v\n", err)
 		return 1
 	}
 	runner := &browserRunner{mgr: mgr}
@@ -675,7 +675,7 @@ func runMCPBrowser() int {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "ccweb mcp-browser: 读取 stdin: %v\n", err)
+		fmt.Fprintf(os.Stderr, "codexui mcp-browser: 读取 stdin: %v\n", err)
 		return 1
 	}
 	return 0

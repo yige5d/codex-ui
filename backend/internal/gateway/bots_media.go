@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"strings"
 
-	"ccweb/backend/internal/bot"
+	"codexui/backend/internal/bot"
 )
 
 // botOutboundImageMaxBytes 是单张随回复推送的图片上限。

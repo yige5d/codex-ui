@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/plugin"
+	"codexui/backend/internal/plugin"
 )
 
 // availableClaude 写一个假 claude：list/marketplace 走空结果，--available 回指定条数。

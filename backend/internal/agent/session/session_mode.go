@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"ccweb/backend/internal/agent/protocol"
+	"codexui/backend/internal/agent/protocol"
 )
 
 // 本项目的两个新增档位名（与 manager 的 ModeWorkspaceEdit / ModeReadOnly 同名）。
@@ -131,5 +131,5 @@ func (s *Session) requestedModeValue() string {
 
 // nextControlID 生成一次性的控制请求 id。
 func (s *Session) nextControlID(prefix string) string {
-	return fmt.Sprintf("ccweb-%s-%d", prefix, s.seq.Add(1))
+	return fmt.Sprintf("codexui-%s-%d", prefix, s.seq.Add(1))
 }

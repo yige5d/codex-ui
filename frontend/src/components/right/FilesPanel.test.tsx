@@ -283,13 +283,13 @@ describe("FilesPanel 行菜单", () => {
 
 describe("移动端底部安全区", () => {
   // 右侧栏在手机上是全屏抽屉，面板底边就是屏幕底边：不留安全区，文件树最后一行
-  // 会被 iPhone 的 Home Indicator 盖住。留白走 `--ccweb-safe-bottom`——平板以上由
+  // 会被 iPhone 的 Home Indicator 盖住。留白走 `--codexui-safe-bottom`——平板以上由
   // `RightSidebar` 清零，所以这里钉的是变量而不是 `env()`。
   it("整列留出安全区，且树与预览共用同一个根节点", () => {
     render(<FilesPanel cwd={CWD} active />);
     const root = screen.getByText("README.md").closest("div.flex.h-full.min-h-0.flex-col") as HTMLElement;
     expect(root).toBeTruthy();
-    expect(root.className).toContain("pb-[calc(var(--ccweb-safe-bottom)+8px)]");
+    expect(root.className).toContain("pb-[calc(var(--codexui-safe-bottom)+8px)]");
   });
 });
 

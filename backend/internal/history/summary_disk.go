@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"ccweb/backend/internal/atomicfile"
+	"codexui/backend/internal/atomicfile"
 )
 
 // 列表摘要的磁盘缓存。
@@ -72,7 +72,7 @@ var writeErrOnce sync.Once
 
 // SetSummaryCacheFile 指定摘要缓存的落盘路径（空串 = 关闭，仅用内存缓存）。
 //
-// 由装配层在启动时调用一次（`CCWEB_DATA_DIR/history-summaries.json`）。测试里也会
+// 由装配层在启动时调用一次（`CODEXUI_DATA_DIR/history-summaries.json`）。测试里也会
 // 用临时文件打开它。
 func SetSummaryCacheFile(path string) {
 	summaryDisk.mu.Lock()

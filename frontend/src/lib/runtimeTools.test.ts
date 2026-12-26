@@ -10,7 +10,7 @@ const REGISTER_ARGS = {
   description: "Go 编程语言编译器与工具链",
   source_type: "url",
   source_ref: "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
-  staging_dir: "/tmp/ccweb-rt-go/payload",
+  staging_dir: "/tmp/codexui-rt-go/payload",
   bins: [
     { name: "go", path: "bin/go" },
     { name: "gofmt", path: "bin/gofmt" },
@@ -73,7 +73,7 @@ describe("runtimeTools 解析", () => {
 
 describe("runtime_register 入参专属形状", () => {
   it("describeToolInput 传 toolName 后把 bins 渲染成中文胶囊，不再产生 json 块", () => {
-    const parts = describeToolInput(REGISTER_ARGS, t, "zh", { toolName: "mcp__ccweb__runtime_register" });
+    const parts = describeToolInput(REGISTER_ARGS, t, "zh", { toolName: "mcp__codexui__runtime_register" });
     expect(parts.some((p) => p.kind === "json")).toBe(false);
     const pills = parts.filter((p) => p.kind === "pills");
     expect(JSON.stringify(pills)).toContain("go（bin/go）");

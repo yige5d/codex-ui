@@ -483,7 +483,7 @@ export function WorktreesTab({ cwd, viewCwd, active, onViewWorktree, onBranchCha
                   if (e.key === "Enter" && !e.nativeEvent.isComposing && !branchRuleError) void create();
                 }}
                 aria-invalid={!!branchRuleError}
-                placeholder={t("新分支名（留空自动生成 ccweb/…）", "New branch name (auto ccweb/… if empty)")}
+                placeholder={t("新分支名（留空自动生成 codexui/…）", "New branch name (auto codexui/… if empty)")}
                 className={`w-full rounded-md border bg-canvas px-2 py-1.5 text-[11.5px] text-ink outline-none ${
                   branchRuleError ? "border-danger/60" : "border-line-strong"
                 }`}

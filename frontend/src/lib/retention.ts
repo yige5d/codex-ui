@@ -139,7 +139,7 @@ export function retentionStats(
 }
 
 const SORTS: HistorySort[] = ["recent", "title", "retention"];
-const SORT_KEY = "ccweb-history-sort";
+const SORT_KEY = "codexui-history-sort";
 
 /** localStorage 是不可信输入：不认识的值回落「最近更新」。 */
 export function parseHistorySort(raw: unknown): HistorySort {

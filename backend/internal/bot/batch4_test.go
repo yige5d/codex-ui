@@ -146,7 +146,7 @@ func TestDingTalkAICardFlow(t *testing.T) {
 	b := Bot{Platform: PlatformDingtalk, AppID: "ding-app", Secret: "sec"}
 	target := SendTarget{ChatID: "cidGroup", Kind: "group"}
 	id, err := (dingtalkAdapter{}).SendReplyCard(context.Background(), b, target, "第一版", "")
-	if err != nil || !strings.HasPrefix(id, "ccweb_") {
+	if err != nil || !strings.HasPrefix(id, "codexui_") {
 		t.Fatalf("SendReplyCard = %q %v", id, err)
 	}
 	if err := (dingtalkAdapter{}).UpdateReplyCard(context.Background(), b, target, id, "第二版"); err != nil {

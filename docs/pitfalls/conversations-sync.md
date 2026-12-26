@@ -115,7 +115,7 @@
   - `Record.LastActive`：最后一次**打开**。由 `Touch` 推进（打开对话时），
     `NoteMessage` 发消息时也顺带刷一次（刚说过话的对话当然也是刚打开过的）。
     它**不参与任何服务端排序**——首屏恢复读的是浏览器 localStorage 的
-    `ccweb-active-session`，`conversation.Store.LastFor` 已经删掉（没有生产调用方）。
+    `codexui-active-session`，`conversation.Store.LastFor` 已经删掉（没有生产调用方）。
   - `Record.LastMessageAt`：最后一次**用户发消息**。只由 `NoteMessage` 推进
     （`ws.go` 的 prompt 分支、`bots_api.go` 的 IM 投递、`schedules_api.go` 的定时投递，
     统一经 `noteConversationMessage` 推 `conversation.activity`），且只前进不后退。

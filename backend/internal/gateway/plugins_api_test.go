@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"ccweb/backend/internal/plugin"
+	"codexui/backend/internal/plugin"
 )
 
 // fakeClaude 写一个假 claude：把参数记到 log，按参数分支输出 JSON。
