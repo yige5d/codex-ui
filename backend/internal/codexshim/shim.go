@@ -60,6 +60,7 @@ type options struct {
 	resumeID       string
 	cwd            string
 	model          string
+	effort         string
 	permissionMode string
 	fork           bool
 }
@@ -87,6 +88,11 @@ func parseArgs(args []string) options {
 		case "--model":
 			if v, ok := get(i, "--model"); ok {
 				o.model = v
+				i++
+			}
+		case "--effort":
+			if v, ok := get(i, "--effort"); ok {
+				o.effort = v
 				i++
 			}
 		case "--permission-mode":
@@ -121,6 +127,7 @@ type shim struct {
 	turnStarted time.Time
 	lastUsage   tokenUsage
 	displayName string
+	uiProvider  bool
 
 	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
 	permMu      sync.Mutex
@@ -215,6 +222,11 @@ func (s *shim) run() error {
 	s.client = codex.NewClient(s.bin, s.home)
 	s.client.SetNotificationHandler(s.onNotification)
 	s.client.SetRequestHandler(s.onServerRequest)
+	// 界面上选中的提供商 / 模型（settings.Env 注入的 ANTHROPIC_*）→ Codex 的
+	// `-c` 覆盖：Codex 用 OpenAI Responses 协议，base_url 要带 /v1，密钥走 Bearer。
+	if args, used := s.applyUIProvider(); used {
+		s.client.SetAppServerArgs(args...)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	init, err := s.client.Start(ctx)
@@ -273,6 +285,10 @@ func (s *shim) openThread() error {
 			"cwd":            s.opt.cwd,
 			"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
 			"sandbox":        sandboxModeFor(s.opt.permissionMode),
+		}
+		if s.uiProvider && s.model != "" {
+			params["model"] = s.model
+			params["modelProvider"] = "ui"
 		}
 		if s.opt.fork {
 			raw, err := s.client.Request(ctx, "thread/fork", params)
@@ -555,12 +571,16 @@ func (s *shim) handleUser(text, uuid string) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	raw, err := s.client.Request(ctx, "turn/start", map[string]any{
+	turnParams := map[string]any{
 		"threadId":       s.threadID,
 		"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
 		"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
 		"sandboxPolicy":  sandboxPolicyFor(s.opt.permissionMode, s.opt.cwd),
-	})
+	}
+	if e := strings.TrimSpace(s.opt.effort); e != "" && e != "default" && e != "none" {
+		turnParams["effort"] = e
+	}
+	raw, err := s.client.Request(ctx, "turn/start", turnParams)
 	if err != nil {
 		s.emit(map[string]any{
 			"type": "system", "subtype": "error",
@@ -1244,4 +1264,45 @@ func sandboxPolicyFor(mode, cwd string) map[string]any {
 			"excludeSlashTmp":     false,
 		}
 	}
+}
+
+// applyUIProvider 把设置页选中的提供商/模型翻译成 Codex 的配置覆盖参数。
+//
+// settings.Env 给子进程注入的是 ANTHROPIC_BASE_URL（不带 /v1）、ANTHROPIC_MODEL、
+// 以及二选一的 ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN。Codex 走 OpenAI Responses，
+// base_url 需要带 /v1，密钥统一走 Authorization: Bearer（env_key）。没选提供商时
+// 返回 used=false，交回 config.toml 的默认配置。
+func (s *shim) applyUIProvider() ([]string, bool) {
+	base := strings.TrimSpace(os.Getenv("ANTHROPIC_BASE_URL"))
+	model := strings.TrimSpace(s.opt.model)
+	if model == "" {
+		model = strings.TrimSpace(os.Getenv("ANTHROPIC_MODEL"))
+	}
+	if base == "" || model == "" {
+		return nil, false
+	}
+	key := os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	if key == "" {
+		key = os.Getenv("ANTHROPIC_API_KEY")
+	}
+	if key != "" {
+		_ = os.Setenv("CODEXUI_PROVIDER_KEY", key)
+	}
+	base = strings.TrimRight(base, "/")
+	if !strings.HasSuffix(base, "/v1") {
+		base += "/v1"
+	}
+	s.model = model
+	s.uiProvider = true
+	args := []string{
+		"-c", fmt.Sprintf("model=%q", model),
+		"-c", `model_provider="ui"`,
+		"-c", `model_providers.ui.name="UI Provider"`,
+		"-c", fmt.Sprintf("model_providers.ui.base_url=%q", base),
+		"-c", `model_providers.ui.wire_api="responses"`,
+	}
+	if key != "" {
+		args = append(args, "-c", `model_providers.ui.env_key="CODEXUI_PROVIDER_KEY"`)
+	}
+	return args, true
 }

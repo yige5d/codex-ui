@@ -46,6 +46,8 @@ type Client struct {
 	onNotification func(method string, params json.RawMessage)
 	// onRequest 处理服务端发起的请求（审批等）；未设置时统一回 unsupported。
 	onRequest func(id json.RawMessage, method string, params json.RawMessage)
+	// appServerArgs 追加在 `app-server` 之后的启动参数（主要是 `-c key=value`）。
+	appServerArgs []string
 }
 
 type response struct {
@@ -93,6 +95,12 @@ func (c *Client) SetNotificationHandler(fn func(method string, params json.RawMe
 	c.onNotification = fn
 }
 
+// SetAppServerArgs 设置追加在 `app-server` 之后的启动参数（如 `-c key=value`）。
+// 必须在 Start 之前调用。
+func (c *Client) SetAppServerArgs(args ...string) {
+	c.appServerArgs = append([]string(nil), args...)
+}
+
 // SetRequestHandler 注册服务端请求回调。回调在独立 goroutine 里执行；调用方
 // 必须用 Respond / RespondError 回包，否则对端会一直等。
 func (c *Client) SetRequestHandler(fn func(id json.RawMessage, method string, params json.RawMessage)) {
@@ -126,7 +134,8 @@ func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
 			return out, fmt.Errorf("创建 CODEX_HOME 失败: %w", err)
 		}
 	}
-	cmd := exec.Command(c.bin, "app-server")
+	cmdArgs := append([]string{"app-server"}, c.appServerArgs...)
+	cmd := exec.Command(c.bin, cmdArgs...)
 	cmd.Env = append(os.Environ(), "CODEX_HOME="+c.home)
 	// 独立进程组：关闭时把 app-server 派生的子进程一并收掉。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
