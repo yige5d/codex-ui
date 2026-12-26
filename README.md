@@ -35,8 +35,9 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   `--allowedTools` 里的 `mcp__<server>__<tool>` 翻成 Codex 的 `approval_mode="approve"`。
 - **模型 / 提供商**：沿用「模型」页的提供商配置（base URL、密钥、模型、上下文窗口）与逐对话
   选择：shim 用 `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `ANTHROPIC_*KEY` 生成 Codex 的
-  `-c model_providers.ui.*` 覆盖（`wire_api=responses`，密钥认 Bearer 与 `x-api-key`；可用
-  `CODEXUI_CODEX_WIRE_API=chat` 切换）。未选提供商时回落到 `$CODEXUI_CODEX_HOME/config.toml`。
+  `-c model_providers.ui.*` 覆盖（`wire_api` 逐提供商可选 `responses` / `chat`，未设置时默认
+  `responses`；也可用全局 `CODEXUI_CODEX_WIRE_API=chat` 覆盖；密钥认 Bearer 与 `x-api-key`）。
+  未选提供商时回落到 `$CODEXUI_CODEX_HOME/config.toml`。
 - **权限**：Codex 原生两轴 —— Approval Policy（`untrusted` / `on-request` / `never`）×
   Sandbox Mode（`read-only` / `workspace-write` / `danger-full-access`），持久化为
   `codex:<approval>:<sandbox>`；旧的 Claude 档位名按映射表自动迁移。输入框工具条与
@@ -102,7 +103,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 | `CODEXUI_CODEX_HOME` | `$DATA_DIR/codex/home` | 传给 Codex 的 `CODEX_HOME`（config.toml、登录态、rollout、技能） |
 | `CODEXUI_CODEX_VERSIONS` | `$DATA_DIR/codex/versions` | 托管 Codex 版本目录 |
 | `CODEXUI_CODEX_BIN` | 空 | 显式指定 codex 二进制；空则用生效版本 |
-| `CODEXUI_CODEX_WIRE_API` | `responses` | 可选 `chat`（仅支持 `/v1/chat/completions` 的端点） |
+| `CODEXUI_CODEX_WIRE_API` | `responses` | 全局回退；模型页提供商可逐项选择 `responses` / `chat`（选中提供商的设置优先） |
 | `CODEXUI_CLAUDE_HOME` | `$DATA_DIR/claude` | 会话 shim 的 HOME；claude 格式转录落在这里 |
 | `CODEXUI_PROJECTS_ROOT` | `$HOME` | 首次启动默认授权的工作区根 |
 | `CODEXUI_SETTINGS_FILE` | `$DATA_DIR/settings.json` | 设置（提供商/密钥等，0600） |
@@ -141,8 +142,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
 - Codex 原生 Thread 列表 / 重命名 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
   分叉（`thread/fork`）未端到端验证。
-- 提供商 `wire_api` 只能通过全局 `CODEXUI_CODEX_WIRE_API` 选择，模型页暂无逐提供商开关；
-  没有 ChatGPT 登录 / 账户额度 UI（使用 API 端点与密钥）。
+- 没有 ChatGPT 登录 / 账户额度 UI（使用 API 端点与密钥）。
 - 部分前端文案 / 图标仍保留 Claude 时期的命名（如 `/api/claude/*` 路由、设置里少量说明）。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
 - 全量前端测试（`make test-frontend`）耗时较长；本轮只跑了受影响用例，需定期全量回归。

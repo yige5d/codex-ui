@@ -23,6 +23,12 @@ export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 /** 「默认」档：不向 API 声明推理等级，也是没有任何显式选择时的取值。 */
 export const EFFORT_DEFAULT = "";
 
+/** 归一化提供商的 wire_api：只保留 responses / chat，其余（含缺失/旧数据）回落空串。 */
+export function normalizeWireAPI(value: string | undefined): string {
+  const v = (value ?? "").trim().toLowerCase();
+  return v === "responses" || v === "chat" ? v : "";
+}
+
 export interface ProviderForm {
   /** 仅前端使用的稳定 key：新建时 id 还是空，不能拿 id 当 React key。 */
   uid: string;
@@ -34,6 +40,8 @@ export interface ProviderForm {
   apiKey: string;
   /** 这把密钥放进哪个请求头（x-api-key / bearer）。 */
   auth: AuthMethod;
+  /** Codex 侧协议（responses / chat）；空串 = 未设置（回落默认 responses）。 */
+  wireApi: string;
   clearKey: boolean;
   modelsPath: string;
   models: string[];
@@ -52,6 +60,8 @@ export interface ProviderPatch {
   api_key?: string;
   auth: AuthMethod;
   clear_key?: boolean;
+  /** 空串 = 清空（回落全局默认）；responses / chat。 */
+  wire_api: string;
   models_path: string;
   models: string[];
   model_meta: Record<string, ModelSpec>;
@@ -151,6 +161,7 @@ function fromPublic(p: PublicProvider): ProviderForm {
     baseUrl: p.base_url ?? "",
     apiKey: "",
     auth: p.auth ?? "x-api-key",
+    wireApi: normalizeWireAPI(p.wire_api),
     clearKey: false,
     modelsPath: p.models_path ?? "",
     models: [...(p.models ?? [])],
@@ -226,6 +237,8 @@ export function blankProvider(existing: ProviderForm[]): ProviderForm {
     apiKey: "",
     // 自定义中转默认 x-api-key（官方端点的行为）；预置会按各家端点覆盖。
     auth: "x-api-key",
+    // 默认不设置，沿用全局 CODEXUI_CODEX_WIRE_API / shim 默认 responses。
+    wireApi: "",
     clearKey: false,
     modelsPath: "",
     models: [],
@@ -246,6 +259,7 @@ export function buildProviderPatches(forms: ProviderForm[]): ProviderPatch[] {
       name: f.name.trim() || f.id.trim(),
       base_url: f.baseUrl.trim(),
       auth: f.auth === "bearer" ? "bearer" : "x-api-key",
+      wire_api: normalizeWireAPI(f.wireApi),
       models_path: f.modelsPath.trim(),
       models,
       model_meta,

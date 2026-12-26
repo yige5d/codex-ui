@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -27,6 +28,25 @@ const (
 	// 通过 ANTHROPIC_AUTH_TOKEN 得到它。
 	AuthBearer = "bearer"
 )
+
+// Wire API 档位：空串 = 不注入，沿用宿主环境 / shim 默认（responses）。
+const (
+	WireAPIResponses = "responses"
+	WireAPIChat      = "chat"
+)
+
+// NormalizeWireAPI 归一化并校验提供商的 wire_api。
+//
+// 空串表示「未设置」（跟随全局 CODEXUI_CODEX_WIRE_API / shim 默认 responses）；
+// 其余只接受 responses 与 chat。大小写不敏感，存盘统一小写。
+func NormalizeWireAPI(v string) (string, error) {
+	s := strings.ToLower(strings.TrimSpace(v))
+	switch s {
+	case "", WireAPIResponses, WireAPIChat:
+		return s, nil
+	}
+	return "", fmt.Errorf("settings: 未知的 wire_api %q（只支持 responses 或 chat）", strings.TrimSpace(v))
+}
 
 // NormalizeAuth 把认证方式收敛到两个合法值。
 //
@@ -78,6 +98,9 @@ type Provider struct {
 	// Auth 是这把密钥的发送方式，取 AuthXAPIKey（默认）或 AuthBearer。
 	// 空值按 AuthXAPIKey 处理，旧配置因此不需要写迁移开关。
 	Auth string `json:"auth,omitempty"`
+	// WireAPI 是 Codex 侧模型提供商使用的协议（responses / chat）；空表示沿用
+	// 宿主全局 CODEXUI_CODEX_WIRE_API / shim 默认 responses。
+	WireAPI string `json:"wire_api,omitempty"`
 	// LegacyAuthToken 只用于读旧配置：旧版把 Bearer 令牌单独存一份，加载时
 	// 由 migrateProviders 合并进 APIKey/Auth，再写盘就不再有这个键。
 	LegacyAuthToken string `json:"auth_token,omitempty"`
@@ -426,7 +449,9 @@ type PublicProvider struct {
 	APIKeySet    bool   `json:"api_key_set"`
 	APIKeyMasked string `json:"api_key_masked"`
 	// Auth 是这把密钥的发法（AuthXAPIKey / AuthBearer）。
-	Auth       string               `json:"auth"`
+	Auth string `json:"auth"`
+	// WireAPI 是该提供商使用的 Codex API 协议（responses / chat）；空 = 默认。
+	WireAPI    string               `json:"wire_api,omitempty"`
 	ModelsPath string               `json:"models_path"`
 	Models     []string             `json:"models"`
 	ModelMeta  map[string]ModelSpec `json:"model_meta"`
@@ -436,12 +461,15 @@ type PublicProvider struct {
 
 // ProviderPatch 是提交上来的提供商（密钥留空表示沿用已保存的）。
 type ProviderPatch struct {
-	ID         string               `json:"id"`
-	Name       string               `json:"name"`
-	BaseURL    string               `json:"base_url"`
-	APIKey     string               `json:"api_key"`
-	Auth       string               `json:"auth"`
-	ClearKey   bool                 `json:"clear_key"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	BaseURL  string `json:"base_url"`
+	APIKey   string `json:"api_key"`
+	Auth     string `json:"auth"`
+	ClearKey bool   `json:"clear_key"`
+	// WireAPI 用指针区分「没带这个字段」（nil = 沿用旧值，旧前端包）与显式清空
+	// （空串 = 回落全局默认）；其余只接受 responses / chat。
+	WireAPI    *string              `json:"wire_api"`
 	ModelsPath string               `json:"models_path"`
 	Models     []string             `json:"models"`
 	ModelMeta  map[string]ModelSpec `json:"model_meta"`

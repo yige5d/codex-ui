@@ -150,6 +150,76 @@ describe("模型页凭证输入框的自动填充", () => {
 
   // 「获取可用模型」从内联小面板改成弹窗（选择区要拿到整块高度，几十条目录在
   // 卡片里那条 max-h-52 里根本看不清），并用全选/取消全选。
+  // 逐提供商的 Codex wire_api：旧数据没有这个字段时按 Responses 展示，切到
+  // Chat Completions 后随补丁一起提交。
+  describe("API 协议 wire_api", () => {
+    it("旧提供商默认展示 Responses，切换 Chat Completions 后保存提交 wire_api", async () => {
+      const saveSettings = vi.fn(async () => true);
+      useAppStore.setState({
+        settings: {
+          providers: [
+            {
+              id: "gw",
+              name: "网关",
+              base_url: "https://gw.example",
+              models: ["m1"],
+              model_meta: {},
+            },
+          ],
+          selected: { provider: "gw", model: "m1", effort: "" },
+          permission_mode: "default",
+          locale: "zh",
+          font_size: 15,
+        } as never,
+        saveSettings: saveSettings as never,
+        settingsSaving: false,
+      });
+      await act(async () => {
+        render(<ModelsSettings />);
+      });
+      expect(screen.getByRole("button", { name: "API 协议" }).textContent).toContain("Responses");
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "API 协议" }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("option", { name: "Chat Completions" }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "保存" }));
+      });
+      expect(saveSettings).toHaveBeenCalledWith({
+        providers: [expect.objectContaining({ wire_api: "chat" })],
+      });
+    });
+
+    it("已保存的 wire_api=chat 回填为 Chat Completions", async () => {
+      useAppStore.setState({
+        settings: {
+          providers: [
+            {
+              id: "gw",
+              name: "网关",
+              base_url: "https://gw.example",
+              wire_api: "chat",
+              models: [],
+              model_meta: {},
+            },
+          ],
+          selected: { provider: "gw", model: "", effort: "" },
+          permission_mode: "default",
+          locale: "zh",
+          font_size: 15,
+        } as never,
+        settingsSaving: false,
+      });
+      await act(async () => {
+        render(<ModelsSettings />);
+      });
+      expect(screen.getByRole("button", { name: "API 协议" }).textContent).toContain("Chat Completions");
+    });
+  });
+
   describe("获取可用模型的弹窗", () => {
     const catalog = () =>
       new Response(

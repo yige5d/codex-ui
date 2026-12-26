@@ -35,6 +35,11 @@ func (v Settings) Env() []string {
 			}
 		}
 		out = append(out, "ANTHROPIC_MODEL="+model)
+		// 提供商单独选定的 Codex wire API（responses / chat）。空串不注入：保留宿主
+		// 全局 CODEXUI_CODEX_WIRE_API 或 shim 默认 responses。
+		if wire := strings.TrimSpace(p.WireAPI); wire != "" {
+			out = append(out, "CODEXUI_CODEX_WIRE_API="+wire)
+		}
 		// 子代理模型：只对「没有在定义里写死 model」的子代理生效。
 		// 解析优先级（CLI v2.1.251 起）是 调用参数 > 定义里的 model > 本变量 >
 		// 主对话模型，所以它是默认值而不是强制值；要强制得再加

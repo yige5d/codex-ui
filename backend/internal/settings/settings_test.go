@@ -643,6 +643,78 @@ func TestSubagentModelDanglingHealedOnOpen(t *testing.T) {
 	}
 }
 
+// 逐提供商 wire_api：注入 CODEXUI_CODEX_WIRE_API；空串回落全局默认；
+// 旧前端包不带字段时沿用旧值；非法值报错且不落盘。
+func TestWireAPIEnvAndMerge(t *testing.T) {
+	s, path := openTemp(t)
+	if env := strings.Join(Settings{}.Env(), ","); strings.Contains(env, "CODEXUI_CODEX_WIRE_API") {
+		t.Fatalf("未设置 wire_api 却注入了变量: %v", env)
+	}
+
+	providers := []ProviderPatch{{
+		ID: "gw", BaseURL: "https://gw.example/anthropic", APIKey: "k",
+		Models: []string{"m1", "m2"}, WireAPI: strPtr(" CHAT "),
+	}}
+	if _, err := s.Apply(Patch{
+		Providers: &providers,
+		Selected:  &Selection{Provider: "gw", Model: "m1"},
+	}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Get().Providers[0].WireAPI; got != "chat" {
+		t.Fatalf("重开后 WireAPI = %q", got)
+	}
+	if got := reopened.Public().Providers[0].WireAPI; got != "chat" {
+		t.Fatalf("Public 里 WireAPI = %q", got)
+	}
+	if env := strings.Join(reopened.Get().Env(), ","); !strings.Contains(env, "CODEXUI_CODEX_WIRE_API=chat") {
+		t.Fatalf("缺少 CODEXUI_CODEX_WIRE_API: %v", env)
+	}
+
+	// 旧前端包（不带 wire_api）只改模型列表时不能抹掉已选值，models 也要保留。
+	legacy := []ProviderPatch{{ID: "gw", BaseURL: "https://gw.example/anthropic", Models: []string{"m1", "m2"}}}
+	if _, err := s.Apply(Patch{Providers: &legacy}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := s.Get().Providers[0]; got.WireAPI != "chat" || len(got.Models) != 2 {
+		t.Fatalf("旧前端保存后应沿用 WireAPI 与 models，实际 %+v", got)
+	}
+
+	// 显式 responses 会覆盖全局值。
+	explicit := []ProviderPatch{{ID: "gw", BaseURL: "https://gw.example/anthropic", Models: []string{"m1", "m2"}, WireAPI: strPtr("responses")}}
+	if _, err := s.Apply(Patch{Providers: &explicit}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if env := strings.Join(s.Get().Env(), ","); !strings.Contains(env, "CODEXUI_CODEX_WIRE_API=responses") {
+		t.Fatalf("缺少 CODEXUI_CODEX_WIRE_API=responses: %v", env)
+	}
+
+	// 显式空串清空 → 不再注入（保留宿主 env / shim 默认）。
+	cleared := []ProviderPatch{{ID: "gw", BaseURL: "https://gw.example/anthropic", Models: []string{"m1", "m2"}, WireAPI: strPtr("")}}
+	if _, err := s.Apply(Patch{Providers: &cleared}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := s.Get().Providers[0].WireAPI; got != "" {
+		t.Fatalf("显式清空后 WireAPI = %q", got)
+	}
+	if env := strings.Join(s.Get().Env(), ","); strings.Contains(env, "CODEXUI_CODEX_WIRE_API") {
+		t.Fatalf("清空后仍注入了变量: %v", env)
+	}
+
+	// 非法值返回错误，旧配置不变。
+	bad := []ProviderPatch{{ID: "gw", BaseURL: "https://gw.example/anthropic", Models: []string{"m1", "m2"}, WireAPI: strPtr("grpc")}}
+	if _, err := s.Apply(Patch{Providers: &bad}); err == nil {
+		t.Fatal("非法 wire_api 应报错")
+	}
+	if env := strings.Join(s.Get().Env(), ","); strings.Contains(env, "CODEXUI_CODEX_WIRE_API") {
+		t.Fatalf("非法值不应生效: %v", env)
+	}
+}
+
 func TestModelMetaAndEffort(t *testing.T) {
 	s, _ := openTemp(t)
 	if _, err := s.Apply(Patch{

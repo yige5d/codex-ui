@@ -59,6 +59,15 @@ describe("formsFromSettings", () => {
     expect(formsFromSettings(withSub)[0].subagentModel).toBe("cn:qwen");
   });
 
+  it("回填 wire_api；旧数据不带字段时为空串（界面按 responses 展示）", () => {
+    expect(formsFromSettings(sample)[0].wireApi).toBe("");
+    const withWire: PublicSettings = {
+      ...sample,
+      providers: [{ ...sample.providers[0], wire_api: "chat" }],
+    };
+    expect(formsFromSettings(withWire)[0].wireApi).toBe("chat");
+  });
+
   it("null 返回空数组", () => {
     expect(formsFromSettings(null)).toEqual([]);
   });
@@ -125,6 +134,14 @@ describe("buildProviderPatches", () => {
   it("模型列表为空也提交（允许全部移除）", () => {
     const f = { ...formsFromSettings(sample)[0], models: [] };
     expect(buildProviderPatches([f])[0].models).toEqual([]);
+  });
+
+  it("wire_api 随补丁一起提交，非法值回落空串", () => {
+    expect(buildProviderPatches([formsFromSettings(sample)[0]])[0].wire_api).toBe("");
+    const chat = { ...formsFromSettings(sample)[0], wireApi: "chat" };
+    expect(buildProviderPatches([chat])[0].wire_api).toBe("chat");
+    const bad = { ...formsFromSettings(sample)[0], wireApi: "grpc" };
+    expect(buildProviderPatches([bad])[0].wire_api).toBe("");
   });
 });
 

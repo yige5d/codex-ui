@@ -476,6 +476,7 @@ function ProviderCard({
         apiKey: "",
         // 切回自定义 = 回到默认（x-api-key），不带着上一家的认证方式走。
         auth: "x-api-key",
+        wireApi: "",
         clearKey: false,
         modelsPath: "",
         models: [],
@@ -485,6 +486,8 @@ function ProviderCard({
     }
     onChange({
       ...presetFormFields(chosen, existingIds),
+      // 预置可声明自己的协议；没写就回到默认（空串 → Responses）。
+      wireApi: chosen.wireApi ?? "",
       // 换预置就换端点，旧的密钥不应继续挂在新提供商上。
       apiKey: "",
       clearKey: false,
@@ -618,6 +621,27 @@ function ProviderCard({
             {t("密钥只填这一处；它放进哪个请求头由下方「认证方式」决定。", "One key, one field; the auth method below decides which request header carries it.")}
           </p>
         </label>
+
+        <div className="block">
+          <span className="block text-[10.5px] text-faint">{t("API 协议", "API protocol")}</span>
+          <Select
+            className="mt-0.5"
+            ariaLabel={t("API 协议", "API protocol")}
+            value={provider.wireApi === "chat" ? "chat" : "responses"}
+            onChange={(v) => onChange({ wireApi: v === "chat" ? "chat" : "responses" })}
+            options={[
+              { value: "responses", label: t("Responses API（默认）", "Responses API (default)") },
+              { value: "chat", label: "Chat Completions" },
+            ]}
+            menuWidth={320}
+          />
+          <p className="mt-1 text-[10px] leading-relaxed text-faint">
+            {t(
+              "Codex 侧使用的请求协议；端点只支持 /v1/chat/completions 时改选 Chat Completions。修改后对新建或重启的会话生效。",
+              "Request protocol used on the Codex side; pick Chat Completions when the endpoint only supports /v1/chat/completions. Applies to new or restarted sessions.",
+            )}
+          </p>
+        </div>
 
         {/* 折叠开关用箭头报状态，不靠下划线暗示可点：文案固定成「高级设置（认证方式）」，
             展开/收起由 `aria-expanded` 与箭头朝向表达，读屏和肉眼看到的是同一件事。 */}

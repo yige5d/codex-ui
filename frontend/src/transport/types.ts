@@ -566,6 +566,8 @@ export interface PublicProvider {
   api_key_masked: string;
   /** 密钥的发送方式：x-api-key（默认）或 bearer。老后端不返回时按 x-api-key 处理。 */
   auth?: AuthMethod;
+  /** Codex 侧使用的协议（responses / chat）；空或缺失时按 responses 处理。 */
+  wire_api?: string;
   models_path: string;
   models: string[];
   /** 按模型 ID 的元数据；老后端可能不返回。 */

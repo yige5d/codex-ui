@@ -369,11 +369,28 @@ func mergeProviders(old []Provider, in []ProviderPatch) ([]Provider, error) {
 		if patch.SubagentModel != nil {
 			subagentModel = strings.TrimSpace(*patch.SubagentModel)
 		}
+		// wire_api 与子代理模型同一语义：nil = 旧前端没带字段、沿用旧值；
+		// 空串 = 显式清空、回落全局默认；其余只接受 responses / chat，非法值直接报错。
+		wireAPI := prev.WireAPI
+		if patch.WireAPI != nil {
+			normalized, err := NormalizeWireAPI(*patch.WireAPI)
+			if err != nil {
+				return nil, err
+			}
+			wireAPI = normalized
+		} else if wireAPI != "" {
+			normalized, err := NormalizeWireAPI(wireAPI)
+			if err != nil {
+				return nil, err
+			}
+			wireAPI = normalized
+		}
 		p := Provider{
 			ID:            id,
 			Name:          strings.TrimSpace(patch.Name),
 			BaseURL:       strings.TrimRight(strings.TrimSpace(patch.BaseURL), "/"),
 			Auth:          auth,
+			WireAPI:       wireAPI,
 			ModelsPath:    strings.TrimSpace(patch.ModelsPath),
 			Models:        models,
 			ModelMeta:     normalizeModelMeta(models, patch.ModelMeta),

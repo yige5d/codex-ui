@@ -154,6 +154,12 @@ func normalizePreferences(v *Settings) {
 		if p.SubagentModel != "" && !containsString(p.Models, p.SubagentModel) {
 			p.SubagentModel = ""
 		}
+		// 手改配置留下的非法 wire_api 清空（回落全局默认），避免把它原样交给子进程。
+		if normalized, err := NormalizeWireAPI(p.WireAPI); err != nil {
+			p.WireAPI = ""
+		} else {
+			p.WireAPI = normalized
+		}
 	}
 	// 生图模型同理：提供商/模型被删掉之后留下悬空引用，MCP 子进程只会报找不到。
 	v.ImageGen = normalizeImageGen(*v, v.ImageGen)
@@ -601,6 +607,7 @@ func (s *Store) Public() Public {
 			APIKeySet:     p.APIKey != "",
 			APIKeyMasked:  Mask(p.APIKey),
 			Auth:          NormalizeAuth(p.Auth),
+			WireAPI:       p.WireAPI,
 			ModelsPath:    p.ModelsPath,
 			Models:        models,
 			ModelMeta:     meta,

@@ -54,6 +54,8 @@ export interface ProviderPreset {
    * 缺省 = `x-api-key`（官方端点）。选中预置时会写进提供商的「认证方式」。
    */
   auth?: "bearer";
+  /** 该端点的默认 Codex wire API；缺省按 responses。 */
+  wireApi?: "responses" | "chat";
   note?: string;
   models: ProviderPresetModel[];
 }
