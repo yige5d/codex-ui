@@ -44,9 +44,15 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   「设置 → 通用 → 默认权限」都可选这两轴。
 - **协议映射**：除文本 / 思考 / 命令 / 文件改动 / MCP 工具外，还映射了模型提问
   （`item/tool/requestUserInput` → 提问卡片）、额外权限申请、旧版审批协议、原生 webSearch
-  与 plan 条目；`/compact` 转 `thread/compact/start`、`/goal` 转 `thread/goal/*`，
-  `/context` / `/usage` 用 Codex 的 tokenUsage 在本地生成摘要；同一提供商内切换模型会
-  作为下一轮 `turn/start` 的 override 生效，无需重启会话。
+  与 plan 条目、标准 MCP `form` 表单（含布尔/数字/枚举/多选）；`/compact` 转
+  `thread/compact/start`、`/goal` 转 `thread/goal/*`，`/context` / `/usage` 用 Codex 的
+  tokenUsage 在本地生成摘要；同一提供商内切换模型会作为下一轮 `turn/start` 的 override
+  生效，无需重启会话。会话重命名 / 归档也会尽力同步到 Codex Thread（`thread/name/set`、
+  `thread/archive|unarchive`）。
+- **官方账号**：模型页提供 ChatGPT 设备码登录（`account/login/start` 的
+  `chatgptDeviceCode`，远程浏览器输入一次性码即可）、账号状态、额度概要（`account/rateLimits/read`）
+  与登出；仅在未选择第三方提供商、使用默认 Codex 配置时生效。
+- **托管工作树**：Git 面板 / 新对话的托管工作树统一建在 `<主仓>/.codex/worktrees/`。
 - **实时输出与用量**：命令执行输出增量（`item/commandExecution/outputDelta`）与 MCP 进度
   实时更新到工具卡片；Codex 每次请求的 tokenUsage 折成 claude 的 usage 帧与只带 usage 的
   转录行，实时与刷新后的会话用量/上下文占用由 host 投影正确重建（含 `modelContextWindow`）。
@@ -132,21 +138,21 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 
 ## 已知限制 / 待办
 
-- 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）与定时任务 / BOT 投递尚未逐项用 Codex 会话回归。
+- 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）、MCP、设置、技能、自动化任务、BOT 与历史回放已做浏览器回归；定时任务 / BOT 的实际投递到 Codex 会话仍待专项端到端验证。
 - 审批支持「允许 / 拒绝 / 本会话始终允许」；Codex 的网络策略修订与拒绝理由回传未映射；
   审批回包不能替换输入，所以界面不再提供「编辑后运行」。
 - 文件补丁流（`patchUpdated`）尚未实时渲染（完成时一次给出）；工具输出过长时会被 Codex 截断。
 - `/context` 只能报总占用（Codex 不提供按系统提示 / 工具 / 技能的归因）；`/usage` 不含费用与额度；
   内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；音频附件未映射）。
 - 标准 MCP `form` elicitation 已映射到提问卡片（带类型/枚举/多选；`url` 与 `openai/form` 仍自动拒绝并提示）；MCP OAuth 采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），官方连接器的授权/登出走 `codex mcp login/logout` 子进程；MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
-- Codex 原生 Thread 列表 / 归档未与侧栏同步（侧栏来自 shim 写的 claude 格式转录）；
-  分叉已映射到 `thread/fork`，但 Codex 只支持整条 thread 或按 turnId 截断，
-  「从某条回复分叉」目前会复制整条 thread 上下文。
+- 侧栏列表仍来自 shim 写的 claude 格式转录：Codex 侧的重命名 / 归档已单向同步过去，
+  但外部 Codex CLI 创建的 Thread 不会自动导入侧栏；分叉已映射到 `thread/fork`，但
+  Codex 只支持整条 thread 或按 turnId 截断，「从某条回复分叉」目前会复制整条 thread 上下文。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
-- 部分前端文案 / 图标仍保留 Claude 时期的命名（如 `/api/claude/*` 路由、设置里少量说明）。
+- 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
 - 全量前端测试（`make test-frontend`，317 个文件约 9–12 分钟）：最近一次全量 317 个文件 / 4451 条用例全部通过；改动后仍需定期全量回归。
-- 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）；共享 daemon 方案待评估。
+- 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。共享 daemon 已评估：技术上可行（WS-over-unix、per-thread config 可隔离 provider/密钥），但需重写 shim 传输层与配置模型、增加审批按 threadId 过滤、处理 daemon 托管包（约 417MB）与 updater/生命周期，短期保持每会话 app-server，后续如要多会话降内存再立项。
 
 ## 许可证与致谢
 
