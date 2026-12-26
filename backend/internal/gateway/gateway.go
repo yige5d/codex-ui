@@ -375,6 +375,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	s.mux.HandleFunc("GET /api/info", s.authed(s.handleInfo))
 	s.mux.HandleFunc("GET /api/codex/status", s.authed(s.handleCodexStatus))
+	// Codex 官方账号（ChatGPT 设备码登录）：远程 NAS 浏览器把验证地址在新标签页打开、
+	// 输入一次性码即可，不需要本机回调；凭据由 app-server 保存在 CODEX_HOME。
+	s.mux.HandleFunc("GET /api/codex/account", s.authed(s.handleCodexAccount))
+	s.mux.HandleFunc("POST /api/codex/account/login", s.authed(s.handleCodexAccountLogin))
+	s.mux.HandleFunc("POST /api/codex/account/cancel", s.authed(s.handleCodexAccountCancel))
+	s.mux.HandleFunc("POST /api/codex/account/logout", s.authed(s.handleCodexAccountLogout))
 	s.mux.HandleFunc("GET /api/sessions", s.authed(s.handleListSessions))
 	s.mux.HandleFunc("POST /api/session", s.authed(s.handleCreateSession))
 	s.mux.HandleFunc("POST /api/session/ensure", s.authed(s.handleEnsureSession))

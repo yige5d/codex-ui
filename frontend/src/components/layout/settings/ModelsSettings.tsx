@@ -12,7 +12,9 @@ import {
   parseCapacity,
   type ProviderForm,
 } from "../../../lib/providerForm";
-import type { AuthMethod, GatewayModel, ModelSpec, ProbeResult } from "../../../transport/types";
+import type { AuthMethod, CodexAccountStatus, CodexDeviceLogin, GatewayModel, ModelSpec, ProbeResult } from "../../../transport/types";
+import { apiFetch } from "../../../lib/runtime";
+import { errText } from "../../../lib/errors";
 import { formatTokens } from "../../../lib/usage";
 import { PROVIDER_PRESETS, findProviderPreset, presetFormFields, presetModels } from "../../../lib/providerCatalog";
 import type { ProviderPreset } from "../../../lib/providerCatalog";
@@ -151,6 +153,8 @@ export function ModelsSettings({
             )}
           </p>
 
+          <CodexAccountSection />
+
           {forms.length === 0 && (
             <div className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center">
               <p className="text-[12.5px] font-medium text-ink">{t("还没有提供商", "No providers yet")}</p>
@@ -213,6 +217,403 @@ export function ModelsSettings({
         </div>
       </div>
     </PageShell>
+  );
+}
+
+
+/** 设备码登录轮询间隔与超时：5 分钟后设备码基本已过期，停止轮询提示重来。 */
+const CODEX_LOGIN_POLL_MS = 2000;
+const CODEX_LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function strField(v: unknown, key: string): string {
+  if (!isRecord(v)) return "";
+  const raw = v[key];
+  return typeof raw === "string" ? raw : "";
+}
+
+function normalizeCodexAccount(v: unknown): CodexAccountStatus {
+  const obj = isRecord(v) ? v : {};
+  return {
+    account: isRecord(obj.account) ? obj.account : null,
+    user_id: typeof obj.user_id === "string" ? obj.user_id : null,
+    requires_openai_auth: obj.requires_openai_auth === true,
+    rate_limits: obj.rate_limits,
+  };
+}
+
+interface CodexRateWindow {
+  kind: "primary" | "secondary";
+  usedPercent: number;
+  windowDurationMins: number | null;
+  resetsAt: number | null;
+}
+
+interface CodexRateBucket {
+  id: string;
+  label: string;
+  windows: CodexRateWindow[];
+}
+
+function parseRateWindow(v: unknown): Omit<CodexRateWindow, "kind"> | null {
+  if (!isRecord(v)) return null;
+  const used = v.usedPercent;
+  if (typeof used !== "number" || !Number.isFinite(used)) return null;
+  const mins = v.windowDurationMins;
+  const resets = v.resetsAt;
+  return {
+    usedPercent: used,
+    windowDurationMins: typeof mins === "number" && Number.isFinite(mins) ? mins : null,
+    resetsAt: typeof resets === "number" && Number.isFinite(resets) ? resets : null,
+  };
+}
+
+/**
+ * 从 account/rateLimits/read 的原始响应里挑出可读的额度窗口。
+ *
+ * 响应结构随 app-server 版本会演进（rateLimits / rateLimitsByLimitId 两种视图），
+ * 这里只认明确存在的 primary/secondary 窗口，认不出就返回空数组（界面不显示），
+ * 不猜其它字段。
+ */
+function parseRateBuckets(rateLimits: unknown): CodexRateBucket[] {
+  if (!isRecord(rateLimits)) return [];
+  const buckets: CodexRateBucket[] = [];
+  const pushSnapshot = (id: string, snapshot: unknown) => {
+    if (!isRecord(snapshot)) return;
+    const windows: CodexRateWindow[] = [];
+    for (const kind of ["primary", "secondary"] as const) {
+      const w = parseRateWindow(snapshot[kind]);
+      if (w) windows.push({ kind, ...w });
+    }
+    if (windows.length === 0) return;
+    const label = strField(snapshot, "limitName") || strField(snapshot, "limitId") || id;
+    buckets.push({ id, label, windows });
+  };
+  const byId = rateLimits.rateLimitsByLimitId;
+  if (isRecord(byId)) {
+    for (const [id, snapshot] of Object.entries(byId)) pushSnapshot(id, snapshot);
+  }
+  // 只有分桶视图为空/缺失时才退回单桶视图，避免同一个窗口显示两遍。
+  if (buckets.length === 0) pushSnapshot("", rateLimits.rateLimits);
+  return buckets;
+}
+
+function formatRateReset(v: number): string {
+  // app-server 的 resetsAt 是 Unix 秒；兼容一下毫秒值，避免显示成 1970 年。
+  const d = new Date(v > 1e12 ? v : v * 1000);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString();
+}
+
+/**
+ * 「Codex 官方账号（可选）」区块：设备码登录 / 状态 / 登出 / 额度概要。
+ *
+ * 设备码流程不依赖本机回调，远程 NAS 浏览器把验证链接在新标签页打开、输入一次性码即可。
+ * 凭据由 app-server 存在 CODEX_HOME；这里不改任何第三方提供商配置。
+ */
+function CodexAccountSection() {
+  const t = useT();
+  const [status, setStatus] = useState<CodexAccountStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [login, setLogin] = useState<CodexDeviceLogin | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"" | "login" | "cancel" | "logout">("");
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const refreshAccount = async (): Promise<CodexAccountStatus | null> => {
+    try {
+      const raw = await apiFetch<unknown>("/api/codex/account");
+      if (!mounted.current) return null;
+      const next = normalizeCodexAccount(raw);
+      setStatus(next);
+      setError(null);
+      return next;
+    } catch (e) {
+      if (!mounted.current) return null;
+      setError(errText(e));
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    void (async () => {
+      await refreshAccount();
+      if (mounted.current) setLoading(false);
+    })();
+    // 只在挂载时读一次；之后由登录轮询/登出刷新。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 设备码登录期间每 2 秒轮询账号状态，直到拿到 account、满 5 分钟或卸载。
+  useEffect(() => {
+    if (!login) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const startedAt = Date.now();
+    const tick = async () => {
+      try {
+        const raw = await apiFetch<unknown>("/api/codex/account");
+        if (cancelled) return;
+        const next = normalizeCodexAccount(raw);
+        if (next.account) {
+          setStatus(next);
+          setError(null);
+          setLogin(null);
+          setLoginError(null);
+          return;
+        }
+      } catch {
+        // 轮询期间的临时失败不打断等待；超时后统一提示重来。
+      }
+      if (cancelled) return;
+      if (Date.now() - startedAt >= CODEX_LOGIN_TIMEOUT_MS) {
+        setLoginError(t("等待授权超时，请重新发起登录。", "Authorization timed out; start the login again."));
+        setLogin(null);
+        return;
+      }
+      timer = window.setTimeout(() => void tick(), CODEX_LOGIN_POLL_MS);
+    };
+    timer = window.setTimeout(() => void tick(), CODEX_LOGIN_POLL_MS);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+    // 只在设备码流程开始/结束时重启轮询。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [login]);
+
+  const startLogin = async () => {
+    setBusy("login");
+    setLoginError(null);
+    setError(null);
+    try {
+      const res = await apiFetch<CodexDeviceLogin>("/api/codex/account/login", { method: "POST" });
+      if (!mounted.current) return;
+      if (!res || !res.login_id || !res.verification_url || !res.user_code) {
+        throw new Error(t("后端未返回完整的设备码信息", "The server did not return complete device code details"));
+      }
+      setLogin({
+        login_id: res.login_id,
+        verification_url: res.verification_url,
+        user_code: res.user_code,
+      });
+    } catch (e) {
+      if (!mounted.current) return;
+      setLoginError(errText(e));
+    } finally {
+      if (mounted.current) setBusy("");
+    }
+  };
+
+  const cancelLogin = async () => {
+    if (!login) return;
+    const loginId = login.login_id;
+    setBusy("cancel");
+    setLoginError(null);
+    try {
+      await apiFetch<{ ok?: boolean }>("/api/codex/account/cancel", {
+        method: "POST",
+        body: JSON.stringify({ login_id: loginId }),
+      });
+      if (!mounted.current) return;
+      setLogin(null);
+    } catch (e) {
+      if (!mounted.current) return;
+      setLoginError(errText(e));
+    } finally {
+      if (mounted.current) setBusy("");
+    }
+  };
+
+  const logout = async () => {
+    const ok = await askConfirm({
+      title: t("退出 Codex 官方账号", "Sign out of Codex"),
+      message: t(
+        "退出后 CODEX_HOME 中保存的 ChatGPT 凭据会被移除，需要重新登录。继续？",
+        "Signing out removes the ChatGPT credentials stored in CODEX_HOME; you will need to sign in again. Continue?",
+      ),
+      danger: true,
+      confirmText: t("退出登录", "Sign out"),
+    });
+    if (!ok) return;
+    setBusy("logout");
+    setLoginError(null);
+    setError(null);
+    try {
+      await apiFetch<{ ok?: boolean }>("/api/codex/account/logout", { method: "POST" });
+      if (!mounted.current) return;
+      // 先本地清掉登录态，刷新失败时也不会继续显示已登录。
+      setStatus({ account: null, user_id: null, requires_openai_auth: true });
+      await refreshAccount();
+    } catch (e) {
+      if (!mounted.current) return;
+      setError(errText(e));
+    } finally {
+      if (mounted.current) setBusy("");
+    }
+  };
+
+  const account = status?.account ?? null;
+  const accountType = strField(account, "type");
+  const email = strField(account, "email");
+  const plan = strField(account, "planType");
+  const workspace = strField(account, "workspaceName");
+  const accountLabel =
+    accountType === "chatgpt"
+      ? t("ChatGPT 账号", "ChatGPT account")
+      : accountType === "apiKey"
+        ? t("API Key 账号", "API key account")
+        : accountType || t("已登录", "Signed in");
+  const rateBuckets = parseRateBuckets(status?.rate_limits);
+  const verificationHref = login && /^https?:\/\//i.test(login.verification_url) ? login.verification_url : undefined;
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-canvas">
+      <div className="flex items-center gap-2 border-b border-line bg-panel/50 px-3 py-2.5">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
+          {t("Codex 官方账号（可选）", "Codex account (optional)")}
+        </span>
+        {account && (
+          <span className="shrink-0 rounded-full border border-ok/40 bg-ok/10 px-2 py-0.5 text-[10px] text-ok">
+            {t("已登录", "Signed in")}
+          </span>
+        )}
+      </div>
+      <div className="space-y-2.5 px-3 py-3">
+        <p className="text-[10.5px] leading-relaxed text-muted">
+          {t(
+            "可以使用 ChatGPT 官方账号（设备码登录，远程 NAS 浏览器可用、无需本机回调），凭据保存在 CODEX_HOME。官方账号只在未选择第三方提供商或使用默认 Codex 配置时生效；这里不会自动改动下方配置的第三方提供商。",
+            "You can sign in with a ChatGPT account via device-code login (works from a remote NAS browser, no local callback needed); credentials are stored in CODEX_HOME. The official account applies only when no third-party provider is selected or default Codex configuration is used; third-party providers configured below are not changed automatically.",
+          )}
+        </p>
+
+        {error && (
+          <p className="break-words rounded-lg bg-rose-50 px-3 py-2 text-[11px] leading-relaxed text-danger dark:bg-rose-950/30">
+            {t("Codex 账号：", "Codex account: ")}
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <p className="text-[11px] text-muted">{t("正在读取 Codex 账号状态…", "Loading Codex account status…")}</p>
+        ) : account ? (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-2">
+              <span className="rounded bg-panel-strong px-2 py-0.5 text-[10.5px] font-medium text-ink">{accountLabel}</span>
+              {email && <span className="break-all font-mono text-[11px]">{email}</span>}
+              {plan && (
+                <span className="text-[10.5px] text-muted">
+                  {t("计划：", "Plan: ")}
+                  {plan}
+                </span>
+              )}
+              {workspace && (
+                <span className="text-[10.5px] text-muted">
+                  {t("工作区：", "Workspace: ")}
+                  {workspace}
+                </span>
+              )}
+            </div>
+
+            {rateBuckets.length > 0 && (
+              <div className="rounded-lg border border-line bg-panel/40 px-3 py-2">
+                <div className="text-[10.5px] font-medium text-muted">{t("额度概要", "Rate limits")}</div>
+                <ul className="mt-1 space-y-1">
+                  {rateBuckets.map((bucket, i) => (
+                    <li key={`${bucket.id}-${i}`} className="text-[10.5px] leading-relaxed text-ink-2">
+                      {bucket.label && <span className="font-medium text-ink">{bucket.label}</span>}
+                      {bucket.windows.map((w) => (
+                        <span key={w.kind} className="block">
+                          {w.kind === "primary" ? t("主窗口", "Primary") : t("次窗口", "Secondary")}
+                          {" · "}
+                          {t(`已用 ${Math.round(w.usedPercent)}%`, `${Math.round(w.usedPercent)}% used`)}
+                          {w.windowDurationMins != null
+                            ? ` · ${
+                                w.windowDurationMins > 0 && w.windowDurationMins % 60 === 0
+                                  ? t(`${w.windowDurationMins / 60} 小时`, `${w.windowDurationMins / 60} h`)
+                                  : t(`${w.windowDurationMins} 分钟`, `${w.windowDurationMins} min`)
+                              }`
+                            : ""}
+                          {w.resetsAt != null
+                            ? ` · ${t("重置", "resets")} ${formatRateReset(w.resetsAt)}`
+                            : ""}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void logout()} disabled={busy !== ""}>
+                {busy === "logout" ? t("正在退出…", "Signing out…") : t("退出登录", "Sign out")}
+              </Button>
+            </div>
+          </div>
+        ) : login ? (
+          <div className="space-y-2 rounded-lg border border-line bg-panel/40 p-3">
+            <p className="text-[11px] font-medium text-ink">{t("使用 ChatGPT 登录", "Sign in with ChatGPT")}</p>
+            <p className="text-[10.5px] leading-relaxed text-muted">
+              {t("打开下面的链接并输入一次性验证码：", "Open the link below and enter the one-time code:")}
+            </p>
+            {verificationHref ? (
+              <a
+                href={verificationHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block break-all text-[11.5px] font-medium text-brand underline underline-offset-2"
+              >
+                {login.verification_url}
+              </a>
+            ) : (
+              <span className="block break-all font-mono text-[11.5px] text-ink">{login.verification_url}</span>
+            )}
+            <div
+              className="rounded-lg border border-line-strong bg-canvas px-3 py-2 text-center font-mono text-[22px] font-semibold tracking-[0.18em] text-ink"
+              aria-label={t("设备码", "Device code")}
+            >
+              {login.user_code}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10.5px] text-muted">{t("正在等待授权…", "Waiting for authorization…")}</span>
+              <Button variant="ghost" size="sm" onClick={() => void cancelLogin()} disabled={busy !== ""}>
+                {busy === "cancel" ? t("取消中…", "Cancelling…") : t("取消", "Cancel")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-[11px] leading-relaxed text-muted">
+              {t(
+                "未登录。可以使用官方 ChatGPT 账号（设备码登录），或继续在下方配置第三方提供商。",
+                "Not signed in. Use the official ChatGPT account (device-code login), or continue configuring a third-party provider below.",
+              )}
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => void startLogin()} disabled={busy !== ""}>
+              {busy === "login" ? t("正在获取设备码…", "Requesting device code…") : t("使用 ChatGPT 登录", "Sign in with ChatGPT")}
+            </Button>
+          </div>
+        )}
+
+        {loginError && (
+          <p className="break-words rounded-lg bg-rose-50 px-3 py-2 text-[11px] leading-relaxed text-danger dark:bg-rose-950/30">
+            {loginError}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

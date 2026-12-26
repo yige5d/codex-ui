@@ -3,6 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ModelsSettings } from "./ModelsSettings";
 import { useAppStore } from "../../../store/useAppStore";
 
+// 登出要二次确认；这里桩掉弹窗宿主（弹窗自己有 SystemDialogs.test.tsx）。
+const askConfirm = vi.fn();
+vi.mock("../../common/SystemDialogs", () => ({
+  askConfirm: (opts: unknown) => askConfirm(opts),
+}));
+
 // 模型页是左侧栏功能区的一整页视图（FeaturePage），所以这里直接渲染页面本体。
 //
 // 凭证类输入框（API 地址 / 密钥）必须在第一帧就带上忽略标记：
@@ -35,6 +41,8 @@ describe("模型页凭证输入框的自动填充", () => {
   // 落在 act 之外。
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    askConfirm.mockReset();
+    askConfirm.mockResolvedValue(true);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -723,5 +731,141 @@ describe("模型页凭证输入框的自动填充", () => {
     const classes = scroller.className.split(/\s+/);
     expect(classes).toContain("pr-4");
     expect(classes).toContain("md:pr-6");
+  });
+
+  describe("Codex 官方账号", () => {
+    const jsonRes = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+    it("已登录时显示账号信息与额度概要，退出登录后回到未登录", async () => {
+      let loggedIn = true;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.includes("/api/codex/account/logout") && method === "POST") {
+          loggedIn = false;
+          return jsonRes({ ok: true });
+        }
+        if (url.includes("/api/codex/account")) {
+          return jsonRes(
+            loggedIn
+              ? {
+                  account: { type: "chatgpt", email: "me@example.com", planType: "plus" },
+                  user_id: "user-1",
+                  requires_openai_auth: false,
+                  rate_limits: {
+                    rateLimits: {
+                      primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1796788840 },
+                      secondary: { usedPercent: 7, windowDurationMins: 10080, resetsAt: null },
+                    },
+                  },
+                }
+              : { account: null, user_id: null, requires_openai_auth: true },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await act(async () => {
+        render(<ModelsSettings />);
+      });
+      expect(await screen.findByText("me@example.com")).toBeInTheDocument();
+      expect(screen.getByText(/plus/)).toBeInTheDocument();
+      expect(screen.getByText(/已用 42%/)).toBeInTheDocument();
+      expect(screen.getByText(/主窗口/)).toBeInTheDocument();
+      expect(screen.getByText(/已用 7%/)).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
+      });
+      expect(askConfirm).toHaveBeenCalled();
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => String(url).includes("/api/codex/account/logout") && (init?.method ?? "GET") === "POST",
+        ),
+      ).toBe(true);
+      expect(await screen.findByRole("button", { name: "使用 ChatGPT 登录" })).toBeInTheDocument();
+    });
+
+    it("设备码登录显示验证链接与用户码，取消时提交 login_id", async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.includes("/api/codex/account/login") && method === "POST") {
+          return jsonRes({ login_id: "login-1", verification_url: "https://auth.example/device", user_code: "ABCD-EFGH" });
+        }
+        if (url.includes("/api/codex/account/cancel") && method === "POST") {
+          return jsonRes({ ok: true }, 202);
+        }
+        if (url.includes("/api/codex/account")) {
+          return jsonRes({ account: null, user_id: null, requires_openai_auth: true });
+        }
+        return new Response("{}", { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await act(async () => {
+        render(<ModelsSettings />);
+      });
+      const loginBtn = await screen.findByRole("button", { name: "使用 ChatGPT 登录" });
+      await act(async () => {
+        fireEvent.click(loginBtn);
+      });
+      expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+      const link = screen.getByRole("link", { name: "https://auth.example/device" });
+      expect(link).toHaveAttribute("href", "https://auth.example/device");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(screen.getByText("正在等待授权…")).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "取消" }));
+      });
+      const cancelCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/api/codex/account/cancel"));
+      expect(cancelCall).toBeTruthy();
+      expect(String(cancelCall?.[1]?.body)).toBe(JSON.stringify({ login_id: "login-1" }));
+      expect(await screen.findByRole("button", { name: "使用 ChatGPT 登录" })).toBeInTheDocument();
+      expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+    });
+
+    it("登录后轮询账号状态，拿到账号后显示已登录并停止等待", async () => {
+      vi.useFakeTimers();
+      try {
+        let loggedIn = false;
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            const method = (init?.method ?? "GET").toUpperCase();
+            if (url.includes("/api/codex/account/login") && method === "POST") {
+              return jsonRes({ login_id: "login-1", verification_url: "https://auth.example/device", user_code: "ABCD-EFGH" });
+            }
+            if (url.includes("/api/codex/account")) {
+              return jsonRes(
+                loggedIn
+                  ? { account: { type: "chatgpt", email: "poll@example.com" }, user_id: null, requires_openai_auth: false }
+                  : { account: null, user_id: null, requires_openai_auth: true },
+              );
+            }
+            return new Response("{}", { status: 200 });
+          }),
+        );
+        await act(async () => {
+          render(<ModelsSettings />);
+        });
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "使用 ChatGPT 登录" }));
+        });
+        expect(screen.getByText("ABCD-EFGH")).toBeInTheDocument();
+        loggedIn = true;
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2000);
+        });
+        expect(screen.getByText("poll@example.com")).toBeInTheDocument();
+        expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

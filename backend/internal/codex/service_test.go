@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -57,5 +58,44 @@ func TestPrepareForkThreadSkipsMissingOld(t *testing.T) {
 	}
 	if err := svc.PrepareForkThread(old, old, 0); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestParseDeviceLogin(t *testing.T) {
+	raw := json.RawMessage(`{"type":"chatgptDeviceCode","loginId":"login-1","verificationUrl":"https://auth.example/device","userCode":"ABCD-EFGH"}`)
+	got, err := parseDeviceLogin(raw)
+	if err != nil {
+		t.Fatalf("parseDeviceLogin: %v", err)
+	}
+	if got.loginID != "login-1" || got.verificationURL != "https://auth.example/device" || got.userCode != "ABCD-EFGH" {
+		t.Fatalf("parsed = %+v", got)
+	}
+}
+
+func TestParseDeviceLoginRejectsInvalid(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"wrong type", `{"type":"chatgpt","loginId":"l","verificationUrl":"https://x","userCode":"c"}`},
+		{"missing loginId", `{"type":"chatgptDeviceCode","verificationUrl":"https://x","userCode":"c"}`},
+		{"missing verificationUrl", `{"type":"chatgptDeviceCode","loginId":"l","userCode":"c"}`},
+		{"missing userCode", `{"type":"chatgptDeviceCode","loginId":"l","verificationUrl":"https://x"}`},
+		{"blank userCode", `{"type":"chatgptDeviceCode","loginId":"l","verificationUrl":"https://x","userCode":"   "}`},
+		{"invalid json", `{`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := parseDeviceLogin(json.RawMessage(tc.raw)); err == nil {
+				t.Fatalf("期望报错，实际成功: %s", tc.raw)
+			}
+		})
+	}
+}
+
+func TestCancelLoginRejectsEmptyLoginID(t *testing.T) {
+	svc := NewService("", t.TempDir())
+	if err := svc.CancelLogin(context.Background(), "  "); err == nil {
+		t.Fatal("空 loginID 应报错")
 	}
 }

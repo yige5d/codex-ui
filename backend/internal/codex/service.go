@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -161,6 +162,103 @@ func (s *Service) ensure(ctx context.Context) error {
 	s.started = true
 	s.lastErr = nil
 	return nil
+}
+
+// request 是账号相关控制请求的共用入口：先懒启动共享 app-server，再发一条
+// JSON-RPC 请求。超时由调用方通过 ctx 给出。
+func (s *Service) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	if err := s.ensure(ctx); err != nil {
+		return nil, fmt.Errorf("codex: %s: %w", method, err)
+	}
+	s.mu.Lock()
+	client := s.client
+	s.mu.Unlock()
+	if client == nil {
+		return nil, fmt.Errorf("codex: %s: app-server 未启动", method)
+	}
+	raw, err := client.Request(ctx, method, params)
+	if err != nil {
+		return nil, fmt.Errorf("codex: %s: %w", method, err)
+	}
+	return raw, nil
+}
+
+// Account 调 account/read {refreshToken:false}，返回 app-server 原始响应 JSON。
+func (s *Service) Account(ctx context.Context) (json.RawMessage, error) {
+	return s.request(ctx, "account/read", map[string]any{"refreshToken": false})
+}
+
+// deviceLogin 是 account/login/start 的 chatgptDeviceCode 结果（wire 字段名）。
+type deviceLogin struct {
+	loginID         string
+	verificationURL string
+	userCode        string
+}
+
+// parseDeviceLogin 解析 account/login/start 的响应；类型不对或缺字段都算失败。
+// 错误信息只报类型/字段名，不回显原始响应（避免把凭据类内容带进日志）。
+func parseDeviceLogin(raw json.RawMessage) (deviceLogin, error) {
+	var wire struct {
+		Type            string `json:"type"`
+		LoginID         string `json:"loginId"`
+		VerificationURL string `json:"verificationUrl"`
+		UserCode        string `json:"userCode"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return deviceLogin{}, fmt.Errorf("codex: 解析 account/login/start 响应: %w", err)
+	}
+	if wire.Type != "chatgptDeviceCode" {
+		return deviceLogin{}, fmt.Errorf("codex: account/login/start 未返回设备码登录（type=%q）", wire.Type)
+	}
+	if strings.TrimSpace(wire.LoginID) == "" {
+		return deviceLogin{}, errors.New("codex: account/login/start 响应缺少 loginId")
+	}
+	if strings.TrimSpace(wire.VerificationURL) == "" {
+		return deviceLogin{}, errors.New("codex: account/login/start 响应缺少 verificationUrl")
+	}
+	if strings.TrimSpace(wire.UserCode) == "" {
+		return deviceLogin{}, errors.New("codex: account/login/start 响应缺少 userCode")
+	}
+	return deviceLogin{
+		loginID:         wire.LoginID,
+		verificationURL: wire.VerificationURL,
+		userCode:        wire.UserCode,
+	}, nil
+}
+
+// StartDeviceLogin 发起 ChatGPT 设备码登录：用户打开 verificationURL 输入 userCode，
+// 无需本机回调，适合远程 NAS 浏览器。
+func (s *Service) StartDeviceLogin(ctx context.Context) (loginID, verificationURL, userCode string, err error) {
+	raw, err := s.request(ctx, "account/login/start", map[string]any{"type": "chatgptDeviceCode"})
+	if err != nil {
+		return "", "", "", err
+	}
+	login, perr := parseDeviceLogin(raw)
+	if perr != nil {
+		return "", "", "", perr
+	}
+	return login.loginID, login.verificationURL, login.userCode, nil
+}
+
+// CancelLogin 取消进行中的设备码登录。
+func (s *Service) CancelLogin(ctx context.Context, loginID string) error {
+	loginID = strings.TrimSpace(loginID)
+	if loginID == "" {
+		return errors.New("codex: 取消登录缺少 loginID")
+	}
+	_, err := s.request(ctx, "account/login/cancel", map[string]any{"loginId": loginID})
+	return err
+}
+
+// Logout 退出当前 Codex 账号（由 app-server 清理 CODEX_HOME 里的凭据）。
+func (s *Service) Logout(ctx context.Context) error {
+	_, err := s.request(ctx, "account/logout", nil)
+	return err
+}
+
+// RateLimits 读取账号额度；第三方端点或未登录时可能报错，调用方按可选信息处理。
+func (s *Service) RateLimits(ctx context.Context) (json.RawMessage, error) {
+	return s.request(ctx, "account/rateLimits/read", nil)
 }
 
 // DeleteThreadForSession 删除某个对话对应的 Codex Thread：先按 shim 落的映射

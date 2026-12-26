@@ -2079,3 +2079,25 @@ export interface BotsPayload {
   /** 后端支持接入的平台 id。 */
   platforms: string[];
 }
+
+/**
+ * Codex 官方账号状态（GET /api/codex/account）。
+ *
+ * `account` 是 app-server `account/read` 返回的原始对象（如
+ * `{type:"chatgpt", email, planType, workspaceName}`）或 null；
+ * `rate_limits` 是 `account/rateLimits/read` 的原始响应，第三方端点或未登录时
+ * 可能为 null 或缺省（后端会忽略额度读取失败）。
+ */
+export interface CodexAccountStatus {
+  account: Record<string, unknown> | null;
+  user_id: string | null;
+  requires_openai_auth: boolean;
+  rate_limits?: unknown;
+}
+
+/** ChatGPT 设备码登录的启动结果（POST /api/codex/account/login）。 */
+export interface CodexDeviceLogin {
+  login_id: string;
+  verification_url: string;
+  user_code: string;
+}
