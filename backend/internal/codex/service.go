@@ -261,6 +261,50 @@ func (s *Service) RateLimits(ctx context.Context) (json.RawMessage, error) {
 	return s.request(ctx, "account/rateLimits/read", nil)
 }
 
+// threadIDForSession 读取 shim 留下的 session → thread 映射；不存在返回空串。
+func (s *Service) threadIDForSession(sessionID string) string {
+	if s.home == "" || sessionID == "" {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(s.home, "codexui", "threads", sessionID+".json"))
+	if err != nil {
+		return ""
+	}
+	var v struct {
+		ThreadID string `json:"thread_id"`
+	}
+	if json.Unmarshal(b, &v) != nil {
+		return ""
+	}
+	return v.ThreadID
+}
+
+// RenameThreadForSession 把会话重命名同步到对应的 Codex Thread（thread/name/set）。
+// 没有 Codex 映射（老对话 / 还没启动过）时静默返回 nil，由调用方决定是否记日志。
+func (s *Service) RenameThreadForSession(ctx context.Context, sessionID, name string) error {
+	threadID := s.threadIDForSession(sessionID)
+	name = strings.TrimSpace(name)
+	if threadID == "" || name == "" {
+		return nil
+	}
+	_, err := s.request(ctx, "thread/name/set", map[string]any{"threadId": threadID, "name": name})
+	return err
+}
+
+// SetThreadArchivedForSession 把会话归档/取消归档同步到 Codex Thread。
+func (s *Service) SetThreadArchivedForSession(ctx context.Context, sessionID string, archived bool) error {
+	threadID := s.threadIDForSession(sessionID)
+	if threadID == "" {
+		return nil
+	}
+	method := "thread/unarchive"
+	if archived {
+		method = "thread/archive"
+	}
+	_, err := s.request(ctx, method, map[string]any{"threadId": threadID})
+	return err
+}
+
 // DeleteThreadForSession 删除某个对话对应的 Codex Thread：先按 shim 落的映射
 // 文件找到 thread id，在共享 app-server 上调 thread/delete（会清掉 Codex 的
 // rollout 记录），最后删映射文件。失败只返回错误，调用方按「记日志不阻塞删除」处理。

@@ -5,6 +5,7 @@ import (
 	"codexui/backend/internal/agent/session"
 	"codexui/backend/internal/conversation"
 	"codexui/backend/internal/history"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -382,6 +383,36 @@ func normalizeTitle(raw string) (string, error) {
 	return title, nil
 }
 
+// syncCodexThreadRename / syncCodexThreadArchive 把会话元数据变更尽力同步给 Codex
+// 的 Thread（Codex CLI / 其它客户端能看到同一份标题与归档状态）。共享 app-server 是
+// 懒启动的，不能因为一次改名/归档让 HTTP 请求等冷启动，所以放到后台 goroutine；
+// 失败只记日志，不影响本地操作结果。
+func (s *Server) syncCodexThreadRename(sessionID, title string) {
+	if s.d.Codex == nil || strings.TrimSpace(title) == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := s.d.Codex.RenameThreadForSession(ctx, sessionID, title); err != nil && s.log != nil {
+			s.log.Printf("同步 Codex Thread 标题失败（%s）：%v", sessionID, err)
+		}
+	}()
+}
+
+func (s *Server) syncCodexThreadArchive(sessionID string, archived bool) {
+	if s.d.Codex == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := s.d.Codex.SetThreadArchivedForSession(ctx, sessionID, archived); err != nil && s.log != nil {
+			s.log.Printf("同步 Codex Thread 归档状态失败（%s）：%v", sessionID, err)
+		}
+	}()
+}
+
 type patchConversationReq struct {
 	ID       string  `json:"id"`
 	Title    *string `json:"title,omitempty"`
@@ -508,6 +539,7 @@ func (s *Server) handlePatchConversation(w http.ResponseWriter, r *http.Request)
 			writeErr(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		s.syncCodexThreadRename(req.ID, title)
 	}
 	// 权限档位：也不影响列表那一行的样子，**不推** conversations.changed
 	// ——每次切换对话都会改它，为它让所有连接重扫一遍全部转录不划算。
@@ -530,6 +562,7 @@ func (s *Server) handlePatchConversation(w http.ResponseWriter, r *http.Request)
 			writeErr(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		s.syncCodexThreadArchive(req.ID, *req.Archived)
 		// 归档等价于「从当前视图收起」：顺手结束进程，避免它在后台继续占内存。
 		// 对话拥有的终端同样一起结束，与进程生命周期保持一致。
 		if *req.Archived {
