@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-var versionRE = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
+var versionRE = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$`)
 
 func validVersion(v string) bool { return versionRE.MatchString(v) }
 
