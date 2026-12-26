@@ -276,7 +276,7 @@ export function GeneralSettings() {
                   各挂一个档位类，拖 ± 时三行一起变。 */}
               <span className="mt-1 flex flex-col gap-0.5">
                 <span className="chat-text min-w-0 truncate text-muted">
-                  {t("Claude 会在当前工作区读取文件并执行命令。", "Claude reads files and runs commands in the current workspace.")}
+                  {t("Codex 会在当前工作区读取文件并执行命令。", "Codex reads files and runs commands in the current workspace.")}
                 </span>
                 <span className="chat-secondary min-w-0 truncate text-faint">
                   {t("读取 src/App.tsx · 运行 npm test", "Read src/App.tsx · ran npm test")}
@@ -498,7 +498,7 @@ export function GeneralSettings() {
               }}
               aria-label={t("自定义", "Custom")}
               aria-invalid={labelInvalid || undefined}
-              placeholder={t("少女祈祷中", "Waiting on Claude")}
+              placeholder={t("少女祈祷中", "Waiting on Codex")}
               className={`w-40 pr-10 ${SETTINGS_INPUT} ${labelInvalid ? SETTINGS_INPUT_INVALID : ""}`}
             />
             {labelDraft.trim() !== "" && (

@@ -297,7 +297,7 @@ export function SchedulePage({ onClose, onOpenSidebar }: Props) {
 
       <TaskList
         tasks={tasks}
-        emptyText={t("还没有自动化任务。点右上角「新建」，或直接让 Claude 帮你建一条。", "No automations yet. Create one, or ask Claude to do it.")}
+        emptyText={t("还没有自动化任务。点右上角「新建」，或直接让 Codex 帮你建一条。", "No automations yet. Create one, or ask Codex to do it.")}
         onPick={(task) => {
           setDraft(draftOf(task));
           setError(null);
@@ -572,7 +572,7 @@ function Editor({
           onChange={(e) => patch({ prompt: e.target.value })}
           rows={4}
           className={`${SETTINGS_INPUT} w-full resize-y leading-relaxed`}
-          placeholder={t("到点后发给 Claude 的那句话", "What Claude should do when it fires")}
+          placeholder={t("到点后发给 Codex 的那句话", "What Codex should do when it fires")}
         />
       </label>
 
@@ -878,7 +878,7 @@ function Editor({
           )}
           {deliveries.some((d) => d.error) && (
             <p className="mt-1 text-[10.5px] leading-relaxed text-faint">
-              {t("投递记录只确认消息进了对话，不代表 Claude 已经做完。", "Delivery records only confirm the message reached a chat, not that Claude finished the work.")}
+              {t("投递记录只确认消息进了对话，不代表 Codex 已经做完。", "Delivery records only confirm the message reached a chat, not that Codex finished the work.")}
             </p>
           )}
         </div>

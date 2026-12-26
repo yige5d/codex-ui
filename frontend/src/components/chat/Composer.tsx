@@ -1386,7 +1386,7 @@ export function Composer({
   //     而且 `visibleCommands` 在 `--bare` 下本来就返回空，`/` 也提不出候选；
   //   - 其它模式保持原来那一句。
   const hint = starting
-    ? t("正在启动 Claude…", "Starting Claude…")
+    ? t("正在启动 Codex…", "Starting Codex…")
     : sendBlocked
       ? // 调用方给了说法就用它（目录未授权既不是断线、也不会自己重连）。
         (connHint ?? t("这条对话暂时发不出去", "This conversation cannot send right now"))

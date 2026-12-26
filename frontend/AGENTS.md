@@ -162,7 +162,7 @@ src/
   lib/commands.ts      输入框 `/` 指令补全：查询串判定 + 前缀优先排序 + 指令/技能分段（纯函数）
   lib/heroDots.ts      新对话页背景人像点阵：base64 位图 → 圆点（覆盖率 8 档，纯函数）
   lib/heroDots.data.ts 点阵数据（**生成物**，由 scripts/README.md 的步骤从一张立绘转出）
-  assets/claude-code.svg 品牌图标：左侧栏 / 鉴权页品牌标记 + 浏览器标签页图标（index.html 的 favicon）
+  assets/codex-ui.svg 品牌图标：左侧栏 / 鉴权页品牌标记 + 浏览器标签页图标（index.html 的 favicon）
   store/useAppStore.ts zustand 全局状态入口（**仍是唯一一个 store 实例**，只装配 slices、绑定跨模块句柄、再导出兼容符号；`useAppStore` 的名字与全部 action/字段不变，不要在别处另建 store）
   store/appTypes.ts    AppState 接口与 SettingsPatch / InfoResponse / ConnInfo 等公共类型（经 useAppStore 再导出）
   store/slices/        useAppStore 的 action 分片工厂（ui / settings / workspace / sessionLifecycle / conversation / prompt / event 七组，签名都是 `(set, get)`、挂在同一个 store 上）

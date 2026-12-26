@@ -197,8 +197,8 @@ export function AboutSettings() {
     <SettingsPage
       title={t("关于", "About")}
       desc={t(
-        "把本地 claude CLI 包成可视化 Web 界面，消息、思考、工具卡片、diff 与审批全部结构化渲染。",
-        "Wraps the local claude CLI in a visual web UI — messages, thinking, tool cards, diffs and approvals all rendered structurally.",
+        "把本地 Codex CLI 包成可视化 Web 界面，消息、思考、工具卡片、diff 与审批全部结构化渲染。",
+        "Wraps the local Codex CLI in a visual web UI — messages, thinking, tool cards, diffs and approvals all rendered structurally.",
       )}
     >
       <div className="flex items-start gap-3">

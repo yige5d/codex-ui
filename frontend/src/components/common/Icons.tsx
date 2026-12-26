@@ -1,6 +1,6 @@
 // 自绘线性图标：不引图标库，保持内嵌体积与视觉一致。
 import type { SVGProps } from "react";
-import claudeCodeMark from "../../assets/claude-code.svg";
+import codexMark from "../../assets/codex-ui.svg";
 
 type Props = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -539,20 +539,20 @@ export function IconTrace(props: Props) {
 }
 
 /**
- * 品牌标记的像素宽度：图标是 256×161，`BrandMark` 只接收高度。
+ * 品牌标记的像素宽度：图标是正方形（256×256），`BrandMark` 只接收高度。
  *
  * 单独导出是给「要在图标旁边留一块等宽空位」的布局用（新对话页口号：标题本身要
- * 落在页面中轴上，靠对称留白抵消左侧图标），别在调用点抄一遍 256/161 这个比例。
+ * 落在页面中轴上，靠对称留白抵消左侧图标）。
  */
 export function brandMarkWidth(size: number) {
-  return (size * 256) / 161;
+  return size;
 }
 
-/** 品牌标记：使用项目提供的 Claude Code 像素图标（256×161）。 */
+/** 品牌标记：Codex UI 的终端图标（256×256）。 */
 export function BrandMark({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <img
-      src={claudeCodeMark}
+      src={codexMark}
       alt=""
       aria-hidden="true"
       className={className}

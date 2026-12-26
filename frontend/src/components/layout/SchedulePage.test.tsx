@@ -280,7 +280,7 @@ describe("SchedulePage", () => {
     expect(within(dialog).getByText("部署脚本")).toBeTruthy();
 
     fireEvent.change(within(dialog).getByPlaceholderText("例如：每日巡检"), { target: { value: "巡检" } });
-    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Claude 的那句话"), { target: { value: "跑测试" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Codex 的那句话"), { target: { value: "跑测试" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -328,7 +328,7 @@ describe("SchedulePage", () => {
     expect(within(dialog).getByText(/沿用这条对话自己的/)).toBeTruthy();
 
     fireEvent.change(within(dialog).getByPlaceholderText("例如：每日巡检"), { target: { value: "巡检" } });
-    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Claude 的那句话"), { target: { value: "跑测试" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Codex 的那句话"), { target: { value: "跑测试" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -343,7 +343,7 @@ describe("SchedulePage", () => {
     fireEvent.click(screen.getByText("新建"));
     const dialog = screen.getByRole("dialog", { name: "新建自动化任务" });
     fireEvent.change(within(dialog).getByPlaceholderText("例如：每日巡检"), { target: { value: "巡检" } });
-    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Claude 的那句话"), { target: { value: "跑测试" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("到点后发给 Codex 的那句话"), { target: { value: "跑测试" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "执行位置" }));
     fireEvent.click(screen.getByRole("option", { name: "指定对话" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "创建" }));

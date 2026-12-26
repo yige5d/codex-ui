@@ -17,6 +17,25 @@ export function applySystem(items: Item[], m: Raw, at: number): Item[] {
   // init 只用于填充顶栏元信息，不进消息流。
   if (m.subtype === "init") return items;
 
+  // Codex 的流式工具输出 / MCP 进度：折进对应工具卡片，不产生系统消息。
+  // （后端 shim 把 item/commandExecution/outputDelta 与 item/mcpToolCall/progress
+  // 转成这两条自定义 system 帧；转录里不落，所以回放只看到最终 tool_result。）
+  if (m.subtype === "tool_output" || m.subtype === "tool_progress_note") {
+    const toolUseId = typeof m.tool_use_id === "string" ? m.tool_use_id : "";
+    const content = typeof m.content === "string" ? m.content : "";
+    if (!toolUseId || content === "") return items;
+    let changed = false;
+    const next = items.map((it) => {
+      if (it.kind !== "tool" || it.toolUseId !== toolUseId) return it;
+      changed = true;
+      if (m.subtype === "tool_output") {
+        return { ...it, streamOutput: (it.streamOutput ?? "") + content };
+      }
+      return { ...it, progressNote: content };
+    });
+    return changed ? next : items;
+  }
+
   // status 平时只是 permissionMode 的载体（由 store 消费），但两处**必须显示**：
   //   - `compacting`：上下文压缩可能要跑几十秒（大上下文会话尤其），期间界面上
   //     什么都不动，用户会以为会话死了；

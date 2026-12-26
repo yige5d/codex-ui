@@ -181,7 +181,7 @@ function AskCard({ perm, questions, onReply, collapsed: collapsedProp, onToggleC
   return (
     <div
       role="dialog"
-      aria-label={t("模型提问", "Claude asks")}
+      aria-label={t("模型提问", "Codex asks")}
       // **`shadow-soft` 不能用在浮层卡片上**：它是 `0 10px 28px` 那种大范围外扩阴影，
       // 而浮层（`ChatPane` 的 `absolute bottom-full`）是贴边放置、外层也没有留白，
       // 于是阴影在卡片四个圆角外侧留下一块肉眼可见的矩形浅灰——看起来就是「圆角外
@@ -193,7 +193,7 @@ function AskCard({ perm, questions, onReply, collapsed: collapsedProp, onToggleC
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
           <IconChat size={15} />
         </span>
-        <span className="shrink-0">{t("模型提问", "Claude asks")}</span>
+        <span className="shrink-0">{t("模型提问", "Codex asks")}</span>
         {question.header && (
           <span className="min-w-0 truncate rounded-full bg-panel-strong px-2 py-0.5 text-[10px] font-normal text-muted">
             {question.header}
@@ -306,7 +306,7 @@ function AskCard({ perm, questions, onReply, collapsed: collapsedProp, onToggleC
               <p className="mt-1.5 text-[10.5px] leading-relaxed text-warn">
                 {t(
                   "已跳过这题：模型会收到一句「用户跳过此题」，按它自己的判断继续。",
-                  "Skipped: Claude is told you skipped this question and will use its own judgment.",
+                  "Skipped: Codex is told you skipped this question and will use its own judgment.",
                 )}
               </p>
             )}
@@ -317,7 +317,7 @@ function AskCard({ perm, questions, onReply, collapsed: collapsedProp, onToggleC
               <p className="pb-1 text-[10px] text-warn">
                 {t(
                   "有两道题的文字完全相同，模型只会收到后一道的答案",
-                  "Two questions share the same text; Claude will only receive the later answer",
+                  "Two questions share the same text; Codex will only receive the later answer",
                 )}
               </p>
             )}
@@ -363,7 +363,7 @@ function AskCard({ perm, questions, onReply, collapsed: collapsedProp, onToggleC
             aria-pressed={draft.refused}
             title={t(
               "只跳过这一题：模型会收到「用户跳过此题」，按它自己的判断继续",
-              "Skip only this question; Claude is told you skipped it and proceeds on its own",
+              "Skip only this question; Codex is told you skipped it and proceeds on its own",
             )}
             onClick={toggleRefuse}
           >

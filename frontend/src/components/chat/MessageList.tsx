@@ -1910,7 +1910,7 @@ export function MessageList({
         </span>
         <p className="chat-text font-medium text-ink">{empty ?? t("开始新的对话", "Start a new conversation")}</p>
         <p className="max-w-sm chat-secondary leading-relaxed text-muted">
-          {t("在下方输入消息。Claude 会在当前工作区里读取文件、执行命令，并把每一步结构化展示出来。", "Type below. Claude reads files, runs commands and renders each step structurally.")}
+          {t("在下方输入消息。Codex 会在当前工作区里读取文件、执行命令，并把每一步结构化展示出来。", "Type below. Codex reads files, runs commands and renders each step structurally.")}
         </p>
       </div>
     );

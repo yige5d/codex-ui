@@ -85,7 +85,7 @@ export function DirsSettings() {
     pending.current = state;
     try {
       const res = await addFnosDirAuth({
-        appName: info?.trim_app || "ClaudeCode",
+        appName: info?.trim_app || "CodexUI",
         state,
         redirectUri: authCallbackPath(runtimeBase()),
         // 选择器文案由调用方给：lib/fnos.ts 不碰 i18n。

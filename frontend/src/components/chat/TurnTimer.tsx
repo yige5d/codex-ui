@@ -89,7 +89,7 @@ export function TurnTimer({ startedAt, sessionId = null, watchSilence = true, cl
     // `text-muted` / `text-faint`——同一行里三种灰度只会让人以为是三块不同的信息。
     <div className={`flex items-center gap-1.5 chat-tertiary text-brand ${className}`}>
       <BookLoader size={16} />
-      <span className="min-w-0 truncate">{custom || t("少女祈祷中", "Waiting on Claude")}</span>
+      <span className="min-w-0 truncate">{custom || t("少女祈祷中", "Waiting on Codex")}</span>
       <span className="font-mono tabular-nums">{formatElapsed(now - startedAt)}</span>
       {note && <span className="shrink-0 truncate">· {note}</span>}
     </div>

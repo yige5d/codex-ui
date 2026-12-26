@@ -174,6 +174,8 @@ export function applyUser(items: Item[], m: Raw, at: number, opts: ApplyOptions 
           ...it,
           result: text,
           isError,
+          // 最终结果到了：实时输出只是它到达前的中间态，清掉避免与 result 重复展示。
+          streamOutput: undefined,
           // 结果落地时刻：轨迹面板画工具耗时就靠它（`ts` 是调用开始的时刻）。
           doneAt: at,
           structured: structured ?? it.structured,

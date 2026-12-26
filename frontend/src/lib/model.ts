@@ -240,6 +240,8 @@ export interface ToolItem extends BaseItem {
   images?: ToolImage[];
   /** 任务状态（只有 `task` 为真的卡片会有）。 */
   subagent?: SubagentInfo;
+  /** 正在运行期间的实时输出（Codex commandExecution/outputDelta 累积）；result 到达后清掉。 */
+  streamOutput?: string;
   /** tool_progress 给的已运行秒数；没有进度事件时为空。 */
   progress?: number;
   /**

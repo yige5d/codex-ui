@@ -24,6 +24,14 @@ function result(stdout: string, stderr = "", extra: Record<string, unknown> = {}
 }
 
 describe("BashBody 输出面板", () => {
+  it("result 未到时显示实时输出", () => {
+    render(<BashBody item={tool({ streamOutput: "line1\nline2\n" })} />);
+    expect(text()).toContain("实时输出");
+    expect(text()).toContain("2 行");
+    expect(text()).toContain("line2");
+    expect(text()).not.toContain("没有打印任何输出");
+  });
+
   it("stdout/stderr 都空：不报行数，换成一句人话", () => {
     render(
       <BashBody

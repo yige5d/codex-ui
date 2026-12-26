@@ -666,7 +666,7 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
   const placeholder = !currentWorkspace
     ? t("先添加一个工作区", "Add a workspace first")
     : starting
-      ? t("正在启动 Claude…", "Starting Claude…")
+      ? t("正在启动 Codex…", "Starting Codex…")
       : newChat
         ? t("输入消息即可开始", "Type a message to start")
         : sendBlocked
@@ -757,7 +757,7 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
           `min-w-0` + truncate 是桌面端要的：没有 `min-w-0` 时 flex 子项按内容宽度撑开，
           右侧用量行会被挤出屏幕。 */}
       <span className="hidden min-w-0 flex-1 truncate sm:inline">
-        {starting ? t("正在启动 Claude…", "Starting Claude…")
+        {starting ? t("正在启动 Codex…", "Starting Codex…")
           : busy ? (
               // 「Claude 正在工作」不写：这一行左边是操作提示、右边是用量，而「在不在跑」
               // 已经由上面的计时行（少女祈祷中）和发送键的形态说清楚了，再挂一遍只是噪音。
@@ -1055,11 +1055,11 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
               </div>
               {/* 副标题只在**真的要说一件事**时出现，而这里只剩一件事：还没有授权目录
                   （不说的话用户不知道要先加一个）。另外两种状态都由别处说，这里一个字
-                  都不写：正在起进程——输入框占位符与底栏左边已经写着「正在启动 Claude…」；
+                  都不写：正在起进程——输入框占位符与底栏左边已经写着「正在启动 Codex…」；
                   已经就绪——占位符写着「输入消息即可开始」。口号下面空着更好看。 */}
               {!currentWorkspace && (
                 <p className="max-w-md chat-secondary leading-relaxed text-muted">
-                  {t("授权一个目录作为工作区，Claude 会在其中读写文件、执行命令。", "Authorize a directory as a workspace; Claude will read, write and run commands there.")}
+                  {t("授权一个目录作为工作区，Codex 会在其中读写文件、执行命令。", "Authorize a directory as a workspace; Codex will read, write and run commands there.")}
                 </p>
               )}
             </div>

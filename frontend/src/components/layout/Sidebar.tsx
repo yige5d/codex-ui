@@ -1725,7 +1725,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
             >
               <IconFolder size={22} className="text-faint pointer-coarse:h-6 pointer-coarse:w-6" />
               <span className="text-[12px] font-medium text-ink pointer-coarse:text-[13px]">{t("添加工作区", "Add workspace")}</span>
-              <span className="text-[11px] leading-relaxed text-muted pointer-coarse:text-[12px]">{t("授权一个目录后，Claude 就能在其中工作。", "Authorize a directory and Claude can work there.")}</span>
+              <span className="text-[11px] leading-relaxed text-muted pointer-coarse:text-[12px]">{t("授权一个目录后，Codex 就能在其中工作。", "Authorize a directory and Codex can work there.")}</span>
             </button>
           ))}
 
@@ -1875,7 +1875,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
                   {newChatDraft && isCurrent && !query.trim() && renderDraftRow()}
                   {g.conversations.length === 0 && !(newChatDraft && isCurrent) && (
                     <p className="px-2 py-1.5 text-[11px] text-faint">
-                      {isCurrent && starting ? t("正在启动 Claude…", "Starting Claude…") : t("暂无对话", "No conversations")}
+                      {isCurrent && starting ? t("正在启动 Codex…", "Starting Codex…") : t("暂无对话", "No conversations")}
                     </p>
                   )}
                   {shown.map((c) => renderConversation(c, g.path, false))}

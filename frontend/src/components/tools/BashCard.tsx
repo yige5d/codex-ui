@@ -61,6 +61,23 @@ export function BashBody({ item }: Props) {
           <CopyCodeButton text={command} label={t("复制命令", "Copy command")} />
         )}
       </div>
+      {item.result === undefined && (item.streamOutput ?? "") !== "" && (() => {
+        const live = item.streamOutput ?? "";
+        const lines = live.endsWith("\n") ? live.split("\n").length - 1 : live.split("\n").length;
+        return (
+          <div className="px-3 py-2.5">
+            <Collapsible
+              title={t("实时输出", "Live output")}
+              summary={t(`${lines} 行`, `${lines} lines`)}
+              defaultOpen
+            >
+              <pre className="thin-scroll max-h-80 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono chat-secondary leading-relaxed text-ink-2">
+                {live}
+              </pre>
+            </Collapsible>
+          </div>
+        );
+      })()}
       {item.result !== undefined && (empty ? (
         <div className="px-3 py-2.5">
           <div className="chat-secondary text-faint">{t("（这条命令没有打印任何输出）", "(this command printed nothing)")}</div>

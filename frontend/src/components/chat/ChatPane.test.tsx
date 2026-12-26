@@ -223,12 +223,12 @@ describe("ChatPane 新对话布局", () => {
   // `starting` 的语义是「claude 进程在起」，界面据此写「正在启动 Claude…」（输入框
   // 与「新对话」按钮还会跟着禁用）。打开一条已停止的对话不 spawn，所以回放期间
   // **一个字都不该说**——用户截图报的就是「进入一条旧对话先显示正在启动 Claude…」。
-  it("历史回放期间不写「正在启动 Claude…」，输入框照常可用", () => {
+  it("历史回放期间不写「正在启动 Codex…」，输入框照常可用", () => {
     setup("c1", [conv({ messages: 4 })], [session("c1")]);
     act(() => {
       useAppStore.setState({ replayingHistory: { c1: true }, starting: false } as never);
     });
-    expect(screen.queryByText("正在启动 Claude…")).toBeNull();
+    expect(screen.queryByText("正在启动 Codex…")).toBeNull();
     expect(screen.getByLabelText("消息输入框")).not.toBeDisabled();
   });
 });
