@@ -38,3 +38,6 @@ node_modules/
 
 # 上游误提交的旧二进制
 /backend/ccweb
+
+# 本地开发数据目录
+/.devdata/

@@ -1,0 +1,13 @@
+# 放到 $CODEXUI_DATA_DIR/codex/home/config.toml（即 CODEXUI_CODEX_HOME）。
+# 第三方 OpenAI 兼容端点示例：base_url 指向本机中转，密钥由 shim 从
+# Anthropic 侧环境（ANTHROPIC_API_KEY）转成 MAGPIE_API_KEY。
+model = "qwenwork/deepseek-flash"
+model_provider = "magpie"
+approval_policy = "never"
+sandbox_mode = "workspace-write"
+
+[model_providers.magpie]
+name = "magpie"
+base_url = "http://127.0.0.1:3425/v1"
+env_key = "MAGPIE_API_KEY"
+wire_api = "responses"

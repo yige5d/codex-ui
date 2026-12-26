@@ -29,6 +29,7 @@ import (
 	"codexui/backend/internal/claudebin"
 	"codexui/backend/internal/clitool"
 	"codexui/backend/internal/codex"
+	"codexui/backend/internal/codexshim"
 	"codexui/backend/internal/config"
 	"codexui/backend/internal/conversation"
 	"codexui/backend/internal/customruntime"
@@ -59,6 +60,23 @@ import (
 var version = "dev"
 
 func main() {
+	// manager 把本二进制当成 claude CLI 拉起（--input-format stream-json）：走
+	// codex-shim，把 claude stream-json 翻译成 Codex app-server 调用。
+	// `--help` / `--version` 也由 shim 应答：manager 用它们探测能力标志，网关用它
+	// 展示版本号。这几个分支必须排在服务端装配之前。
+	if len(os.Args) > 1 {
+		if len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "-h") {
+			codexshim.PrintHelp()
+			return
+		}
+		if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
+			codexshim.PrintVersion()
+			return
+		}
+		if codexshim.IsInvocation(os.Args[1:]) {
+			os.Exit(codexshim.Run(os.Args[1:]))
+		}
+	}
 	// 子命令：`codexui mcp-web` 是内置 MCP 搜索服务（stdio JSON-RPC）。
 	// 必须在装配 HTTP 服务之前拦下——它只读 stdin/stdout，不需要 socket、配置或日志。
 	// 注意 stdout 是协议通道，这个分支里任何输出都必须走 stderr。
@@ -214,6 +232,11 @@ func main() {
 		os.Exit(1)
 	}
 	resolveClaude := claudeMgr.BinPath
+	// 会话子进程由本二进制自己充当「claude CLI」（见 codexshim）：manager 仍然按
+	// claude 的方式拼参数、拉进程、说 stream-json，实际由 codex-shim 转给 Codex。
+	if selfExe, err := os.Executable(); err == nil {
+		resolveClaude = func() (string, error) { return selfExe, nil }
+	}
 
 	// 常驻 codex app-server：懒启动，第一份状态请求到来时才拉起并握手。
 	codexSvc := codex.NewService(codex.ResolveBin(cfg.CodexBin, cfg.CodexVersions), cfg.CodexHome)
@@ -341,7 +364,7 @@ func main() {
 	go officePreview.Trim()
 
 	// 插件与 marketplace：真源是 CLI 自己维护的状态文件，只能 spawn 它来读写。
-	pluginMgr := plugin.New(resolveClaude, cfg.ClaudeHome)
+	pluginMgr := plugin.New(claudeMgr.BinPath, cfg.ClaudeHome)
 
 	// 会话事件的唯一出口：先广播给这个会话的观察者，再把「回合结束 / 进程结束」
 	// 转给网关——自动化任务投递的会话没人打开，只有网关知道那一条要刷新面板。
@@ -714,6 +737,12 @@ func main() {
 	// gh / glab 用的也是同一份登录态（只注入配置目录路径，绝不注入 token 环境变量）。
 	mgr.SetEnvExtra(func(id string) []string {
 		out := append(ghToolMgr.SharedConfigEnv(), glabToolMgr.SharedConfigEnv()...)
+		// codex-shim 需要知道 CODEX_HOME 与 codex 二进制路径（与 config.Load 同一份来源）。
+		out = append(out,
+			"CODEXUI_CODEX_HOME="+cfg.CodexHome,
+			"CODEXUI_CODEX_BIN="+codex.ResolveBin(cfg.CodexBin, cfg.CodexVersions),
+			"CODEXUI_CODEX_VERSIONS="+cfg.CodexVersions,
+		)
 		if botSup != nil {
 			if key := botSup.GroupHistoryKey(id); key != "" {
 				out = append(out, "CODEXUI_GROUP_HISTORY_KEY="+key)

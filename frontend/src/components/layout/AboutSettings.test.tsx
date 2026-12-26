@@ -10,7 +10,7 @@ describe("AboutSettings", () => {
 
   it("一句话介绍特性并显示版本", () => {
     render(<AboutSettings />);
-    expect(screen.getByText("Claude Code WebUI")).toBeInTheDocument();
+    expect(screen.getByText("Codex WebUI")).toBeInTheDocument();
     expect(screen.getByText("v1.2.3")).toBeInTheDocument();
     // 特性说明收在页头那一句里（合并后正文不再重复一遍）。
     expect(screen.getByText(/消息、思考、工具卡片、diff 与审批全部结构化渲染/)).toBeInTheDocument();

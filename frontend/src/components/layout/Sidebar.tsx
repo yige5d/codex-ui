@@ -1522,7 +1522,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
             「新对话」有下面那个独立按钮。 */}
         <div className="flex min-w-0 items-center gap-2">
           <BrandMark size={25} className="shrink-0 text-ink pointer-coarse:h-[28px] pointer-coarse:w-[28px]" />
-          <span className="truncate text-[15px] font-semibold tracking-tight text-ink pointer-coarse:text-[16px]">Claude Code</span>
+          <span className="truncate text-[15px] font-semibold tracking-tight text-ink pointer-coarse:text-[16px]">Codex</span>
         </div>
         <div className="ml-auto flex items-center gap-0.5">
           {standaloneUrl && (

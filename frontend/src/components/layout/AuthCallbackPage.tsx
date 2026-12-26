@@ -68,7 +68,7 @@ export function AuthCallbackPage() {
           href={backTo}
           className="inline-flex items-center justify-center rounded-[10px] bg-brand px-4 py-2 text-[12px] font-medium text-white transition hover:bg-brand-hover"
         >
-          {t("回到 Claude Code", "Back to Claude Code")}
+          {t("回到 Codex", "Back to Codex")}
         </a>
       </div>
     </div>

@@ -30,7 +30,7 @@ describe("Sidebar 品牌区", () => {
   // 点标题/logo 会新建对话太容易误触：品牌区只做标识，「新对话」是独立按钮。
   it("品牌区不是按钮，点了不会新建会话", () => {
     renderSidebar();
-    const brand = screen.getByText("Claude Code");
+    const brand = screen.getByText("Codex");
     expect(brand.closest("button")).toBeNull();
     expect(screen.queryByText("CONSOLE")).toBeNull();
   });

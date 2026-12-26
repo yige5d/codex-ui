@@ -42,6 +42,16 @@ func (s *Server) requireDeploy(w http.ResponseWriter) bool {
 // 答得出来。前端靠 in_use 在删除确认框里把影响说清楚。
 func (s *Server) claudeStatus() claudebin.Status {
 	st := s.d.Claude.Status()
+	// 会话实际由 codex-shim + Codex app-server 驱动：Codex 服务已装配时，把
+	// 「可用」这一事实报给前端，免得首屏仍按 claude 版本目录为空弹安装提示。
+	if s.d.Codex != nil && len(st.Installed) == 0 && s.d.Manager != nil {
+		st.Installed = []claudebin.Version{{
+			Version:     "codex-shim",
+			Path:        s.d.Manager.Binary(),
+			InstalledAt: s.d.StartedAt,
+		}}
+		st.Active = "codex-shim"
+	}
 	if s.d.Manager == nil {
 		return st
 	}
