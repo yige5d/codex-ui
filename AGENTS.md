@@ -1,5 +1,11 @@
 # AGENTS.md — 项目总览
 
+> **基于 ccweb 的 Codex UI fork**：进程层已替换为 `codex-shim`（对 Web 侧说 claude
+> stream-json，底层驱动 `codex app-server`）；会话模式、CLI 设置页、插件市场等 Claude
+> 专属功能已移除，权限为 Codex 两轴 `codex:<approval>:<sandbox>`，技能目录为
+> `.codex/skills`。下文未特别指明 Claude 专属功能的约定/坑库仍大多适用；产品差异与
+> 最新状态见 [README.md](README.md)、[GLOSSARY.md](GLOSSARY.md) 与 `docs/adr/`。
+
 把本地 `claude` CLI 包装成可视化 Web 控制台：**单 Go 二进制**（前端产物 `go:embed` 打进去），
 后端**常驻 claude 子进程**，经 `--input-format/--output-format stream-json` 双向 NDJSON 通信；
 主对话区全部结构化渲染（消息流 / thinking / 工具卡片 / diff / 审批面板），不做终端模拟。
