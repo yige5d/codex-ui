@@ -637,30 +637,25 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	// 本地斜杠命令必须用 parseUserContent 折出来的纯文本（text）判断：前端发来的
 	// content 通常是 `[{type:"text",text:"/compact"}]` 这种内容块数组，
 	// transcriptContent 是数组而不是字符串——按字符串断言会让命令漏给模型。
-	if priority == "" && len(input) == 1 {
-		cmd := strings.TrimSpace(text)
-		// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
-		// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
-		if cmd == "/compact" {
+	if cmd, arg := localSlashCommand(priority, len(input), text); cmd != "" {
+		switch cmd {
+		case "compact":
+			// `/compact` 是本地命令：转给 Codex 的 thread/compact/start，不当作一条用户消息发给模型
+			// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
 				s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
 				s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
 			}
-			return
+		case "goal":
+			// `/goal ...`：claude 本地命令 → Codex 的 thread/goal/set|clear|get。
+			s.handleGoalCommand(arg, uuid)
+		case "context", "usage":
+			// Codex 没有对应的本地命令输出，用已收到的 tokenUsage 自己拼一段可读摘要。
+			s.emitLocalInfo("/"+cmd, uuid)
 		}
-		// `/goal ...`：claude 本地命令 → Codex 的 thread/goal/set|clear|get。
-		if cmd == "/goal" || strings.HasPrefix(cmd, "/goal ") || strings.HasPrefix(cmd, "/goal\n") || strings.HasPrefix(cmd, "/goal\t") {
-			s.handleGoalCommand(strings.TrimSpace(cmd[len("/goal"):]), uuid)
-			return
-		}
-		// `/context` / `/usage`：Codex 没有对应的本地命令输出，用已收到的
-		// tokenUsage 自己拼一段可读摘要（不发给模型，也不写进用户气泡）。
-		if cmd == "/context" || cmd == "/usage" {
-			s.emitLocalInfo(cmd, uuid)
-			return
-		}
+		return
 	}
 	s.appendTranscript(map[string]any{
 		"type":               "user",
@@ -749,6 +744,28 @@ func (s *shim) appendSlashTranscript(name, args, uuid string) {
 		"message":            map[string]any{"role": "user", "content": text},
 		"parent_tool_use_id": nil,
 	})
+}
+
+// localSlashCommand 识别由 shim 本地处理的斜杠命令。只看纯文本（parseUserContent
+// 折出来的 text），不看原始 content 块数组——前端发的 content 通常是块数组。
+func localSlashCommand(priority string, inputCount int, text string) (cmd, arg string) {
+	if priority != "" || inputCount != 1 {
+		return "", ""
+	}
+	t := strings.TrimSpace(text)
+	switch {
+	case t == "/compact":
+		return "compact", ""
+	case t == "/goal":
+		return "goal", ""
+	case strings.HasPrefix(t, "/goal ") || strings.HasPrefix(t, "/goal\n") || strings.HasPrefix(t, "/goal\t"):
+		return "goal", strings.TrimSpace(t[len("/goal"):])
+	case t == "/context":
+		return "context", ""
+	case t == "/usage":
+		return "usage", ""
+	}
+	return "", ""
 }
 
 // handleGoalCommand 处理 `/goal <条件>` / `/goal clear` / `/goal`。

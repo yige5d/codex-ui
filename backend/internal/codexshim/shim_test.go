@@ -285,3 +285,27 @@ func TestBuildLocalInfoContextAndUsage(t *testing.T) {
 		t.Errorf("空用量应解释原因:\n%s", empty)
 	}
 }
+
+func TestLocalSlashCommand(t *testing.T) {
+	cases := []struct {
+		priority, text string
+		count          int
+		cmd, arg       string
+	}{
+		{"", "/context", 1, "context", ""},
+		{"", "  /usage \n", 1, "usage", ""},
+		{"", "/compact", 1, "compact", ""},
+		{"", "/goal", 1, "goal", ""},
+		{"", "/goal 写测试 并跑通", 1, "goal", "写测试 并跑通"},
+		{"", "/goal clear", 1, "goal", "clear"},
+		{"", "/goalkeeper", 1, "", ""},
+		{"", "/context", 2, "", ""},
+		{"now", "/context", 1, "", ""},
+	}
+	for _, c := range cases {
+		cmd, arg := localSlashCommand(c.priority, c.count, c.text)
+		if cmd != c.cmd || arg != c.arg {
+			t.Errorf("localSlashCommand(%q,%d,%q) = (%q,%q), want (%q,%q)", c.priority, c.count, c.text, cmd, arg, c.cmd, c.arg)
+		}
+	}
+}
