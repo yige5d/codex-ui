@@ -70,8 +70,8 @@ export function WorktreePicker({ disabled = false }: { disabled?: boolean }) {
           disabled ? "opacity-40" : "cursor-pointer"
         } ${checked ? "bg-brand/10 text-brand" : "bg-panel-strong/70 text-ink-2"}`}
         title={t(
-          "勾选后，首条消息会在 .claude/worktrees/ 下新建独立工作树并在其中开始这条对话，不改动当前工作区",
-          "When checked, the first message creates a separate git worktree under .claude/worktrees/ and starts the session there",
+          "勾选后，首条消息会在 .codex/worktrees/ 下新建独立工作树并在其中开始这条对话，不改动当前工作区",
+          "When checked, the first message creates a separate git worktree under .codex/worktrees/ and starts the session there",
         )}
       >
         <input

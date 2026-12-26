@@ -316,11 +316,11 @@ describe("Monitor / TaskStop / Workflow / SendMessage / Worktree 卡片", () => 
           item={tool({
             name: "EnterWorktree",
             input: { name: "probe-wt-1" },
-            result: "Created worktree at “/tmp/probe-tools/.claude/worktrees/probe-wt-1” on branch “worktree-probe-wt-1”.",
+            result: "Created worktree at “/tmp/probe-tools/.codex/worktrees/probe-wt-1” on branch “worktree-probe-wt-1”.",
             structured: {
-              worktreePath: "/tmp/probe-tools/.claude/worktrees/probe-wt-1",
+              worktreePath: "/tmp/probe-tools/.codex/worktrees/probe-wt-1",
               worktreeBranch: "worktree-probe-wt-1",
-              message: "Created worktree at “/tmp/probe-tools/.claude/worktrees/probe-wt-1” …",
+              message: "Created worktree at “/tmp/probe-tools/.codex/worktrees/probe-wt-1” …",
             },
             doneAt: 1,
           })}

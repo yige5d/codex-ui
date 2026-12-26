@@ -14,8 +14,8 @@ import (
 )
 
 // WorktreeDirRel 是面板/会话创建的工作树统一放置位置（相对源仓库根目录）。
-// 与 Claude CLI 原生 EnterWorktree 默认目录一致。
-const WorktreeDirRel = ".claude/worktrees"
+// 这是 Codex UI 自己的托管池（不再沿用 Claude CLI 的 .claude/worktrees）。
+const WorktreeDirRel = ".codex/worktrees"
 
 // Worktree 是 `git worktree list --porcelain` 的一条登记记录。
 type Worktree struct {
@@ -26,7 +26,7 @@ type Worktree struct {
 	Locked   bool   `json:"locked,omitempty"`
 	Prunable bool   `json:"prunable,omitempty"`
 	IsMain   bool   `json:"is_main"`
-	// Managed 表示目录落在本仓库的 .claude/worktrees/ 下（可由面板/会话托管清理）。
+	// Managed 表示目录落在本仓库的 .codex/worktrees/ 下（可由面板/会话托管清理）。
 	Managed bool `json:"managed,omitempty"`
 	// Exists 表示目录当前在文件系统上存在。
 	Exists bool `json:"exists"`
@@ -64,7 +64,7 @@ func parseWorktrees(tokens []string, mainRoot string) []Worktree {
 		}
 		rel, err := filepath.Rel(mainRoot, cur.Path)
 		cur.IsMain = cur.Path == mainRoot
-		cur.Managed = err == nil && strings.HasPrefix(rel, ".claude"+string(filepath.Separator)+"worktrees"+string(filepath.Separator))
+		cur.Managed = err == nil && strings.HasPrefix(rel, filepath.FromSlash(WorktreeDirRel)+string(filepath.Separator))
 		if st, err := os.Stat(cur.Path); err == nil && st.IsDir() {
 			cur.Exists = true
 		}
@@ -226,10 +226,10 @@ func WorktreeBranchExists(ctx context.Context, root, branch string) (bool, error
 	return true, nil
 }
 
-// AddWorktree 在 `<root>/.claude/worktrees/<安全名>` 创建新分支工作树。
+// AddWorktree 在 `<root>/.codex/worktrees/<安全名>` 创建新分支工作树。
 //
-// 目录名由分支名派生（`/` 换成 `-`），只落在主仓 `.claude/worktrees/` 下，
-// 并自动往 `<commonDir>/info/exclude` 写 `.claude/worktrees/` 忽略项，
+// 目录名由分支名派生（`/` 换成 `-`），只落在主仓 `.codex/worktrees/` 下，
+// 并自动往 `<commonDir>/info/exclude` 写 `.codex/worktrees/` 忽略项，
 // 避免主仓 `git status --untracked-files=all` 把工作树文件全列出来。
 func AddWorktree(ctx context.Context, cwd string, opts CreateWorktreeOptions) (CreateWorktreeResult, error) {
 	root, err := repoRoot(ctx, cwd)
@@ -410,9 +410,10 @@ func ensureWorktreeExcluded(commonDir string) error {
 	if b, err := os.ReadFile(p); err == nil {
 		existing = string(b)
 	}
-	needle := ".claude/worktrees/"
+	needle := WorktreeDirRel + "/"
+	// 只认新路径；旧 `.claude/worktrees/` 行若已在 exclude 里就原样留着，不主动迁移或删除。
 	for _, line := range strings.Split(existing, "\n") {
-		if strings.TrimSpace(line) == needle || strings.TrimSpace(line) == "/.claude/worktrees/" {
+		if strings.TrimSpace(line) == needle || strings.TrimSpace(line) == "/"+needle {
 			return nil
 		}
 	}
@@ -462,9 +463,9 @@ func RemoveWorktree(ctx context.Context, cwd, path string, force, deleteBranch b
 	if found.IsMain {
 		return false, errors.New("git: 不能移除主工作目录")
 	}
-	// 只允许移除 .claude/worktrees/ 下的目录（面板托管池），其它手工 worktree 只列不删。
+	// 只允许移除 .codex/worktrees/ 下的目录（面板托管池），其它手工 worktree 只列不删。
 	if !found.Managed {
-		return false, errors.New("git: 只能移除由 codexui 托管的工作树（.claude/worktrees/ 下）")
+		return false, errors.New("git: 只能移除由 codexui 托管的工作树（.codex/worktrees/ 下）")
 	}
 	args := []string{"worktree", "remove"}
 	if force {

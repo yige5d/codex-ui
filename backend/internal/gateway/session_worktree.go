@@ -42,10 +42,10 @@ func (s *Server) noteSessionCwdChange(sid, cwd string) {
 	if s.d.Conversations != nil {
 		_ = s.d.Conversations.SetCwd(sid, real)
 	}
-	// 若进入的是 .claude/worktrees/ 下的工作树，补记会话与工作树的关联（供归档清理与列表标记）。
+	// 若进入的是 .codex/worktrees/ 下的工作树，补记会话与工作树的关联（供归档清理与列表标记）。
 	s.syncWorktreeMetadata(sid, real)
 	if s.d.Conversations != nil {
-		if rec, ok := s.d.Conversations.Get(sid); ok && rec.Worktree != nil && !strings.Contains(filepath.ToSlash(real), "/.claude/worktrees/") {
+		if rec, ok := s.d.Conversations.Get(sid); ok && rec.Worktree != nil && !strings.Contains(filepath.ToSlash(real), "/.codex/worktrees/") {
 			// 离开了工作树回到其它目录（如 ExitWorktree 回到源目录）：不再标记「当前关联工作树」，
 			// 避免用户退出后又在原目录继续工作时，归档把这个目录删掉。
 			if filepath.Clean(real) == filepath.Clean(rec.Worktree.SourceCwd) {
@@ -55,9 +55,9 @@ func (s *Server) noteSessionCwdChange(sid, cwd string) {
 	}
 }
 
-// syncWorktreeMetadata 根据当前 cwd 是否落在某个仓库的 .claude/worktrees/ 下维护 rec.Worktree。
+// syncWorktreeMetadata 根据当前 cwd 是否落在某个仓库的 .codex/worktrees/ 下维护 rec.Worktree。
 func (s *Server) syncWorktreeMetadata(sid, cwd string) {
-	if s.d.Conversations == nil || !strings.Contains(filepath.ToSlash(cwd), "/.claude/worktrees/") {
+	if s.d.Conversations == nil || !strings.Contains(filepath.ToSlash(cwd), "/.codex/worktrees/") {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -68,7 +68,7 @@ func (s *Server) syncWorktreeMetadata(sid, cwd string) {
 	}
 	mainRoot := filepath.Dir(commonDir)
 	rel, err := filepath.Rel(mainRoot, cwd)
-	if err != nil || !strings.HasPrefix(rel, ".claude/worktrees/") {
+	if err != nil || !strings.HasPrefix(rel, ".codex/worktrees/") {
 		return
 	}
 	st, err := gitctl.ReadStatus(ctx, cwd)
@@ -87,7 +87,7 @@ func (s *Server) syncWorktreeMetadata(sid, cwd string) {
 
 // cleanupWorktreeOnArchive 在归档/删除对话时尝试回收它的托管工作树。
 //
-// 只回收**本应用/CLI 在 .claude/worktrees/ 下创建且当前没有未提交改动、未跟踪文件**的工作树；
+// 只回收**本应用/CLI 在 .codex/worktrees/ 下创建且当前没有未提交改动、未跟踪文件**的工作树；
 // 移除工作树目录，但保留分支与提交（git worktree remove 本身就不删分支）。
 // 归档时若用户开了「归档时不删除工作树」，直接跳过。
 func (s *Server) cleanupWorktreeOnArchive(sessionID string, rec conversation.Record) {

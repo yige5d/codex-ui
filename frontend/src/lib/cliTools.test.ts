@@ -392,18 +392,18 @@ describe("worktreeOf", () => {
       tool({
         name: "EnterWorktree",
         input: { name: "probe-wt-1" },
-        result: "Created worktree at “/tmp/probe-tools/.claude/worktrees/probe-wt-1” on branch “worktree-probe-wt-1”.",
+        result: "Created worktree at “/tmp/probe-tools/.codex/worktrees/probe-wt-1” on branch “worktree-probe-wt-1”.",
         structured: {
-          worktreePath: "/tmp/probe-tools/.claude/worktrees/probe-wt-1",
+          worktreePath: "/tmp/probe-tools/.codex/worktrees/probe-wt-1",
           worktreeBranch: "worktree-probe-wt-1",
-          message: "Created worktree at “/tmp/probe-tools/.claude/worktrees/probe-wt-1” …",
+          message: "Created worktree at “/tmp/probe-tools/.codex/worktrees/probe-wt-1” …",
         },
       }),
     );
     expect(info).toMatchObject({
       action: "enter",
       name: "probe-wt-1",
-      worktreePath: "/tmp/probe-tools/.claude/worktrees/probe-wt-1",
+      worktreePath: "/tmp/probe-tools/.codex/worktrees/probe-wt-1",
       branch: "worktree-probe-wt-1",
     });
   });
@@ -413,11 +413,11 @@ describe("worktreeOf", () => {
       tool({
         name: "ExitWorktree",
         input: { action: "keep" },
-        result: "Exited worktree. Your work is preserved at “/tmp/probe-tools/.claude/worktrees/probe-wt-2” …",
+        result: "Exited worktree. Your work is preserved at “/tmp/probe-tools/.codex/worktrees/probe-wt-2” …",
         structured: {
           action: "keep",
           originalCwd: "/tmp/probe-tools",
-          worktreePath: "/tmp/probe-tools/.claude/worktrees/probe-wt-2",
+          worktreePath: "/tmp/probe-tools/.codex/worktrees/probe-wt-2",
           worktreeBranch: "worktree-probe-wt-2",
           restoredCwd: "/tmp/probe-tools",
           originalCwdMissing: false,
@@ -426,7 +426,7 @@ describe("worktreeOf", () => {
     );
     expect(info).toMatchObject({
       action: "exit",
-      worktreePath: "/tmp/probe-tools/.claude/worktrees/probe-wt-2",
+      worktreePath: "/tmp/probe-tools/.codex/worktrees/probe-wt-2",
       branch: "worktree-probe-wt-2",
       restoredCwd: "/tmp/probe-tools",
     });

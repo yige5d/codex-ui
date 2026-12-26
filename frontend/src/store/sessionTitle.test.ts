@@ -90,7 +90,7 @@ describe("conversation.worktree（工作树语义化改名）", () => {
     useAppStore.setState({
       activeId: SID,
       conversations: [
-        { id: SID, cwd: "/repo/.claude/worktrees/codexui-15b93e8a", title: "修复登录", messages: 1, worktree: { path: "/repo/.claude/worktrees/codexui-15b93e8a", branch: "codexui/15b93e8a", source_cwd: "/repo" } },
+        { id: SID, cwd: "/repo/.codex/worktrees/codexui-15b93e8a", title: "修复登录", messages: 1, worktree: { path: "/repo/.codex/worktrees/codexui-15b93e8a", branch: "codexui/15b93e8a", source_cwd: "/repo" } },
       ] as never,
       workspaces: [],
       sessions: [],
@@ -107,6 +107,6 @@ describe("conversation.worktree（工作树语义化改名）", () => {
     });
     const wt = useAppStore.getState().conversations[0]?.worktree;
     expect(wt?.branch).toBe("codexui/fix-login");
-    expect(wt?.path).toBe("/repo/.claude/worktrees/codexui-15b93e8a");
+    expect(wt?.path).toBe("/repo/.codex/worktrees/codexui-15b93e8a");
   });
 });

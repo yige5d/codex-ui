@@ -105,8 +105,8 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 	gitRun("config", "user.email", "t@t")
 	gitRun("config", "user.name", "t")
 	gitRun("commit", "-q", "--allow-empty", "-m", "init")
-	gitRun("worktree", "add", "-q", "-b", "codexui/15b93e8a", filepath.Join(repo, ".claude", "worktrees", "codexui-15b93e8a"))
-	wtPath := filepath.Join(repo, ".claude", "worktrees", "codexui-15b93e8a")
+	gitRun("worktree", "add", "-q", "-b", "codexui/15b93e8a", filepath.Join(repo, ".codex", "worktrees", "codexui-15b93e8a"))
+	wtPath := filepath.Join(repo, ".codex", "worktrees", "codexui-15b93e8a")
 
 	// 1) Auto=true 且 cwd 在 worktree 内：改名成功，且不改路径、Auto 清 false。
 	sid := "11111111-1111-1111-1111-111111111111"
@@ -144,8 +144,8 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 
 	// 3) 用户手填分支名（Auto=false）：绝不动。
 	sid2 := "22222222-2222-2222-2222-222222222222"
-	gitRun("worktree", "add", "-q", "-b", "feat/custom-topic", filepath.Join(repo, ".claude", "worktrees", "custom"))
-	wtPath2 := filepath.Join(repo, ".claude", "worktrees", "custom")
+	gitRun("worktree", "add", "-q", "-b", "feat/custom-topic", filepath.Join(repo, ".codex", "worktrees", "custom"))
+	wtPath2 := filepath.Join(repo, ".codex", "worktrees", "custom")
 	_ = conv.Touch(sid2, wtPath2)
 	_ = conv.SetCwd(sid2, wtPath2)
 	_ = conv.SetWorktree(sid2, &conversation.WorktreeRecord{
@@ -159,8 +159,8 @@ func TestMaybeSemanticWorktreeBranchRenamesOnceAndKeepsManual(t *testing.T) {
 
 	// 4) Auto=true 但会话已 ExitWorktree 离开：不改。
 	sid3 := "33333333-3333-3333-3333-333333333333"
-	gitRun("worktree", "add", "-q", "-b", "codexui/abcd1234", filepath.Join(repo, ".claude", "worktrees", "codexui-abcd1234"))
-	wtPath3 := filepath.Join(repo, ".claude", "worktrees", "codexui-abcd1234")
+	gitRun("worktree", "add", "-q", "-b", "codexui/abcd1234", filepath.Join(repo, ".codex", "worktrees", "codexui-abcd1234"))
+	wtPath3 := filepath.Join(repo, ".codex", "worktrees", "codexui-abcd1234")
 	_ = conv.Touch(sid3, repo)
 	_ = conv.SetCwd(sid3, repo)
 	_ = conv.SetWorktree(sid3, &conversation.WorktreeRecord{
@@ -183,7 +183,7 @@ func TestManualBranchRenameScopedToSameRepo(t *testing.T) {
 	srv.d.Conversations = conv
 
 	mkRepoWt := func(dir, branch string) (string, string) {
-		wt := filepath.Join(dir, ".claude", "worktrees", branch)
+		wt := filepath.Join(dir, ".codex", "worktrees", branch)
 		for _, args := range [][]string{
 			{"init", "-q", "-b", "main", "."}, {"config", "user.email", "t@t"}, {"config", "user.name", "t"},
 			{"commit", "-q", "--allow-empty", "-m", "init"}, {"worktree", "add", "-q", "-b", branch, wt},

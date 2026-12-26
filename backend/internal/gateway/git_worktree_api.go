@@ -67,7 +67,7 @@ func (s *Server) handleGitWorktreeCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := s.ensureCwdAuthorizedReal(res.Path); err != nil {
-		// 目录不在授权工作区（比如只授权了仓库下的子目录，而 .claude 在仓库根）：
+		// 目录不在授权工作区（比如只授权了仓库下的子目录，而 .codex 在仓库根）：
 		// 回滚刚建的目录，避免留下一个用户无法在面板里操作的半成品。
 		_, _ = gitctl.RemoveWorktree(r.Context(), cwd, res.Path, true, true)
 		writeErr(w, "工作树目录在授权工作区之外，已回滚：请把仓库根添加为工作区（"+filepath.Dir(filepath.Dir(res.Path))+"）", http.StatusForbidden)

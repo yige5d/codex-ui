@@ -47,7 +47,7 @@ func TestAddAndRemoveWorktreeAndUntrackedIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(res.Path, filepath.Join(root, ".claude", "worktrees")) {
+	if !strings.HasPrefix(res.Path, filepath.Join(root, filepath.FromSlash(WorktreeDirRel))) {
 		t.Fatalf("worktree path = %q", res.Path)
 	}
 	// 主仓 status 不应把工作树里的文件当成未跟踪文件报出来（info/exclude 生效）。
@@ -56,7 +56,7 @@ func TestAddAndRemoveWorktreeAndUntrackedIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range st.Entries {
-		if strings.Contains(e.Path, ".claude/worktrees") {
+		if strings.Contains(e.Path, ".codex/worktrees") {
 			t.Fatalf("主仓 status 泄漏了工作树文件: %+v", st.Entries)
 		}
 	}

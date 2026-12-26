@@ -159,7 +159,7 @@ export function WorktreeBranchDialog({ open, retryMessage, initial = "", busy = 
       size="sm"
       label={retryMessage ? t("修改分支名后重试", "Rename branch and retry") : t("指定新分支名称", "Specify new branch name")}
       title={retryMessage ? t("分支不可用，请换一个名称", "Branch unavailable — pick another name") : t("新分支名称", "New branch name")}
-      description={t("分支会在首条消息发送时创建在 .claude/worktrees/ 下。", "The branch is created under .claude/worktrees/ when the first message is sent.")}
+      description={t("分支会在首条消息发送时创建在 .codex/worktrees/ 下。", "The branch is created under .codex/worktrees/ when the first message is sent.")}
       bodyClassName="px-4 py-3"
       footer={
         <div className="flex items-center justify-between gap-2">

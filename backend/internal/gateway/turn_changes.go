@@ -327,7 +327,7 @@ func (s *Server) NoteTurnStart(id, cwd string) {
 		return
 	}
 	bases := s.turnRepoBases(cwd)
-	// 若当前 cwd 是托管工作树（.claude/worktrees/<name>），模型也可能同时改主仓目录下的文件，
+	// 若当前 cwd 是托管工作树（.codex/worktrees/<name>），模型也可能同时改主仓目录下的文件，
 	// 把主仓根也拍一份基线（roots 去重）。
 
 	entry := &turnGitEntry{

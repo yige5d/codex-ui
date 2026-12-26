@@ -30,12 +30,12 @@ vi.mock("../../lib/forge", async (orig) => ({
 
 const baseList: forge.WorktreeListResponse = {
   root: "/repo",
-  worktree_dir: ".claude/worktrees",
+  worktree_dir: ".codex/worktrees",
   current: "main",
   bases: [{ ref: "refs/heads/main", name: "main", remote: false }],
   worktrees: [
     { path: "/repo", branch: "main", is_main: true, exists: true },
-    { path: "/repo/.claude/worktrees/feat-a", branch: "feat-a", is_main: false, managed: true, exists: true },
+    { path: "/repo/.codex/worktrees/feat-a", branch: "feat-a", is_main: false, managed: true, exists: true },
   ],
 };
 
@@ -43,7 +43,7 @@ const branchList: forge.BranchManageResponse = {
   current: "main",
   local: [
     { name: "main", current: true, merged: true, checked_out_at: "/repo" },
-    { name: "feat-a", current: false, merged: false, checked_out_at: "/repo/.claude/worktrees/feat-a" },
+    { name: "feat-a", current: false, merged: false, checked_out_at: "/repo/.codex/worktrees/feat-a" },
     { name: "topic-a", current: false, merged: false },
   ],
   remote: [
@@ -67,12 +67,12 @@ describe("WorktreesTab", () => {
     await screen.findAllByText("feat-a");
     expect(screen.getByText("主目录")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "查看" })[0]);
-    expect(onView).toHaveBeenCalledWith("/repo/.claude/worktrees/feat-a");
+    expect(onView).toHaveBeenCalledWith("/repo/.codex/worktrees/feat-a");
   });
 
   it("创建新工作树后回调新目录路径", async () => {
     vi.mocked(forge.createGitWorktree).mockResolvedValue({
-      path: "/repo/.claude/worktrees/new-b",
+      path: "/repo/.codex/worktrees/new-b",
       branch: "new-b",
       base_commit: "abc123",
     });
@@ -87,13 +87,13 @@ describe("WorktreesTab", () => {
         expect.objectContaining({ branch: "new-b", from: "refs/heads/main" }),
       ),
     );
-    expect(onView).toHaveBeenCalledWith("/repo/.claude/worktrees/new-b");
+    expect(onView).toHaveBeenCalledWith("/repo/.codex/worktrees/new-b");
   });
 
   it("远程分支 origin/topic-a 可一键检出为本地分支并回到主目录", async () => {
     vi.mocked(forge.checkoutRemoteGitBranch).mockResolvedValue({ ok: true, branch: "topic-a" });
     const onView = vi.fn();
-    render(<WorktreesTab cwd="/repo" viewCwd="/repo/.claude/worktrees/feat-a" active onViewWorktree={onView} />);
+    render(<WorktreesTab cwd="/repo" viewCwd="/repo/.codex/worktrees/feat-a" active onViewWorktree={onView} />);
     fireEvent.click(await screen.findByRole("button", { name: "远程分支（2）" }));
     const row = (await screen.findByText("origin/topic-a")).closest("div.rounded-md")!;
     const btn = Array.from(row.querySelectorAll("button")).find((b) => b.textContent === "检出")!;
@@ -106,7 +106,7 @@ describe("WorktreesTab", () => {
 
   it("远程分支可直接建独立工作树（origin/feature/x → feature/x）", async () => {
     vi.mocked(forge.createGitWorktree).mockResolvedValue({
-      path: "/repo/.claude/worktrees/feature-x",
+      path: "/repo/.codex/worktrees/feature-x",
       branch: "feature/x",
       base_commit: "abc",
     });
@@ -122,7 +122,7 @@ describe("WorktreesTab", () => {
         expect.objectContaining({ branch: "feature/x", from: "refs/remotes/origin/feature/x" }),
       ),
     );
-    expect(onView).toHaveBeenCalledWith("/repo/.claude/worktrees/feature-x");
+    expect(onView).toHaveBeenCalledWith("/repo/.codex/worktrees/feature-x");
   });
 
   it("本地分支可切换到主目录、改名与删除", async () => {
@@ -147,7 +147,7 @@ describe("WorktreesTab", () => {
 
   it("已有分支模式只列出未被工作树占用的分支", async () => {
     vi.mocked(forge.createGitWorktree).mockResolvedValue({
-      path: "/repo/.claude/worktrees/topic-a",
+      path: "/repo/.codex/worktrees/topic-a",
       branch: "topic-a",
       base_commit: "abc",
     });
@@ -206,7 +206,7 @@ describe("WorktreesTab 远程分支删除与清理", () => {
   it("分支已存在时弹改名重试框并按新分支名重发创建", async () => {
     vi.mocked(forge.createGitWorktree)
       .mockRejectedValueOnce(Object.assign(new Error("git: 分支已存在: feat-a"), { body: { code: "branch_exists" } }))
-      .mockResolvedValueOnce({ path: "/repo/.claude/worktrees/new-b", branch: "new-b", base_commit: "def" });
+      .mockResolvedValueOnce({ path: "/repo/.codex/worktrees/new-b", branch: "new-b", base_commit: "def" });
     vi.mocked(askWorktreeBranch).mockResolvedValueOnce("new-b");
     const onView = vi.fn();
     render(<WorktreesTab cwd="/repo" viewCwd="/repo" active onViewWorktree={onView} />);
@@ -216,7 +216,7 @@ describe("WorktreesTab 远程分支删除与清理", () => {
     await waitFor(() => expect(forge.createGitWorktree).toHaveBeenCalledTimes(2));
     expect(vi.mocked(askWorktreeBranch).mock.calls[0]?.[0]?.message).toContain("feat-a");
     expect(vi.mocked(forge.createGitWorktree).mock.calls[1]?.[1]).toMatchObject({ branch: "new-b" });
-    expect(onView).toHaveBeenCalledWith("/repo/.claude/worktrees/new-b");
+    expect(onView).toHaveBeenCalledWith("/repo/.codex/worktrees/new-b");
   });
 
   it("非法分支名在本地就拦截，不发请求", async () => {
