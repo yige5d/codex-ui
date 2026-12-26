@@ -134,16 +134,19 @@ type shim struct {
 	// stdout 由 stdin 协程与 app-server 通知协程并发写，必须串行。
 	omMu sync.Mutex
 
-	mu          sync.Mutex
-	threadID    string
-	activeTurn  string
-	agentBuf    map[string]*strings.Builder
-	reasonBuf   map[string]*strings.Builder
-	finalText   string
-	turnStarted time.Time
-	lastUsage   tokenUsage
-	displayName string
-	uiProvider  bool
+	mu            sync.Mutex
+	threadID      string
+	activeTurn    string
+	agentBuf      map[string]*strings.Builder
+	reasonBuf     map[string]*strings.Builder
+	finalText     string
+	turnStarted   time.Time
+	lastUsage     tokenUsage
+	lastUsageTot  int
+	usageSeq      int
+	contextWindow int
+	displayName   string
+	uiProvider    bool
 
 	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
 	permMu      sync.Mutex
@@ -906,7 +909,9 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 			} `json:"error"`
 		} `json:"turn"`
 		TokenUsage struct {
-			Last tokenUsage `json:"last"`
+			Total              tokenUsage `json:"total"`
+			Last               tokenUsage `json:"last"`
+			ModelContextWindow int        `json:"modelContextWindow"`
 		} `json:"tokenUsage"`
 		Message string `json:"message"`
 		Error   struct {
@@ -983,7 +988,24 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 	case "thread/tokenUsage/updated":
 		s.mu.Lock()
 		s.lastUsage = p.TokenUsage.Last
+		if p.TokenUsage.ModelContextWindow > 0 {
+			s.contextWindow = p.TokenUsage.ModelContextWindow
+		}
+		total := p.TokenUsage.Total.TotalTokens
+		if total == 0 {
+			total = p.TokenUsage.Last.TotalTokens
+		}
+		emitUsage := total > 0 && total != s.lastUsageTot
+		if emitUsage {
+			s.lastUsageTot = total
+		}
 		s.mu.Unlock()
+		if emitUsage {
+			// 每次 Codex 结算一次模型请求，就按 claude 的 usage 口径补一条
+			// stream_event（供 host 用量投影）和一条只带 usage 的 assistant 转录行
+			// （供刷新/重开后 history fold 重建累计）。
+			s.emitCodexUsage(p.TokenUsage.Last)
+		}
 	case "turn/completed":
 		s.onTurnCompleted(p.Turn.Status, p.Turn.DurationMs, p.Turn.Error)
 	case "error":
@@ -1917,7 +1939,10 @@ func (s *shim) onTurnCompleted(status string, durationMs int, turnErr *struct {
 func (s *shim) emitResult(subtype string, isError bool, text string, durationMs int) {
 	s.mu.Lock()
 	u := s.lastUsage
+	cw := s.contextWindow
+	model := s.model
 	s.mu.Unlock()
+	input, cacheRead, cacheCreate, output := claudeUsageFields(u)
 	result := map[string]any{
 		"type":            "result",
 		"subtype":         subtype,
@@ -1927,11 +1952,20 @@ func (s *shim) emitResult(subtype string, isError bool, text string, durationMs 
 		"session_id":      s.opt.sessionID,
 		"total_cost_usd":  0,
 		"usage": map[string]any{
-			"input_tokens":                u.InputTokens,
-			"output_tokens":               u.OutputTokens,
-			"cache_read_input_tokens":     u.CachedInputTokens,
-			"cache_creation_input_tokens": u.CacheWriteTokens,
+			"input_tokens":                input,
+			"output_tokens":               output,
+			"cache_read_input_tokens":     cacheRead,
+			"cache_creation_input_tokens": cacheCreate,
 		},
+	}
+	if cw > 0 {
+		if model == "" {
+			model = "codex"
+		}
+		// host 的用量投影只从 result.modelUsage.*.contextWindow 取窗口大小。
+		result["modelUsage"] = map[string]any{
+			model: map[string]any{"contextWindow": cw},
+		}
 	}
 	if text != "" {
 		result["result"] = text
@@ -1940,6 +1974,83 @@ func (s *shim) emitResult(subtype string, isError bool, text string, durationMs 
 		result["errors"] = []string{text}
 	}
 	s.emit(result)
+}
+
+// claudeUsageFields 把 Codex 的 OpenAI 语义 usage 折成 claude/Anthropic 语义：
+// Codex 的 inputTokens 包含命中缓存的部分，而 claude 的 input_tokens 与
+// cache_read_input_tokens 是相加关系——直接把两者原样抄过去会重复计算缓存。
+func claudeUsageFields(u tokenUsage) (input, cacheRead, cacheCreate, output int) {
+	cacheRead = u.CachedInputTokens
+	cacheCreate = u.CacheWriteTokens
+	input = u.InputTokens - cacheRead - cacheCreate
+	if input < 0 {
+		input = 0
+	}
+	return input, cacheRead, cacheCreate, u.OutputTokens
+}
+
+// emitCodexUsage 把一次已结算的 Codex 请求用量补成 claude 的流式 usage 帧与
+// 一条只带 usage 的 assistant 转录行。转录行 content 为空，前端回放会忽略它，
+// 但 history/usage.go 的 fold 只认 assistant.message.usage，所以历史统计靠它重建。
+func (s *shim) emitCodexUsage(u tokenUsage) {
+	input, cacheRead, cacheCreate, output := claudeUsageFields(u)
+	if input+cacheRead+cacheCreate+output == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.usageSeq++
+	seq := s.usageSeq
+	model := s.model
+	s.mu.Unlock()
+	msgID := fmt.Sprintf("msg_codex_usage_%d", seq)
+	if model == "" {
+		model = "codex"
+	}
+	usage := map[string]any{
+		"input_tokens":                input,
+		"output_tokens":               output,
+		"cache_read_input_tokens":     cacheRead,
+		"cache_creation_input_tokens": cacheCreate,
+	}
+	s.emit(map[string]any{
+		"type":       "stream_event",
+		"session_id": s.opt.sessionID,
+		"event": map[string]any{
+			"type": "message_start",
+			"message": map[string]any{
+				"id": msgID, "type": "message", "role": "assistant", "model": model, "usage": usage,
+			},
+		},
+	})
+	s.emit(map[string]any{
+		"type":       "stream_event",
+		"session_id": s.opt.sessionID,
+		"event": map[string]any{
+			"type":  "message_delta",
+			"usage": map[string]any{"output_tokens": output},
+		},
+	})
+	s.emit(map[string]any{
+		"type":       "stream_event",
+		"session_id": s.opt.sessionID,
+		"event":      map[string]any{"type": "message_stop"},
+	})
+	s.appendTranscript(map[string]any{
+		"type":      "assistant",
+		"uuid":      newUUID(),
+		"sessionId": s.opt.sessionID,
+		"cwd":       s.opt.cwd,
+		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
+		"message": map[string]any{
+			"id":      msgID,
+			"type":    "message",
+			"role":    "assistant",
+			"model":   model,
+			"content": []any{},
+			"usage":   usage,
+		},
+		"parent_tool_use_id": nil,
+	})
 }
 
 // ---- claude 转录追加 ----

@@ -49,3 +49,22 @@ describe("Codex 流式工具输出", () => {
     expect(toolOf(items, "m1").result).toBeUndefined();
   });
 });
+
+describe("Codex usage 转录行", () => {
+  beforeEach(() => __resetIds());
+
+  it("空 content 的 usage-only assistant 行不产生消息条目", () => {
+    const items = applyCLI([], {
+      type: "assistant",
+      message: {
+        id: "msg_codex_usage_1",
+        type: "message",
+        role: "assistant",
+        model: "codex",
+        content: [],
+        usage: { input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 0 },
+      },
+    });
+    expect(items).toHaveLength(0);
+  });
+});

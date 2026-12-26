@@ -236,3 +236,19 @@ func TestCodexMCPStatusFallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeUsageFields(t *testing.T) {
+	u := tokenUsage{InputTokens: 1000, CachedInputTokens: 600, CacheWriteTokens: 100, OutputTokens: 50}
+	input, cacheRead, cacheCreate, output := claudeUsageFields(u)
+	if input != 300 || cacheRead != 600 || cacheCreate != 100 || output != 50 {
+		t.Fatalf("claudeUsageFields = (%d,%d,%d,%d), want (300,600,100,50)", input, cacheRead, cacheCreate, output)
+	}
+	if input+cacheRead+cacheCreate != u.InputTokens {
+		t.Fatalf("折回 Anthropic 语义后输入侧应等于原始 inputTokens")
+	}
+	// 上游若只给已缓冲字段之外的异常值（cached > input），input 不能为负。
+	input, _, _, _ = claudeUsageFields(tokenUsage{InputTokens: 10, CachedInputTokens: 20})
+	if input != 0 {
+		t.Fatalf("input 应夹到 0，实际 %d", input)
+	}
+}
