@@ -2,7 +2,7 @@ import { NO_AUTOFILL } from "../../../lib/autofill";
 import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "../../../store/useAppStore";
 import { getToken, setToken } from "../../../lib/runtime";
-import { useT } from "../../../lib/i18n";
+import { useLocale, useT } from "../../../lib/i18n";
 import { setThemePreference, themePreference } from "../../../lib/theme";
 import {
   COLLAPSE_TIMINGS,
@@ -18,9 +18,25 @@ import {
 import { isValidWaitLabel, setWaitLabel, useWaitLabel, waitLabelWidth, WAIT_LABEL_MAX } from "../../../lib/waitLabel";
 import { BUSY_ENTER_BEHAVIORS, setBusyEnter, useBusyEnter, type BusyEnterBehavior } from "../../../lib/busyEnter";
 import { detectPlatform, keyboardHint, keysOf } from "../../../lib/shortcuts";
+import {
+  CODEX_APPROVALS,
+  CODEX_SANDBOX_MODES,
+  codexApprovalHint,
+  codexApprovalLabel,
+  codexPolicyWarning,
+  codexSandboxHint,
+  codexSandboxLabel,
+  encodeCodexPolicy,
+  isDangerousCodexPolicy,
+  parseCodexPolicy,
+  type CodexApproval,
+  type CodexSandbox,
+} from "../../../lib/permissionModes";
 import { Button } from "../../common/Button";
+import { permissionModeIcon } from "../../common/PermissionModeIcon";
 import { Select } from "../../common/Select";
-import { Segmented, SETTINGS_INPUT, SETTINGS_INPUT_INVALID, SettingRow, SettingRows, SettingsPage, Stepper } from "./Section";
+import { askConfirm } from "../../common/SystemDialogs";
+import { Section, Segmented, SETTINGS_INPUT, SETTINGS_INPUT_INVALID, SettingRow, SettingRows, SettingsPage, Stepper } from "./Section";
 import { useSettingsSaveToast } from "./SettingsToast";
 
 const THEMES = ["light", "dark", "system"] as const;
@@ -28,6 +44,7 @@ const LOCALES = ["zh", "en"] as const;
 
 export function GeneralSettings() {
   const t = useT();
+  const policyLocale = useLocale();
   const settings = useAppStore((s) => s.settings);
   const info = useAppStore((s) => s.info);
   const saving = useAppStore((s) => s.settingsSaving);
@@ -171,6 +188,30 @@ export function GeneralSettings() {
           : translationMode === "custom"
             ? t("用所选模型翻译展开的思考，可能产生额外费用。", "Uses the selected model; may incur extra charges.")
             : t("关闭。展开的思考只显示原文。", "Off. Expanded reasoning shows the original text only.");
+  // 默认权限：Codex 两轴（审批策略 × 沙箱模式）。旧值（workspaceEdit / default /
+  // readOnly / bypassPermissions 等）由 parseCodexPolicy 折成两轴；未设置时沿用
+  // 现有默认 workspaceEdit → 按需询问 · 工作区可写。
+  const codexPolicy = parseCodexPolicy(settings?.permission_mode || "workspaceEdit");
+  const approvalIcon = (a: CodexApproval, size = 13) =>
+    permissionModeIcon(a === "never" ? "bypassPermissions" : a === "on-request" ? "acceptEdits" : "default", size);
+  const sandboxIcon = (sb: CodexSandbox, size = 13) =>
+    permissionModeIcon(sb === "danger-full-access" ? "bypassPermissions" : sb === "read-only" ? "readOnly" : "workspaceEdit", size);
+  const changeCodexPolicy = async (approval: CodexApproval, sandbox: CodexSandbox) => {
+    const next = encodeCodexPolicy(approval, sandbox);
+    if (next === encodeCodexPolicy(codexPolicy.approval, codexPolicy.sandbox)) return;
+    if (isDangerousCodexPolicy(approval, sandbox)) {
+      const warn = codexPolicyWarning(approval, sandbox, policyLocale);
+      const ok = await askConfirm({
+        title: warn.title,
+        message: warn.message,
+        danger: true,
+        confirmText: t("仍然设为默认", "Set as default anyway"),
+        cancelText: t("保持当前设置", "Keep current"),
+      });
+      if (!ok) return;
+    }
+    await save({ permission_mode: next });
+  };
   const saveTranslation = (next: { mode: string; provider?: string; model?: string }) => {
     let provider = next.provider ?? translation.provider ?? "";
     let model = next.model ?? translation.model ?? "";
@@ -473,6 +514,59 @@ export function GeneralSettings() {
           </div>
         </SettingRow>
       </SettingRows>
+
+      {/* 默认权限（Codex 两轴）：只作用于之后新建的对话，已有对话的记录各自带着
+          自己的 permission_mode。高风险组合（从不询问 / 完全访问）先二次确认。 */}
+      <Section
+        title={t("默认权限", "Default permissions")}
+        desc={t(
+          "新建对话默认使用的审批策略与沙箱模式；已有对话保持各自记录里的设置。",
+          "Approval policy and sandbox mode for new conversations; existing conversations keep their own recorded settings.",
+        )}
+      >
+        <SettingRows>
+          <SettingRow
+            title={t("默认审批策略", "Default approval policy")}
+            desc={codexApprovalHint(codexPolicy.approval, policyLocale)}
+          >
+            <Select
+              variant="pill"
+              ariaLabel={t("默认审批策略", "Default approval policy")}
+              value={codexPolicy.approval}
+              leading={approvalIcon(codexPolicy.approval)}
+              onChange={(next) => void changeCodexPolicy(next as CodexApproval, codexPolicy.sandbox)}
+              options={CODEX_APPROVALS.map((a) => ({
+                value: a,
+                label: codexApprovalLabel(a, policyLocale),
+                hint: codexApprovalHint(a, policyLocale),
+                icon: approvalIcon(a),
+                danger: a === "never",
+              }))}
+              menuWidth={240}
+            />
+          </SettingRow>
+          <SettingRow
+            title={t("默认沙箱模式", "Default sandbox mode")}
+            desc={codexSandboxHint(codexPolicy.sandbox, policyLocale)}
+          >
+            <Select
+              variant="pill"
+              ariaLabel={t("默认沙箱模式", "Default sandbox mode")}
+              value={codexPolicy.sandbox}
+              leading={sandboxIcon(codexPolicy.sandbox)}
+              onChange={(next) => void changeCodexPolicy(codexPolicy.approval, next as CodexSandbox)}
+              options={CODEX_SANDBOX_MODES.map((sb) => ({
+                value: sb,
+                label: codexSandboxLabel(sb, policyLocale),
+                hint: codexSandboxHint(sb, policyLocale),
+                icon: sandboxIcon(sb),
+                danger: sb === "danger-full-access",
+              }))}
+              menuWidth={240}
+            />
+          </SettingRow>
+        </SettingRows>
+      </Section>
     </SettingsPage>
   );
 }

@@ -19,6 +19,8 @@ import {
   defaultPermissionMode,
   foldReportedMode,
   newSessionPermissionMode,
+  encodeCodexPolicy,
+  isCodexPolicyMode,
 } from "./permissionModes";
 
 describe("permissionModes", () => {
@@ -291,5 +293,27 @@ describe("自动审查（auto）档位", () => {
 
   it("自动审查不使用沙箱：与完全权限共享 none 指纹", () => {
     expect(sandboxProfile(AUTO_PERMISSION_MODE)).toBe(sandboxProfile("bypassPermissions"));
+  });
+});
+
+describe("Codex 两轴令牌作为默认权限时原样保留", () => {
+  const token = encodeCodexPolicy("never", "danger-full-access");
+
+  it("resolveDefaultPermissionMode 不把 codex 令牌回落成旧档位", () => {
+    expect(isCodexPolicyMode(token)).toBe(true);
+    expect(resolveDefaultPermissionMode(token, true)).toBe(token);
+    expect(resolveDefaultPermissionMode(token, false)).toBe(token);
+    // 非法令牌仍按旧逻辑回落。
+    expect(resolveDefaultPermissionMode("codex:never:bogus", true)).toBe("workspaceEdit");
+    expect(resolveDefaultPermissionMode("codex:never:bogus", false)).toBe("default");
+  });
+
+  it("newSessionPermissionMode 按开关取对应一份并原样保留 codex 令牌", () => {
+    expect(newSessionPermissionMode({ permission_mode: token, permission_mode_no_sandbox: token }, true)).toBe(token);
+    expect(newSessionPermissionMode({ permission_mode: token, permission_mode_no_sandbox: token }, false)).toBe(token);
+    // 另一份还是旧值时，旧值行为不变。
+    const mixed = { permission_mode: token, permission_mode_no_sandbox: "default" };
+    expect(newSessionPermissionMode(mixed, true)).toBe(token);
+    expect(newSessionPermissionMode(mixed, false)).toBe("default");
   });
 });

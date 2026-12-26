@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { GeneralSettings } from "./GeneralSettings";
 import { resetWaitLabelCache, setWaitLabel, waitLabel } from "../../../lib/waitLabel";
 import { resetBusyEnterCache } from "../../../lib/busyEnter";
 import { useAppStore } from "../../../store/useAppStore";
+
+// 默认权限的危险组合走全局确认弹窗；这里直接桩掉，聚焦「确认后写了什么」。
+const askConfirm = vi.fn();
+vi.mock("../../common/SystemDialogs", () => ({
+  askConfirm: (opts: unknown) => askConfirm(opts),
+}));
 
 // 通用设置现在是「一行一项」的清单（对齐 DSH 的 Setting-Cell）：左边标题 + 说明、
 // 右边一个控件。这里钉住三件事——行还在（标题与说明都渲染）、枚举项走下拉且写的是
@@ -268,5 +274,120 @@ describe("设置 → 通用 → 思考翻译", () => {
     expect(saveSettings).toHaveBeenCalledWith({
       thinking_translation: { mode: "custom", provider: "p1", model: "m1" },
     });
+  });
+});
+
+describe("设置 → 通用 → 默认权限", () => {
+  const saveSettings = vi.fn(async () => true);
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetWaitLabelCache();
+    resetBusyEnterCache();
+    saveSettings.mockClear();
+    askConfirm.mockReset();
+    askConfirm.mockResolvedValue(true);
+  });
+
+  const setPermissionMode = (permission_mode?: string) => {
+    useAppStore.setState({
+      settings: {
+        ...(permission_mode === undefined ? {} : { permission_mode }),
+        locale: "zh",
+        font_size: 15,
+      } as never,
+      info: null,
+      settingsSaving: false,
+      saveSettings: saveSettings as never,
+    });
+  };
+
+  it("显示当前两轴默认值；未设置时按 workspaceEdit 显示按需询问 / 工作区可写", () => {
+    setPermissionMode("codex:untrusted:read-only");
+    const { unmount } = render(<GeneralSettings />);
+    expect(screen.getByRole("button", { name: "默认审批策略" }).textContent).toContain("逐次询问");
+    expect(screen.getByRole("button", { name: "默认沙箱模式" }).textContent).toContain("只读");
+    unmount();
+
+    setPermissionMode(undefined);
+    render(<GeneralSettings />);
+    expect(screen.getByRole("button", { name: "默认审批策略" }).textContent).toContain("按需询问");
+    expect(screen.getByRole("button", { name: "默认沙箱模式" }).textContent).toContain("工作区可写");
+  });
+
+  it("旧值按映射归一显示（legacy bypassPermissions → 从不询问 + 完全访问）", () => {
+    setPermissionMode("bypassPermissions");
+    render(<GeneralSettings />);
+    expect(screen.getByRole("button", { name: "默认审批策略" }).textContent).toContain("从不询问");
+    expect(screen.getByRole("button", { name: "默认沙箱模式" }).textContent).toContain("完全访问");
+  });
+
+  it("切换审批策略与沙箱模式保存为 codex 令牌", async () => {
+    setPermissionMode("codex:on-request:workspace-write");
+    render(<GeneralSettings />);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "默认审批策略" }).click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: /逐次询问/ }).click();
+    });
+    expect(saveSettings).toHaveBeenCalledWith({ permission_mode: "codex:untrusted:workspace-write" });
+
+    await act(async () => {
+      screen.getByRole("button", { name: "默认沙箱模式" }).click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: /只读/ }).click();
+    });
+    expect(saveSettings).toHaveBeenCalledWith({ permission_mode: "codex:on-request:read-only" });
+  });
+
+  it("危险组合先确认：取消不保存，确认后保存", async () => {
+    setPermissionMode("codex:on-request:workspace-write");
+    askConfirm.mockResolvedValue(false);
+    render(<GeneralSettings />);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "默认审批策略" }).click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: /从不询问/ }).click();
+    });
+    await waitFor(() => expect(askConfirm).toHaveBeenCalled());
+    expect(askConfirm.mock.calls[0]?.[0]).toMatchObject({
+      danger: true,
+      confirmText: "仍然设为默认",
+      cancelText: "保持当前设置",
+    });
+    expect(saveSettings).not.toHaveBeenCalled();
+
+    askConfirm.mockClear();
+    askConfirm.mockResolvedValue(true);
+    await act(async () => {
+      screen.getByRole("button", { name: "默认审批策略" }).click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: /从不询问/ }).click();
+    });
+    await waitFor(() =>
+      expect(saveSettings).toHaveBeenCalledWith({ permission_mode: "codex:never:workspace-write" }),
+    );
+  });
+
+  it("沙箱切到完全访问同样先确认", async () => {
+    setPermissionMode("codex:on-request:workspace-write");
+    askConfirm.mockResolvedValue(false);
+    render(<GeneralSettings />);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "默认沙箱模式" }).click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: /完全访问/ }).click();
+    });
+    await waitFor(() => expect(askConfirm).toHaveBeenCalled());
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(askConfirm.mock.calls[0]?.[0]?.["title"]).toContain("完全访问");
   });
 });

@@ -158,6 +158,9 @@ export function resolvePermissionMode(
  * 设置页「默认权限」与新建会话默认值的回落：自动审查**永远不能**作为默认。
  */
 export function resolveDefaultPermissionMode(mode: string | undefined, sandboxEnabled: boolean): string {
+  // Codex 规范令牌（codex:<approval>:<sandbox>）不在旧的 Claude 档位集合里，
+  // 但它本身就是完整的两轴取值，原样保留，不能回落成 workspaceEdit / default。
+  if (mode && isCodexPolicyMode(mode)) return mode;
   const modes = defaultPermissionModesFor(sandboxEnabled);
   if (mode && modes.includes(mode)) return mode;
   if (mode === PLAN_PERMISSION_MODE) return mode;
@@ -198,6 +201,7 @@ export function newSessionPermissionMode(
   sandboxEnabled: boolean,
 ): string {
   const raw = sandboxEnabled ? settings?.permission_mode : settings?.permission_mode_no_sandbox;
+  if (raw && isCodexPolicyMode(raw)) return raw;
   return resolveDefaultPermissionMode(raw, sandboxEnabled);
 }
 
