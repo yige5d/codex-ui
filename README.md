@@ -80,7 +80,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 | MCP 管理（用户级 `.claude.json`） | 保留配置格式，会话启动时翻成 Codex `mcp_servers.*` |
 | `CLAUDE.md` | 由 Codex 自己读 `AGENTS.md`（本仓库根目录有 `AGENTS.md`） |
 | 定时任务 / BOT / 脚本表单 | 保留；会话模式下拉已移除 |
-| 右侧栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动 / 浏览器） | 继承自 ccweb（尚未逐项用 Codex 会话回归） |
+| 右侧栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动 / 浏览器） | 继承自 ccweb，已用 Codex 会话做浏览器回归 |
 | 飞牛宿主集成（授权目录、目录选择器、网关入口） | 继承自 ccweb；fpk 骨架与构建脚本见 `packaging/fnos/` |
 
 ## 快速开始
@@ -89,6 +89,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 # 依赖：Go 1.27+（仓库本地工具链在 .toolchain/go 时 make 会自动使用）、Node.js 22+
 make dev                 # 构建前端 → 内嵌 → 产出 bin/codexui
 make release V=1.0.0     # 发布构建（-s -w）
+make fpk-local V=0.1.2   # 个人自用未签名飞牛包（见 packaging/fnos/README.md）
 make test                # 后端 go test + 前端 vitest
 make vet && make fmt
 ```

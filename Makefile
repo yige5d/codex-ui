@@ -36,7 +36,7 @@ endif
 GO_BIN ?= $(shell if [ -x "$(ROOT)/.toolchain/go/bin/go" ]; then echo "$(ROOT)/.toolchain/go/bin/go"; else command -v go || echo go; fi)
 export PATH := $(NODE_BIN):$(dir $(GO_BIN)):$(PATH)
 
-.PHONY: all dev release diag build frontend test test-backend test-frontend vet fmt clean
+.PHONY: all dev release diag build frontend test test-backend test-frontend vet fmt clean fpk-local
 
 .NOTPARALLEL:
 
@@ -44,6 +44,13 @@ all: dev
 
 dev: ## 开发构建
 	$(MAKE) build LDFLAGS="-X main.version=$(V)"
+
+fpk-local: ## 个人自用未签名 fpk（必须显式 V=<新版本>，例如 make fpk-local V=0.1.2）
+	@case "$(origin V)" in \
+		command\ line|environment) ;; \
+		*) echo "必须显式指定版本号：make fpk-local V=0.1.2（不要沿用默认 1.0.0）" >&2; exit 2 ;; \
+	esac
+	@V="$(V)" FORCE="$(FORCE)" ./packaging/fnos/build-local.sh "$(V)"
 
 release: ## 发布构建
 	$(MAKE) build LDFLAGS="-s -w -X main.version=$(V)"

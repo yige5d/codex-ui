@@ -8,22 +8,62 @@
 前置：仓库工作区已具备 Go（`.toolchain/go` 或 PATH）、Node/npm 与 `fnpack` 1.3+。
 
 ```bash
-# 本机调试包（不签名，不用于分发）
-./packaging/fnos/build.sh --nosign
+# 个人自用未签名包（必须显式给新版本号，默认拒绝覆盖同版本产物）
+make fpk-local V=0.1.2
+# 等价：./packaging/fnos/build-local.sh 0.1.2
 
-# 正式包（先按 fnpack 文档导入开发者证书）
+# 正式包（先按 fnpack 文档导入开发者证书，仅对外分发需要）
 ./packaging/fnos/build.sh
 
 # 指定版本（同时改写打包副本 manifest 的 version）
-V=0.1.1 ./packaging/fnos/build.sh --nosign
+V=0.1.2 ./packaging/fnos/build.sh --nosign
 ```
 
 产物在 `packaging/fnos/dist/CodexUI-<版本>.fpk`（`dist/` 不进仓库）；包内 `share/` 附带
 `LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。
 飞牛应用中心 → 手动安装 → 选择该 fpk 即可安装。
 
-> 当前版本为 `0.1.1`；旧的 `0.1.0.fpk` 已过期并移除，请勿再分发。正式发布前仍需用
-> fnpack 开发者证书签名（不带 `--nosign`）。
+> 当前版本为 `0.1.2`；旧的 `0.1.0.fpk` 已过期并移除；`--nosign` 包仅用于自己设备测试，不要对外分发。
+> 正式发布前仍需用 fnpack 开发者证书签名（不带 `--nosign`）。
+
+## 个人自用：未签名安装与升级
+
+不需要飞牛开发者证书时的推荐做法：
+
+1. 每次改动后递增版本号构建（`make fpk-local V=0.1.2`，下一次用 `0.1.3`）。
+   `build-local.sh` 会拒绝没有版本号的调用；已存在同版本 `CodexUI-<V>.fpk` 时也会拒绝，
+   真要在本机重建同版本需显式加 `FORCE=1`（不建议，容易和已安装版本混淆）。
+2. 在飞牛应用中心选择“手动安装”，选 `packaging/fnos/dist/CodexUI-<V>.fpk`。
+3. 升级时保留数据目录 `/vol1/@appdata/CodexUI`（卸载向导里选择保留数据/只卸程序）。
+   对话、设置、Codex 登录态与已下载的 Codex 版本都在这里。
+4. 该包只供个人飞牛测试使用；不要上传到公开下载源或分发给其他人。
+
+如果以后飞牛应用中心拒绝安装未签名包，可改用下面的独立运行方式。
+
+## 备用方案：不经过应用中心直接运行二进制
+
+CodexUI 的后端与前端都打进同一个 `bin/codexui`，不依赖应用中心启动器：
+
+```bash
+# 先构建单二进制（与当前仓库源码一致）
+make release V=0.1.2
+
+# 直接在终端/后台运行；默认复用可写的 /vol1/@appdata/CodexUI，否则用 $HOME/.codexui
+./packaging/fnos/run-standalone.sh
+```
+
+- 运行前请先在应用中心停止 CodexUI（避免两个进程共用数据目录）。
+- 连接方式为 TCP 端口：在面板「设置 → 访问」中开启端口访问、设置端口与访问密码；
+  默认端口 `3141`。脚本会设置 `CODEXUI_TCP_HOST=0.0.0.0`（可用同名环境变量覆盖）。
+- 需要保留现有配置时，把 `CODEXUI_DATA_DIR` 指到原数据目录；如果当前用户无权写入
+  `/vol1/@appdata/CodexUI`，可先复制到自己的目录再指定：
+  ```bash
+  CODEXUI_DATA_DIR=/vol1/1000/我的文件/codexui-data ./packaging/fnos/run-standalone.sh
+  ```
+- 脚本还支持 `CODEXUI_AUTH_TOKEN`（Bearer 鉴权）与 `--debug=127.0.0.1:3456`（本机诊断）；
+  这些环境变量会原样传给 `codexui`。放到后台可用 `nohup ... > run.log 2>&1 &` 或自己的
+  systemd 用户服务。
+- 独立运行不注册飞牛桌面入口和网关反代；浏览器直接访问 `http://<NAS-IP>:<端口>` 即可。
 
 ## 运行时约定
 

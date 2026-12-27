@@ -60,9 +60,12 @@ func IsInvocation(args []string) bool {
 	return false
 }
 
+// Version 由 main 注入（与主程序版本一致）；直接调用 shim 测试时允许保持 dev。
+var Version = "dev"
+
 // PrintHelp / PrintVersion 供 manager 的 supportsFlag 与版本探测调用。
 func PrintHelp()    { fmt.Print(helpText) }
-func PrintVersion() { fmt.Println("codex-ui-shim 0.1.1") }
+func PrintVersion() { fmt.Println("codex-ui-shim " + Version) }
 
 type options struct {
 	sessionID      string

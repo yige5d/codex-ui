@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.1
+version                    = 0.1.2
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 补齐文件补丁流式渲染、/goal 状态、按轮次分叉与 MCP 授权管理
+changelog                  = 增加执行策略审批、移除 Claude 专属死代码、开源合规与个人自用未签名打包方案

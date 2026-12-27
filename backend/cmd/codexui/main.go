@@ -60,6 +60,11 @@ import (
 var version = "dev"
 
 func main() {
+	// 子进程/客户端握手都报同一个构建版本，避免本地 fpk 换版本号后仍显示旧号。
+	codexshim.Version = version
+	if version != "dev" {
+		codex.ClientVersion = version
+	}
 	// manager 把本二进制当成 claude CLI 拉起（--input-format stream-json）：走
 	// codex-shim，把 claude stream-json 翻译成 Codex app-server 调用。
 	// `--help` / `--version` 也由 shim 应答：manager 用它们探测能力标志，网关用它
