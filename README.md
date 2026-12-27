@@ -176,7 +176,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
 - 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4399 条用例全部通过；改动后仍需定期全量回归。
-- 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。共享 daemon 已评估：技术上可行（WS-over-unix、per-thread config 可隔离 provider/密钥），但需重写 shim 传输层与配置模型、增加审批按 threadId 过滤、处理 daemon 托管包（约 417MB）与 updater/生命周期，短期保持每会话 app-server，后续如要多会话降内存再立项。
+- 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。2026-12-27 已完成共享 app-server 协议验证并记录在 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)（自管 Unix WebSocket、per-thread 配置隔离、默认关闭开关、每会话回退）；实现尚未开始，当前仍保持每会话 app-server。
 
 ## 许可证与致谢
 

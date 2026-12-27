@@ -1,0 +1,85 @@
+# 多个会话共享一个 Codex app-server
+
+ADR 0004 选择了每会话一个 `codex app-server`：实现简单、互不干扰，但每个活跃会话各占
+约 150–200 MB 内存，默认常驻上限 8 条时开销明显。当时记录「`app-server daemon` /
+`app-server proxy` 的共享链路尚未验证通过，等它稳定后再收敛」。
+
+2026-12-27 在 Codex 0.180.0 上完成了一轮隔离环境验证（临时 `CODEX_HOME` 与进程已清理），
+现在有足够证据决定共享方案的技术路线；**本轮只落决策记录，不修改生产代码**。
+
+## 验证结果
+
+### 可行的部分
+
+- `codex app-server --listen unix://...` 支持多个客户端通过 Unix socket 上的 **WebSocket**
+  并发连接；每个客户端各自 `initialize`、创建与操作自己的 Thread。
+- `thread/start` / `thread/resume` / `thread/fork` 接受 `config` 对象做 per-thread 配置覆盖。
+  实测两个 Thread 分别配置不同的 `model_providers.<id>`（不同 `base_url` 与
+  `http_headers.x-api-key`），`turn/start` 的请求分别命中对应的假服务并携带各自密钥。
+- per-thread `mcp_servers` 配置同样隔离：Thread A 只看到 `spike-a`，Thread B 只看到
+  `spike-b`（经 `mcpServerStatus/list` 验证）。
+- 审批类服务端请求（`item/commandExecution/requestApproval`、
+  `item/fileChange/requestApproval`、`item/permissions/requestApproval`、
+  `item/tool/requestUserInput`、`mcpServer/elicitation/request`）的参数都必带 `threadId`。
+
+### 需要注意的限制
+
+- **通知是广播的**：多个连接都能收到 `thread/started` 等通知；部分通知的 threadId 嵌在
+  `params.thread.id` 而不是顶层字段。共享后每个 shim 必须按自己的 `threadId` 过滤通知与
+  审批请求，不能直接照搬现在「单连接独占通知」的处理。
+- **`codex app-server proxy` 不是 JSON-RPC 代理**：它只把 stdio 的原始字节转发到控制
+  socket，stdio 上传输的是 WebSocket 帧；现有 shim 的 NDJSON 客户端不能直接使用，必须实现
+  WebSocket 客户端（或直连 Unix socket）。
+- **Codex 原生 managed daemon 代价偏高**：`codex app-server daemon start` 会在
+  `CODEX_HOME/packages/app-server-daemon` 安装约 417 MB 托管包，并额外运行 updater /
+  pid-update-loop 进程（实测 daemon 约 196 MB RSS、loop 约 49 MB RSS，4 个 Thread）。
+- **自管直接进程更轻**：直接运行 `codex app-server --listen unix://...` 实测空载约 87 MB
+  RSS、4 个 Thread 后约 142 MB；单会话 stdio app-server 约 137 MB（均含 0.180.0 基线）。
+  共享在单会话时已不高于独立进程，多会话时节省明显。
+
+### 尚未端到端验证的部分
+
+- 真实工具调用触发的审批在共享连接下的完整链路（本次只核对了协议 schema 与服务端请求参数，
+  未构造真实模型工具调用）。
+- daemon 崩溃/重启后活跃 Thread 的 `thread/resume` 恢复行为。
+- 所有会话级配置字段在 `config` 覆盖中的组合（已覆盖 provider/base_url/header/MCP/模型；
+  cwd、审批、沙箱已有独立 thread/turn 参数）。
+- 管理用 `codex.Service`（账号/插件/状态）迁到同一连接后的并发与配置刷新行为。
+
+## Decision
+
+- **由 CodexUI 主进程自管唯一 `codex app-server --listen unix://...`**，不用 Codex 原生
+  managed daemon 包与 updater；管理用 `codex.Service` 与所有会话都合并到这一个进程（每个
+  `CODEX_HOME` 只留一个 app-server）。主进程退出即停止；切换 Codex 版本时重启 daemon 并
+  按 `thread/resume` 恢复会话。
+- **连接拓扑**：每个 `codex-shim` 与管理服务各自直连 daemon 的 Unix socket，使用
+  WebSocket-over-Unix（复用 `internal/wsframe` 的帧读写规则，补客户端掩码写）；每个 shim
+  只处理自己 `threadId` 的通知与审批，非本 Thread 的服务端请求不回包。
+- **会话级配置隔离**：提供商（`model_providers`、base URL、密钥、`wire_api`、上下文窗口）、
+  MCP 服务器、cwd、模型、审批与沙箱通过 thread/turn 级参数或 `config` 覆盖传入；daemon 只在
+  Codex 版本或全局配置变化时重启，不因单会话切换提供商/MCP 而重启。
+- **安全边界**：socket 放在 `CODEXUI_DATA_DIR` 下，目录 `0700`、socket `0600`，沿用
+  「同用户本机可信」边界，不额外引入 capability token；不监听 TCP。
+- **开关与回退**：新增设置项「会话 app-server：共享 / 每会话」，初版默认「每会话」；保留
+  每会话 app-server 作为应急回退。完成下述验收后再切默认「共享」。
+- **故障处理**：daemon 崩溃后主进程自动重启；活跃会话先尝试 `thread/resume` 恢复，恢复失败
+  再回落独立 app-server；新会话在设置允许时也回落旧路径。彻底失败时给用户明确错误，不假
+  装会话仍活着。
+
+## Consequences
+
+- 需要重写 shim 的传输层：`codex.Client` 现在只支持 stdio NDJSON，需要增加 WebSocket 客户端
+  与 threadId 过滤；服务端请求（审批/MCP elicitation）必须按 `threadId` 路由。
+- 共享 daemon 是单点故障：所有会话共享进程，崩溃会影响全部活跃会话，必须依赖自动重启 +
+  `thread/resume` + 每会话回退；需要测试 socket 清理、旧进程残留、版本切换与并发启动。
+- 管理服务与插件配置写入要和会话 daemon 共享连接；插件/全局配置变化是否需要重启或重载
+  daemon，按 Codex 配置热更新行为单独验证。
+- 实现清单（后续任务）：
+  1. `codex` 包增加 Unix socket WebSocket 客户端与 transport 抽象，保留 stdio 实现用于回退。
+  2. 主进程增加单 daemon 生命周期管理、socket 路径/权限、版本切换重启与崩溃恢复。
+  3. shim 改为直连 daemon，按 threadId 过滤通知/服务端请求；将设置里的 provider/MCP/cwd/
+     审批/沙箱迁到 thread/turn 级覆盖。
+  4. 设置项与前端文案、默认值切换；保留每会话 app-server 回退开关。
+  5. 测试矩阵：双客户端并发回合、通知/审批路由、跨提供商密钥隔离、MCP 隔离、daemon 重启
+     恢复、版本切换、单会话回退、内存基准（空载 / 4 会话 / 8 会话）。
+  6. 验收通过后再更新 README 已知限制并把默认值切到共享。
