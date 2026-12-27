@@ -66,6 +66,23 @@ ADR 0004 选择了每会话一个 `codex app-server`：实现简单、互不干�
   再回落独立 app-server；新会话在设置允许时也回落旧路径。彻底失败时给用户明确错误，不假
   装会话仍活着。
 
+## 实施状态
+
+2026-12-27 已按本 ADR 落地：
+
+- `internal/codex` 增加 Unix WebSocket 客户端（`wsclient.go`）与自管
+  `SharedServer`（`shared.go`：启动 `--listen unix://`、`Pdeathsig`、异常退出自动重启、
+  退出清理；管理 `codex.Service` 与会话共享该进程）。
+- `codex-shim` 支持 `CODEXUI_CODEX_APP_SERVER_MODE=shared` 直连共享 daemon；
+  提供商/密钥、上下文窗口、MCP 配置通过 thread 级 `config` 传入；按 `threadId` 过滤广播
+  通知与服务端请求；共享连接失效时尝试重连并 `thread/resume`，失败回落本会话进程；
+  会话关闭/收到 SIGTERM 时先发 `turn/interrupt`（共享连接断开本身不会取消 daemon 里的回合）。
+- 新增 `codex_app_server_mode` 设置（`per-session` 默认 / `shared`）及「设置 → 通用 →
+  会话 app-server」控件；部署页切换 Codex 版本时重启共享 daemon，共享模式下按原 id 恢复
+  活跃会话。
+- 测试覆盖 WebSocket 帧/回调、SharedServer 启动/权限/自动重启/关闭、共享 Service 连接、
+  thread 配置与 threadId 过滤、设置持久化/校验、版本切换重启钩子；默认仍为每会话模式。
+
 ## Consequences
 
 - 需要重写 shim 的传输层：`codex.Client` 现在只支持 stdio NDJSON，需要增加 WebSocket 客户端

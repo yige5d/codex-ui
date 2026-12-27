@@ -20,12 +20,14 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -137,7 +139,17 @@ type shim struct {
 	bin   string
 	model string
 
-	client *codex.Client
+	clientMu     sync.RWMutex
+	client       *codex.Client
+	sharedMode   bool
+	sharedSocket string
+	// 共享模式下按 thread 隔离所需的本地会话配置。
+	providerKey     string
+	providerBearer  bool
+	providerBaseURL string
+	providerWireAPI string
+	providerArgs    []string
+	reconnectMu     sync.Mutex
 	// rpcRequest 仅单测注入：/usage 的官方费用与额度走假 RPC 验证降级路径。
 	rpcRequest rpcRequester
 
@@ -286,34 +298,246 @@ func Run(args []string) int {
 }
 
 func (s *shim) run() error {
-	s.client = codex.NewClient(s.bin, s.home)
-	s.client.SetNotificationHandler(s.onNotification)
-	s.client.SetRequestHandler(s.onServerRequest)
 	// 界面上选中的提供商 / 模型（settings.Env 注入的 ANTHROPIC_*）→ Codex 的
-	// `-c` 覆盖：Codex 用 OpenAI Responses 协议，base_url 要带 /v1，密钥走 Bearer。
-	// 同一批覆盖里把 `.claude.json` 里注册的 MCP 服务也翻成 mcp_servers.*。
-	var extraArgs []string
-	if args, used := s.applyUIProvider(); used {
-		extraArgs = append(extraArgs, args...)
-	}
-	extraArgs = append(extraArgs, "-c", mcpCredentialStoreArg)
-	extraArgs = append(extraArgs, s.applyMCPConfig()...)
-	if len(extraArgs) > 0 {
-		s.client.SetAppServerArgs(extraArgs...)
-	}
+	// `-c` 覆盖（stdio 模式）或 thread 级 config 覆盖（共享模式）。
+	providerArgs, _ := s.applyUIProvider()
+	s.providerArgs = append([]string(nil), providerArgs...)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	init, err := s.client.Start(ctx)
-	if err != nil {
-		return err
+	var init codex.InitializeResponse
+	var err error
+	sharedSocket := strings.TrimSpace(os.Getenv("CODEXUI_CODEX_APP_SERVER_SOCKET"))
+	if strings.TrimSpace(os.Getenv("CODEXUI_CODEX_APP_SERVER_MODE")) == "shared" && sharedSocket != "" {
+		s.sharedMode = true
+		s.sharedSocket = sharedSocket
+		client := codex.NewUnixClient(sharedSocket)
+		s.installClientHandlers(client)
+		init, err = client.Start(ctx)
+		if err == nil {
+			s.setClient(client)
+		} else {
+			s.sharedMode = false
+			s.sharedSocket = ""
+			fmt.Fprintln(os.Stderr, "codex-shim: 连接共享 app-server 失败，回落每会话进程:", err)
+		}
 	}
+	if s.getClient() == nil {
+		init, err = s.startLocalClient(ctx)
+		if err != nil {
+			return err
+		}
+	}
+	defer s.closeClient()
+	defer s.interruptActiveTurn(time.Second)
 	if err := s.openThread(); err != nil {
 		return err
 	}
+	// 共享 daemon 不会因为某个 shim 退出就取消该 Thread 上正在进行的回合；收到
+	// manager 的 SIGTERM 时先发 turn/interrupt，再关闭连接退出，避免后台继续跑。
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(sigCh)
+	stopSig := make(chan struct{})
+	defer close(stopSig)
 	go func() {
-		// stdin 轮询运行在当前协程；readLoop 已由 Client 内部起好。
+		select {
+		case <-sigCh:
+			s.interruptActiveTurn(time.Second)
+			s.closeClient()
+			s.closeMCPLogins()
+			os.Exit(0)
+		case <-stopSig:
+		}
 	}()
 	return s.readStdin(init)
+}
+
+// interruptActiveTurn 在共享模式下结束时中断本 shim 当前正在跑的回合。
+func (s *shim) interruptActiveTurn(timeout time.Duration) {
+	if !s.sharedMode {
+		return
+	}
+	s.mu.Lock()
+	turnID := s.activeTurn
+	threadID := s.threadID
+	s.mu.Unlock()
+	if turnID == "" || threadID == "" {
+		return
+	}
+	c := s.getClient()
+	if c == nil || !c.Alive() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	_, _ = c.Request(ctx, "turn/interrupt", map[string]any{"threadId": threadID, "turnId": turnID})
+}
+
+func (s *shim) installClientHandlers(c *codex.Client) {
+	c.SetNotificationHandler(s.onNotification)
+	c.SetRequestHandler(s.onServerRequest)
+}
+
+func (s *shim) setClient(c *codex.Client) {
+	s.clientMu.Lock()
+	old := s.client
+	s.client = c
+	s.clientMu.Unlock()
+	if old != nil && old != c {
+		_ = old.Close()
+	}
+}
+
+func (s *shim) getClient() *codex.Client {
+	s.clientMu.RLock()
+	defer s.clientMu.RUnlock()
+	return s.client
+}
+
+func (s *shim) closeClient() {
+	if c := s.getClient(); c != nil {
+		_ = c.Close()
+	}
+}
+
+func (s *shim) respondClient(id json.RawMessage, result any) error {
+	c := s.getClient()
+	if c == nil {
+		return errors.New("codex app-server 未连接")
+	}
+	return c.Respond(id, result)
+}
+
+func (s *shim) respondClientError(id json.RawMessage, code int, msg string) error {
+	c := s.getClient()
+	if c == nil {
+		return errors.New("codex app-server 未连接")
+	}
+	return c.RespondError(id, code, msg)
+}
+
+// startLocalClient 启动本会话独立的 stdio app-server（每会话模式或共享模式回退）。
+func (s *shim) startLocalClient(ctx context.Context) (codex.InitializeResponse, error) {
+	client := codex.NewClient(s.bin, s.home)
+	s.installClientHandlers(client)
+	extraArgs := append([]string(nil), s.providerArgs...)
+	extraArgs = append(extraArgs, "-c", mcpCredentialStoreArg)
+	extraArgs = append(extraArgs, s.applyMCPConfig()...)
+	if len(extraArgs) > 0 {
+		client.SetAppServerArgs(extraArgs...)
+	}
+	init, err := client.Start(ctx)
+	if err != nil {
+		return init, err
+	}
+	s.setClient(client)
+	return init, nil
+}
+
+// ensureConnected 在发请求前确认连接仍活着；共享 daemon 崩溃后先重连并恢复当前
+// Thread，仍失败则回落到本会话独立 app-server。
+func (s *shim) ensureConnected(ctx context.Context) error {
+	c := s.getClient()
+	if c != nil && c.Alive() {
+		return nil
+	}
+	if !s.sharedMode {
+		if c == nil {
+			return errors.New("codex app-server 未连接")
+		}
+		return errors.New("codex app-server 已关闭")
+	}
+	return s.reconnectShared(ctx)
+}
+
+func (s *shim) reconnectShared(ctx context.Context) error {
+	s.reconnectMu.Lock()
+	defer s.reconnectMu.Unlock()
+	if c := s.getClient(); c != nil && c.Alive() {
+		return nil
+	}
+	var lastErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				lastErr = ctx.Err()
+			case <-time.After(500 * time.Millisecond):
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		tryCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		c := codex.NewUnixClient(s.sharedSocket)
+		s.installClientHandlers(c)
+		_, err := c.Start(tryCtx)
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if tid := s.currentThreadID(); tid != "" {
+			rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
+			params := map[string]any{
+				"threadId":       tid,
+				"cwd":            s.opt.cwd,
+				"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
+				"sandbox":        sandboxModeFor(s.opt.permissionMode),
+			}
+			if cfg := s.threadConfig(); len(cfg) > 0 {
+				params["config"] = cfg
+			}
+			if s.uiProvider && s.model != "" {
+				params["model"] = s.model
+				params["modelProvider"] = "ui"
+			}
+			raw, err := c.Request(rctx, "thread/resume", params)
+			rcancel()
+			if err != nil {
+				_ = c.Close()
+				lastErr = err
+				continue
+			}
+			if err := s.adoptThread(raw); err != nil {
+				_ = c.Close()
+				lastErr = err
+				continue
+			}
+		}
+		s.setClient(c)
+		return nil
+	}
+	if err := s.switchToLocal(ctx); err != nil {
+		return fmt.Errorf("共享 app-server 重连失败: %v；回落本会话进程也失败: %w", lastErr, err)
+	}
+	return nil
+}
+
+func (s *shim) switchToLocal(ctx context.Context) error {
+	if _, err := s.startLocalClient(ctx); err != nil {
+		return err
+	}
+	s.sharedMode = false
+	if tid := s.currentThreadID(); tid != "" {
+		params := map[string]any{
+			"threadId":       tid,
+			"cwd":            s.opt.cwd,
+			"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
+			"sandbox":        sandboxModeFor(s.opt.permissionMode),
+		}
+		if s.uiProvider && s.model != "" {
+			params["model"] = s.model
+			params["modelProvider"] = "ui"
+		}
+		raw, err := s.requestRPC(ctx, "thread/resume", params)
+		if err != nil {
+			return err
+		}
+		return s.adoptThread(raw)
+	}
+	return nil
 }
 
 // ---- Thread 生命周期 ----
@@ -387,6 +611,11 @@ func (s *shim) openThread() error {
 			"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
 			"sandbox":        sandboxModeFor(s.opt.permissionMode),
 		}
+		if s.sharedMode {
+			if cfg := s.threadConfig(); len(cfg) > 0 {
+				params["config"] = cfg
+			}
+		}
 		if s.uiProvider && s.model != "" {
 			params["model"] = s.model
 			params["modelProvider"] = "ui"
@@ -397,26 +626,26 @@ func (s *shim) openThread() error {
 				// 对应界面上的「从这条回复分叉」。没映射到 turn 时退回整条 fork。
 				params["lastTurnId"] = forkLastTurnID
 			}
-			raw, err := s.client.Request(ctx, "thread/fork", params)
+			raw, err := s.requestRPC(ctx, "thread/fork", params)
 			if err != nil && forkLastTurnID != "" {
 				// 按指定 turn 截断失败（映射过期 / turn 已被清理）时退回整条 fork，
 				// 至少保住上下文；整条也失败才新建空 thread。
 				delete(params, "lastTurnId")
-				raw, err = s.client.Request(ctx, "thread/fork", params)
+				raw, err = s.requestRPC(ctx, "thread/fork", params)
 			}
 			if err == nil {
 				return s.adoptThread(raw)
 			}
 			// fork 失败就退回新建，保证会话能起来。
 		} else {
-			raw, err := s.client.Request(ctx, "thread/resume", params)
+			raw, err := s.requestRPC(ctx, "thread/resume", params)
 			if err == nil {
 				return s.adoptThread(raw)
 			}
 		}
 	}
 
-	raw, err := s.client.Request(ctx, "thread/start", s.threadStartParams())
+	raw, err := s.requestRPC(ctx, "thread/start", s.threadStartParams())
 	if err != nil {
 		return fmt.Errorf("codex thread/start 失败: %w", err)
 	}
@@ -433,6 +662,16 @@ func (s *shim) threadStartParams() map[string]any {
 		"cwd":            s.opt.cwd,
 		"approvalPolicy": approvalPolicyFor(s.opt.permissionMode),
 		"sandbox":        sandboxModeFor(s.opt.permissionMode),
+	}
+	if s.sharedMode {
+		if cfg := s.threadConfig(); len(cfg) > 0 {
+			params["config"] = cfg
+		}
+		if s.uiProvider && s.model != "" {
+			params["model"] = s.model
+			params["modelProvider"] = "ui"
+			return params
+		}
 	}
 	// ccweb 界面选的模型名（如 deepseek-flash）与 Codex 的模型 id 不一定一致；
 	// 只把看起来像 Codex 模型 id（含 /）的值传给 thread/start，其余交给 config.toml。
@@ -452,8 +691,10 @@ func (s *shim) adoptThread(raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Thread.ID == "" {
 		return fmt.Errorf("解析 codex thread 响应失败")
 	}
+	s.mu.Lock()
 	s.threadID = resp.Thread.ID
 	s.model = resp.Thread.Model
+	s.mu.Unlock()
 	if s.opt.fork && s.opt.sessionID != "" {
 		s.saveThread(s.opt.sessionID, resp.Thread.ID)
 	} else if s.opt.resumeID == "" {
@@ -466,7 +707,7 @@ func (s *shim) adoptThread(raw json.RawMessage) error {
 }
 
 func (s *shim) loadDisplayName(ctx context.Context) {
-	raw, err := s.client.Request(ctx, "model/list", map[string]any{"limit": 100})
+	raw, err := s.requestRPC(ctx, "model/list", map[string]any{"limit": 100})
 	if err != nil {
 		return
 	}
@@ -628,7 +869,7 @@ func (s *shim) handleControl(requestID, subtype, mode, model, serverName, callba
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
-				_, _ = s.client.Request(ctx, "turn/interrupt", map[string]any{"threadId": s.threadID, "turnId": turnID})
+				_, _ = s.requestRPC(ctx, "turn/interrupt", map[string]any{"threadId": s.threadID, "turnId": turnID})
 			}()
 		}
 		s.emitControlResponse(requestID, map[string]any{})
@@ -677,7 +918,7 @@ func (s *shim) handleControl(requestID, subtype, mode, model, serverName, callba
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			if _, err := s.client.Request(ctx, "config/mcpServer/reload", nil); err != nil {
+			if _, err := s.requestRPC(ctx, "config/mcpServer/reload", nil); err != nil {
 				s.emitControlError(requestID, "mcp_reconnect_failed", err.Error())
 				return
 			}
@@ -736,7 +977,7 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 			// （否则它会被当成普通文本，模型只会回一句「没有可压缩的内容」）。
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			if _, err := s.client.Request(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
+			if _, err := s.requestRPC(ctx, "thread/compact/start", map[string]any{"threadId": s.threadID}); err != nil {
 				s.emit(map[string]any{"type": "system", "subtype": "error", "content": "上下文压缩失败: " + err.Error()})
 				s.emitResult("error_during_execution", true, "上下文压缩失败: "+err.Error(), 0)
 			}
@@ -767,7 +1008,7 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 		turnID := s.activeTurn
 		s.mu.Unlock()
 		if turnID != "" {
-			_, err := s.client.Request(ctx, "turn/steer", map[string]any{
+			_, err := s.requestRPC(ctx, "turn/steer", map[string]any{
 				"threadId":       s.threadID,
 				"expectedTurnId": turnID,
 				"input":          input,
@@ -799,7 +1040,7 @@ func (s *shim) handleUser(input []any, transcriptContent any, text, uuid, priori
 	if m := strings.TrimSpace(s.opt.model); m != "" && (s.uiProvider || strings.Contains(m, "/")) {
 		turnParams["model"] = m
 	}
-	raw, err := s.client.Request(ctx, "turn/start", turnParams)
+	raw, err := s.requestRPC(ctx, "turn/start", turnParams)
 	if err != nil {
 		s.emit(map[string]any{
 			"type": "system", "subtype": "error",
@@ -879,13 +1120,13 @@ func (s *shim) handleGoalCommand(arg, uuid string) {
 	switch {
 	case strings.EqualFold(arg, "clear"):
 		s.appendSlashTranscript("goal", "clear", uuid)
-		if _, err := s.client.Request(ctx, "thread/goal/clear", map[string]any{"threadId": s.threadID, "origin": "user"}); err != nil {
+		if _, err := s.requestRPC(ctx, "thread/goal/clear", map[string]any{"threadId": s.threadID, "origin": "user"}); err != nil {
 			fail("清除目标", err)
 			return
 		}
 		s.emitResult("success", false, "", 0)
 	case arg == "":
-		raw, err := s.client.Request(ctx, "thread/goal/get", map[string]any{"threadId": s.threadID})
+		raw, err := s.requestRPC(ctx, "thread/goal/get", map[string]any{"threadId": s.threadID})
 		if err != nil {
 			fail("查询目标", err)
 			return
@@ -913,7 +1154,7 @@ func (s *shim) handleGoalCommand(arg, uuid string) {
 		s.lastUsage = tokenUsage{}
 		s.turnStarted = time.Now()
 		s.mu.Unlock()
-		if _, err := s.client.Request(ctx, "thread/goal/set", map[string]any{
+		if _, err := s.requestRPC(ctx, "thread/goal/set", map[string]any{
 			"threadId": s.threadID, "objective": arg, "status": "active", "origin": "user",
 		}); err != nil {
 			fail("设置目标", err)
@@ -1153,14 +1394,70 @@ func (s *shim) saveInlineImage(b64, mediaType string) string {
 
 // ---- Codex 通知 → claude 帧 ----
 
+func (s *shim) currentThreadID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.threadID
+}
+
+func isThreadScopedNotification(method string) bool {
+	switch method {
+	case "turn/started", "item/started", "item/agentMessage/delta",
+		"item/reasoning/summaryTextDelta", "item/completed",
+		"item/commandExecution/outputDelta", "item/mcpToolCall/progress",
+		"item/fileChange/patchUpdated", "thread/name/updated",
+		"thread/goal/updated", "thread/goal/cleared",
+		"thread/tokenUsage/updated", "turn/completed", "error":
+		return true
+	}
+	return false
+}
+
+func isThreadScopedServerRequest(method string) bool {
+	switch method {
+	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval",
+		"item/tool/requestUserInput", "item/permissions/requestApproval",
+		"execCommandApproval", "applyPatchApproval", "mcpServer/elicitation/request":
+		return true
+	}
+	return false
+}
+
+// acceptSharedNotification 决定共享连接上的通知是否属于本 shim 的 Thread。
+func (s *shim) acceptSharedNotification(method, tid string) bool {
+	if !s.sharedMode {
+		return true
+	}
+	if tid == "" {
+		return !isThreadScopedNotification(method)
+	}
+	return tid == s.currentThreadID()
+}
+
+// acceptSharedServerRequest 决定共享连接上的服务端请求是否由本 shim 处理。
+// 非本 Thread 的已知请求必须静默忽略（不回包），由所属 shim 回复。
+func (s *shim) acceptSharedServerRequest(method, tid string) bool {
+	if !s.sharedMode {
+		return true
+	}
+	cur := s.currentThreadID()
+	if isThreadScopedServerRequest(method) {
+		return tid != "" && tid == cur
+	}
+	return tid == "" || tid == cur
+}
+
 func (s *shim) onNotification(method string, params json.RawMessage) {
 	var p struct {
-		ThreadID string          `json:"threadId"`
-		TurnID   string          `json:"turnId"`
-		ItemID   string          `json:"itemId"`
-		Delta    string          `json:"delta"`
-		Item     json.RawMessage `json:"item"`
-		Turn     struct {
+		ThreadID string `json:"threadId"`
+		Thread   struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+		TurnID string          `json:"turnId"`
+		ItemID string          `json:"itemId"`
+		Delta  string          `json:"delta"`
+		Item   json.RawMessage `json:"item"`
+		Turn   struct {
 			ID         string `json:"id"`
 			Status     string `json:"status"`
 			DurationMs int    `json:"durationMs"`
@@ -1183,6 +1480,15 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 	}
 	if json.Unmarshal(params, &p) != nil {
 		return
+	}
+	if s.sharedMode {
+		tid := p.ThreadID
+		if tid == "" {
+			tid = p.Thread.ID
+		}
+		if !s.acceptSharedNotification(method, tid) {
+			return
+		}
 	}
 	switch method {
 	case "turn/started":
@@ -1852,7 +2158,7 @@ func (s *shim) fetchMCPStatus(ctx context.Context, params map[string]any) ([]map
 		} else {
 			delete(params, "cursor")
 		}
-		raw, err := s.client.Request(ctx, "mcpServerStatus/list", params)
+		raw, err := s.requestRPC(ctx, "mcpServerStatus/list", params)
 		if err != nil {
 			return nil, err
 		}
@@ -2088,6 +2394,15 @@ func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displa
 }
 
 func (s *shim) onServerRequest(id json.RawMessage, method string, params json.RawMessage) {
+	if s.sharedMode {
+		var route struct {
+			ThreadID string `json:"threadId"`
+		}
+		_ = json.Unmarshal(params, &route)
+		if !s.acceptSharedServerRequest(method, route.ThreadID) {
+			return
+		}
+	}
 	requestID := "codex-perm-" + newUUID()
 	switch method {
 	case "item/commandExecution/requestApproval":
@@ -2181,7 +2496,7 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 	case "mcpServer/elicitation/request":
 		s.onMCPElicitation(id, params)
 	default:
-		_ = s.client.RespondError(id, -32601, "unsupported request method: "+method)
+		_ = s.respondClientError(id, -32601, "unsupported request method: "+method)
 	}
 }
 
@@ -2200,7 +2515,7 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 		URL             string          `json:"url"`
 	}
 	if json.Unmarshal(params, &p) != nil {
-		_ = s.client.RespondError(id, -32602, "bad elicitation params")
+		_ = s.respondClientError(id, -32602, "bad elicitation params")
 		return
 	}
 	var meta struct {
@@ -2287,7 +2602,7 @@ func (s *shim) declineElicitation(id json.RawMessage, notice string) {
 			"content": truncateRunes(notice, maxFormNoticeLen),
 		})
 	}
-	_ = s.client.Respond(id, map[string]any{"action": "decline", "content": nil})
+	_ = s.respondClient(id, map[string]any{"action": "decline", "content": nil})
 }
 
 const (
@@ -3030,22 +3345,22 @@ func (s *shim) handleControlResponse(line string) {
 		if allow {
 			action = "accept"
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"action": action, "content": map[string]any{}})
+		_ = s.respondClient(perm.codexID, map[string]any{"action": action, "content": map[string]any{}})
 	case "ask":
 		answers := map[string]any{}
 		if allow {
 			answers = codexAnswersFromClaude(perm.askIDs, resp.UpdatedInput)
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"answers": answers})
+		_ = s.respondClient(perm.codexID, map[string]any{"answers": answers})
 	case "mcp_url":
 		action := "decline"
 		if allow {
 			action = "accept"
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"action": action, "content": nil})
+		_ = s.respondClient(perm.codexID, map[string]any{"action": action, "content": nil})
 	case "mcp_form":
 		if !allow {
-			_ = s.client.Respond(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "decline", "content": nil})
 			break
 		}
 		content, err := mcpFormContentFromAnswers(perm.formMeta, resp.UpdatedInput)
@@ -3054,10 +3369,10 @@ func (s *shim) handleControlResponse(line string) {
 				"type": "system", "subtype": "error",
 				"content": "MCP 表单答案无法转换，已自动拒绝：" + err.Error(),
 			})
-			_ = s.client.Respond(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "decline", "content": nil})
 			break
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"action": "accept", "content": content})
+		_ = s.respondClient(perm.codexID, map[string]any{"action": "accept", "content": content})
 	case "permissions":
 		perms := any(map[string]any{})
 		if allow && len(perm.permissions) > 0 && string(perm.permissions) != "null" {
@@ -3067,7 +3382,7 @@ func (s *shim) handleControlResponse(line string) {
 		if allow && forSession {
 			scope = "session"
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"permissions": perms, "scope": scope})
+		_ = s.respondClient(perm.codexID, map[string]any{"permissions": perms, "scope": scope})
 	case "legacy_exec", "legacy_patch":
 		decision := any(map[string]any{"denied": map[string]any{"rejection": "User denied"}})
 		if allow {
@@ -3076,10 +3391,10 @@ func (s *shim) handleControlResponse(line string) {
 				decision = "approved_for_session"
 			}
 		}
-		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
+		_ = s.respondClient(perm.codexID, map[string]any{"decision": decision})
 	default:
 		decision := commandApprovalDecision(allow, forSession, isExecpolicyReply(resp.UpdatedPermissions), perm.execpolicy)
-		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
+		_ = s.respondClient(perm.codexID, map[string]any{"decision": decision})
 	}
 }
 
@@ -3092,19 +3407,19 @@ func (s *shim) cancelPendingApprovals() {
 	for _, perm := range pending {
 		switch perm.kind {
 		case "mcp":
-			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel"})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel"})
 		case "ask":
-			_ = s.client.Respond(perm.codexID, map[string]any{"answers": map[string]any{}})
+			_ = s.respondClient(perm.codexID, map[string]any{"answers": map[string]any{}})
 		case "mcp_form":
-			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel", "content": nil})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel", "content": nil})
 		case "mcp_url":
-			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel", "content": nil})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel", "content": nil})
 		case "permissions":
-			_ = s.client.Respond(perm.codexID, map[string]any{"permissions": map[string]any{}, "scope": "turn"})
+			_ = s.respondClient(perm.codexID, map[string]any{"permissions": map[string]any{}, "scope": "turn"})
 		case "legacy_exec", "legacy_patch":
-			_ = s.client.Respond(perm.codexID, map[string]any{"decision": "abort"})
+			_ = s.respondClient(perm.codexID, map[string]any{"decision": "abort"})
 		default:
-			_ = s.client.Respond(perm.codexID, map[string]any{"decision": "cancel"})
+			_ = s.respondClient(perm.codexID, map[string]any{"decision": "cancel"})
 		}
 	}
 }
@@ -3390,6 +3705,10 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	if wireAPI != "chat" {
 		wireAPI = "responses"
 	}
+	s.providerKey = key
+	s.providerBearer = bearer != ""
+	s.providerBaseURL = base
+	s.providerWireAPI = wireAPI
 	args := []string{
 		"-c", fmt.Sprintf("model=%q", model),
 		"-c", `model_provider="ui"`,
@@ -3448,11 +3767,43 @@ func readMCPServers(path string, rejectNonRegular bool) map[string]mcpServerSpec
 	return cfg.MCPServers
 }
 
-// applyMCPConfig 把用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 里的 mcpServers
-// 合并后翻成 Codex 的 `mcp_servers.<name>` 配置覆盖（同名时项目级覆盖用户级，与
-// Claude 的作用域优先级一致）。网关维护的内置服务（codexui / codexui-web /
-// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
-func (s *shim) applyMCPConfig() []string {
+// threadConfig 构造共享模式下的 thread 级配置覆盖（provider/密钥、上下文窗口、
+// MCP 服务器）。stdio 模式继续走进程启动的 `-c` 参数；共享 daemon 的进程环境是
+// 全局的，只能把会话级差异放到 thread/start|resume|fork 的 `config` 里。
+func (s *shim) threadConfig() map[string]any {
+	cfg := map[string]any{}
+	if s.uiProvider && s.providerBaseURL != "" {
+		provider := map[string]any{
+			"name":     "UI Provider",
+			"base_url": s.providerBaseURL,
+			"wire_api": s.providerWireAPI,
+		}
+		if s.providerKey != "" {
+			headers := map[string]string{"Authorization": "Bearer " + s.providerKey}
+			if !s.providerBearer {
+				headers["x-api-key"] = s.providerKey
+			}
+			provider["http_headers"] = headers
+		}
+		cfg["model_provider"] = "ui"
+		cfg["model_providers"] = map[string]any{"ui": provider}
+		if s.model != "" {
+			cfg["model"] = s.model
+		}
+		if s.contextWindowOverride > 0 {
+			cfg["model_context_window"] = s.contextWindowOverride
+		}
+	}
+	if servers := s.mcpServersConfig(); len(servers) > 0 {
+		cfg["mcp_servers"] = servers
+	}
+	if len(cfg) == 0 {
+		return nil
+	}
+	return cfg
+}
+
+func (s *shim) mergedMCPServers() map[string]mcpServerSpec {
 	servers := map[string]mcpServerSpec{}
 	if home := os.Getenv("HOME"); home != "" {
 		for name, srv := range readMCPServers(filepath.Join(home, ".claude.json"), false) {
@@ -3464,6 +3815,96 @@ func (s *shim) applyMCPConfig() []string {
 			servers[name] = srv
 		}
 	}
+	return servers
+}
+
+func (s *shim) mcpServersConfig() map[string]any {
+	servers := s.mergedMCPServers()
+	if len(servers) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(servers))
+	for name := range servers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := map[string]any{}
+	for _, name := range names {
+		if !validMCPName(name) {
+			continue
+		}
+		srv := servers[name]
+		entry := map[string]any{}
+		if srv.Command != "" {
+			entry["command"] = srv.Command
+			if len(srv.Args) > 0 {
+				entry["args"] = append([]string(nil), srv.Args...)
+			}
+			if len(srv.Env) > 0 {
+				entry["env"] = cloneStringMap(srv.Env)
+			}
+			entry["startup_timeout_sec"] = 20
+		} else if srv.URL != "" {
+			entry["url"] = srv.URL
+			if len(srv.Headers) > 0 {
+				entry["http_headers"] = cloneStringMap(srv.Headers)
+			}
+		} else {
+			continue
+		}
+		out[name] = entry
+	}
+	for _, rule := range s.opt.allowedTools {
+		if !strings.HasPrefix(rule, "mcp__") {
+			continue
+		}
+		rest := strings.TrimPrefix(rule, "mcp__")
+		idx := strings.Index(rest, "__")
+		if idx <= 0 || idx+2 >= len(rest) {
+			continue
+		}
+		server, tool := rest[:idx], rest[idx+2:]
+		if !validMCPName(server) {
+			continue
+		}
+		entry, ok := out[server].(map[string]any)
+		if !ok {
+			continue
+		}
+		if tool == "*" {
+			entry["default_tools_approval_mode"] = "approve"
+			continue
+		}
+		if !validMCPName(tool) {
+			continue
+		}
+		tools, _ := entry["tools"].(map[string]any)
+		if tools == nil {
+			tools = map[string]any{}
+			entry["tools"] = tools
+		}
+		tools[tool] = map[string]any{"approval_mode": "approve"}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func cloneStringMap(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+// applyMCPConfig 把用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 里的 mcpServers
+// 合并后翻成 Codex 的 `mcp_servers.<name>` 配置覆盖（同名时项目级覆盖用户级，与
+// Claude 的作用域优先级一致）。网关维护的内置服务（codexui / codexui-web /
+// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
+func (s *shim) applyMCPConfig() []string {
+	servers := s.mergedMCPServers()
 	if len(servers) == 0 {
 		return nil
 	}

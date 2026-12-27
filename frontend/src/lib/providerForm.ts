@@ -185,6 +185,7 @@ export function normalizeSettings(s: PublicSettings | null): PublicSettings | nu
     // 空串是合法取值（不注入镜像源），只有字段缺失（老后端）才补默认镜像。
     npm_mirror: s.npm_mirror ?? NPM_MIRROR_DEFAULT,
     title_cadence: s.title_cadence || "first-prompt",
+    codex_app_server_mode: s.codex_app_server_mode === "shared" ? "shared" : "per-session",
     idle_minutes: s.idle_minutes || 10,
     max_sessions: s.max_sessions || 8,
     subagent_max_concurrent: s.subagent_max_concurrent || 10,

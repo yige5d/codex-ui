@@ -34,6 +34,13 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   是 `codexui` 自己的 `codex-shim` 子命令，它把 claude 协议翻成 Codex `app-server` 调用
   （`thread/start` / `thread/resume` / `turn/start` / `turn/steer` / `turn/interrupt` /
   `thread/compact/start` / `thread/delete` 等）。
+- **会话 app-server 模式**：默认每个会话一个 `codex app-server` 进程；可在
+  「设置 → 通用 → 会话 app-server」切到**共享 daemon**：由主进程托管唯一一个
+  `codex app-server --listen unix://...`，管理服务（账号/插件/状态）与所有会话 shim 经
+  Unix WebSocket 连接同一进程。提供商/密钥、MCP、cwd、模型、审批与沙箱通过 thread/turn
+  级参数或 `config` 覆盖隔离，广播通知与审批请求按 `threadId` 过滤；daemon 异常退出自动
+  重启并尝试 `thread/resume` 恢复，恢复失败回落本会话独立进程。该设置只影响之后新建的会话
+  （见 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）。
 - **Thread 映射**：会话 UUID ↔ Codex thread id 存在 `$CODEXUI_CODEX_HOME/codexui/threads/<id>.json`；
   续聊用 `thread/resume`，删除对话时同步 `thread/delete` 清掉 Codex rollout。shim 会在
   本轮转录行上标 `codex_turn_id`，分叉到某条回复时据此带 `thread/fork` 的 `lastTurnId`
@@ -175,8 +182,10 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
-- 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4399 条用例全部通过；改动后仍需定期全量回归。
-- 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。2026-12-27 已完成共享 app-server 协议验证并记录在 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)（自管 Unix WebSocket、per-thread 配置隔离、默认关闭开关、每会话回退）；实现尚未开始，当前仍保持每会话 app-server。
+- 全量前端测试（`make test-frontend`，321 个文件约 10–12 分钟）：最近一次全量 4441/4442 通过（唯一失败是一个无关的 5 秒超时用例，单独复跑 62/62 通过）；改动后仍需定期全量回归。
+- 会话 app-server 默认仍是每会话一个 `codex app-server` 进程（约 150–200 MB/会话）；
+  可在「设置 → 通用 → 会话 app-server」切换为共享 daemon（主进程托管一个 `--listen unix://`
+  进程，见 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）。共享模式为可选路径，默认暂不切换。
 
 ## 许可证与致谢
 

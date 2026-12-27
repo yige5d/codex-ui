@@ -45,4 +45,8 @@ _Avoid_: 模型短名、按最后一个 `/` 截断的名字
 Codex CLI 提供的本地服务进程，承载 Thread、Turn、Item、审批与插件等能力；CodexUI 通过它与 Codex 会话交互。
 _Avoid_: Codex daemon, agent server
 
+**Shared app-server**:
+由 CodexUI 主进程托管、多个 Thread 与管理请求共用的唯一 App-server 进程，经本地 Unix WebSocket 连接；与每会话独立 App-server 相对。
+_Avoid_: 单进程模式、daemon 模式
+
 中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值；Plugin 显示为「插件」，Marketplace 显示为「市场」。旧 Claude 插件市场已移除，不作为本术语表的 Plugin。

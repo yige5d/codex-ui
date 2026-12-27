@@ -179,6 +179,15 @@ describe("normalizeSettings", () => {
     const raw = { ...sample, selected: null as unknown as typeof sample.selected };
     expect(normalizeSettings(raw)!.selected).toEqual({ provider: "", model: "" });
   });
+
+  it("codex_app_server_mode 缺失或非法时回落 per-session，合法值保留", () => {
+    const raw = { ...sample, codex_app_server_mode: undefined };
+    expect(normalizeSettings(raw)!.codex_app_server_mode).toBe("per-session");
+    const bad = { ...sample, codex_app_server_mode: "bogus" as unknown as "per-session" };
+    expect(normalizeSettings(bad)!.codex_app_server_mode).toBe("per-session");
+    const shared = { ...sample, codex_app_server_mode: "shared" as const };
+    expect(normalizeSettings(shared)!.codex_app_server_mode).toBe("shared");
+  });
 });
 
 describe("模型能力元数据", () => {

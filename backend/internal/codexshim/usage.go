@@ -22,10 +22,17 @@ func (s *shim) requestRPC(ctx context.Context, method string, params any) (json.
 	if s.rpcRequest != nil {
 		return s.rpcRequest(ctx, method, params)
 	}
-	if s.client == nil {
+	c := s.getClient()
+	if c == nil || (s.sharedMode && !c.Alive()) {
+		if err := s.ensureConnected(ctx); err != nil {
+			return nil, err
+		}
+		c = s.getClient()
+	}
+	if c == nil {
 		return nil, errors.New("codex app-server 未连接")
 	}
-	return s.client.Request(ctx, method, params)
+	return c.Request(ctx, method, params)
 }
 
 // officialUsageInfo 是 /usage 期望从 Codex 官方账号拿到的可选信息。

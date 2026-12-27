@@ -98,6 +98,8 @@ export interface SettingsPatch {
   disable_unknown_model_window?: boolean;
   /** 会话标题生成节奏：first-prompt（默认）或 every-prompt。 */
   title_cadence?: string;
+  /** app-server 运行模式：per-session（默认）或 shared；只影响之后新建的会话。 */
+  codex_app_server_mode?: "per-session" | "shared";
   locale?: string;
   font_size?: number;
   proxy_url?: string;

@@ -80,6 +80,9 @@ func normalizePreferences(v *Settings) {
 	if !ValidTitleCadence(v.TitleCadence) {
 		v.TitleCadence = DefaultTitleCadence
 	}
+	if !ValidCodexAppServerMode(v.CodexAppServerMode) {
+		v.CodexAppServerMode = DefaultCodexAppServerMode
+	}
 	// auto 不能作为默认权限：老配置或手改配置文件里留下的值按未设置处理。
 	if strings.TrimSpace(v.PermissionMode) == AutoPermissionMode {
 		v.PermissionMode = ""
@@ -460,6 +463,19 @@ func (v Settings) TitleCadenceValue() string {
 	return v.TitleCadence
 }
 
+// CodexAppServerModeValue 返回会话 app-server 运行方式；非法/空值回落每会话。
+func (v Settings) CodexAppServerModeValue() string {
+	if !ValidCodexAppServerMode(v.CodexAppServerMode) {
+		return DefaultCodexAppServerMode
+	}
+	return v.CodexAppServerMode
+}
+
+// CodexAppServerModeValue 返回当前会话 app-server 运行方式（Store 便捷入口）。
+func (s *Store) CodexAppServerModeValue() string {
+	return s.Get().CodexAppServerModeValue()
+}
+
 // Provider 按 id 查找提供商。
 func (v Settings) Provider(id string) (Provider, bool) {
 	for _, p := range v.Providers {
@@ -562,6 +578,7 @@ func (s *Store) Public() Public {
 		AutoCompactWindow:          cur.AutoCompactWindow,
 		DisableUnknownModelWindow:  cur.DisableUnknownModelWindow,
 		TitleCadence:               cur.TitleCadenceValue(),
+		CodexAppServerMode:         cur.CodexAppServerModeValue(),
 		Locale:                     cur.Locale,
 		FontSize:                   cur.FontSize,
 		ProxyURL:                   cur.ProxyURL,

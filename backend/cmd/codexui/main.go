@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -261,6 +262,13 @@ func main() {
 
 	// 常驻 codex app-server：懒启动，第一份状态请求到来时才拉起并握手。
 	codexSvc := codex.NewService(resolveCodexBin(), cfg.CodexHome)
+	// 管理服务（账号/插件/状态）与会话（共享模式）统一走主进程托管的唯一
+	// app-server；socket 放在数据目录下的专用 0700 目录里。
+	sharedSocket := filepath.Join(cfg.DataDir, "codex", "app-server-"+strconv.Itoa(os.Getpid())+".sock")
+	sharedSrv := codex.NewSharedServer(resolveCodexBin, cfg.CodexHome, sharedSocket,
+		"-c", `mcp_oauth_credentials_store="file"`)
+	codexSvc.SetBinResolver(resolveCodexBin)
+	codexSvc.SetSharedServer(sharedSrv)
 	// 分叉时按旧转录里 shim 记下的 codex_turn_id 定位 lastTurnId。
 	codexSvc.SetHistoryDir(cfg.HistoryDir)
 
@@ -693,8 +701,9 @@ func main() {
 		Dirs: trimapi.New(cfg.TrimSocket, cfg.TrimAppName, cfg.TrimToken),
 		// 应用自己的安装目录 / 数据目录不许撤销授权：授权一撤，运行中的进程连
 		// 自己的二进制都读不到（安装包固有目录，界面里也不给撤销按钮）。
-		DirsProtected: gateway.ProtectedDirs(cfg.DataDir, cfg.ClaudeHome),
-		Codex:         codexSvc,
+		DirsProtected:         gateway.ProtectedDirs(cfg.DataDir, cfg.ClaudeHome),
+		Codex:                 codexSvc,
+		RestartCodexAppServer: sharedSrv.Restart,
 		// 设置 → 部署 页管理的是 Codex 版本：ClaudeDeployer 接口是同一形状，直接接上。
 		Claude:        codexMgr,
 		ProjectsRoot:  cfg.ProjectsRoot,
@@ -764,6 +773,19 @@ func main() {
 			"CODEXUI_CODEX_BIN="+resolveCodexBin(),
 			"CODEXUI_CODEX_VERSIONS="+cfg.CodexVersions,
 		)
+		if store != nil && store.Get().CodexAppServerModeValue() == settings.CodexAppServerShared {
+			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			err := sharedSrv.Ensure(ctx)
+			cancel()
+			if err != nil {
+				logger.Printf("共享 codex app-server 不可用，会话回落每会话进程: %v", err)
+			} else {
+				out = append(out,
+					"CODEXUI_CODEX_APP_SERVER_MODE=shared",
+					"CODEXUI_CODEX_APP_SERVER_SOCKET="+sharedSrv.SocketPath(),
+				)
+			}
+		}
 		if botSup != nil {
 			if key := botSup.GroupHistoryKey(id); key != "" {
 				out = append(out, "CODEXUI_GROUP_HISTORY_KEY="+key)
@@ -824,6 +846,7 @@ func main() {
 		}
 		mgr.CloseAll()
 		codexSvc.Close()
+		_ = sharedSrv.Close()
 		srv.CloseTerminals()
 		srv.CloseUnix()
 		os.Exit(0)
@@ -831,6 +854,7 @@ func main() {
 
 	if err := srv.ListenAndServe(); err != nil {
 		logger.Printf("服务退出: %v", err)
+		_ = sharedSrv.Close()
 		os.Exit(1)
 	}
 }

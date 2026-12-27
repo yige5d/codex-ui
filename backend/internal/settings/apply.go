@@ -127,6 +127,14 @@ func (s *Store) Apply(p Patch) (Public, error) {
 		}
 		next.TitleCadence = cadence
 	}
+	if p.CodexAppServerMode != nil {
+		mode := strings.TrimSpace(*p.CodexAppServerMode)
+		if !ValidCodexAppServerMode(mode) {
+			s.mu.Unlock()
+			return Public{}, fmt.Errorf("settings: 会话 app-server 方式 %q 不合法", mode)
+		}
+		next.CodexAppServerMode = mode
+	}
 	if p.SandboxEnabled != nil {
 		v := *p.SandboxEnabled
 		next.SandboxEnabled = &v

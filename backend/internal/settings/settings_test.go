@@ -2075,3 +2075,78 @@ func TestApplyRejectsUnknownPermissionMode(t *testing.T) {
 		t.Fatal("未知档位应报错")
 	}
 }
+
+func TestCodexAppServerModeDefaultsAndLegacyConfig(t *testing.T) {
+	s, _ := openTemp(t)
+	if got := s.Get().CodexAppServerModeValue(); got != DefaultCodexAppServerMode {
+		t.Fatalf("默认 app-server 方式 = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+	if got := s.Public().CodexAppServerMode; got != DefaultCodexAppServerMode {
+		t.Fatalf("Public 默认 app-server 方式 = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+
+	// 老配置里没有这个字段：读出来必须是确定的默认值。
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"locale":"zh","font_size":15}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.Get().CodexAppServerModeValue(); got != DefaultCodexAppServerMode {
+		t.Fatalf("老配置 app-server 方式 = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+	if got := legacy.Public().CodexAppServerMode; got != DefaultCodexAppServerMode {
+		t.Fatalf("老配置 Public app-server 方式 = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+}
+
+func TestCodexAppServerModeApplyPersistsAndValidates(t *testing.T) {
+	s, path := openTemp(t)
+	if _, err := s.Apply(Patch{CodexAppServerMode: strPtr(CodexAppServerShared)}); err != nil {
+		t.Fatalf("Apply(shared): %v", err)
+	}
+	if got := s.Public().CodexAppServerMode; got != CodexAppServerShared {
+		t.Fatalf("Public app-server 方式 = %q, want %q", got, CodexAppServerShared)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Get().CodexAppServerModeValue(); got != CodexAppServerShared {
+		t.Fatalf("重开后 app-server 方式 = %q, want %q", got, CodexAppServerShared)
+	}
+	if got := reopened.Public().CodexAppServerMode; got != CodexAppServerShared {
+		t.Fatalf("重开后 Public app-server 方式 = %q, want %q", got, CodexAppServerShared)
+	}
+
+	for _, bad := range []string{"", "multi", "Shared", "shared-mode"} {
+		if _, err := s.Apply(Patch{CodexAppServerMode: strPtr(bad)}); err == nil {
+			t.Fatalf("非法 app-server 方式 %q 应被拒绝", bad)
+		}
+	}
+	if got := s.Get().CodexAppServerModeValue(); got != CodexAppServerShared {
+		t.Fatalf("失败的补丁不应改动设置: %q", got)
+	}
+}
+
+func TestCodexAppServerModeBadConfigNormalizedOnOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"codex_app_server_mode":"bogus"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get().CodexAppServerMode; got != DefaultCodexAppServerMode {
+		t.Fatalf("脏配置值应在 Open 时归一化为默认值，实际 %q", got)
+	}
+	if got := s.Get().CodexAppServerModeValue(); got != DefaultCodexAppServerMode {
+		t.Fatalf("脏配置值读到的 app-server 方式 = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+	if got := s.Public().CodexAppServerMode; got != DefaultCodexAppServerMode {
+		t.Fatalf("脏配置值 Public = %q, want %q", got, DefaultCodexAppServerMode)
+	}
+}

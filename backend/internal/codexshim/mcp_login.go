@@ -412,12 +412,12 @@ func (s *shim) startMCPLogin(serverName string) (string, string, error) {
 }
 
 func (s *shim) reloadMCPServers() {
-	if s.client == nil {
+	if s.getClient() == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mcpReloadTimeout)
 	defer cancel()
-	_, _ = s.client.Request(ctx, "config/mcpServer/reload", nil)
+	_, _ = s.requestRPC(ctx, "config/mcpServer/reload", nil)
 }
 
 // submitMCPCallback 把粘贴的完整回调 URL 交给等待中的 codex mcp login 子进程。

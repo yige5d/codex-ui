@@ -22,9 +22,11 @@ import (
 // 懒启动：第一份快照请求到来时才拉起进程并握手；失败后下一次请求会重试。
 type Service struct {
 	bin        string
+	binFn      func() string
 	home       string
 	model      string
 	historyDir string
+	shared     *SharedServer
 
 	mu      sync.Mutex
 	client  *Client
@@ -36,6 +38,30 @@ type Service struct {
 // NewService 构造服务。bin 为空或不存在时快照会报 not_installed。
 func NewService(bin, home string) *Service {
 	return &Service{bin: bin, home: home}
+}
+
+// SetBinResolver 让服务每次确保连接时现取 Codex 二进制（部署页切换版本后生效）。
+func (s *Service) SetBinResolver(fn func() string) {
+	s.mu.Lock()
+	s.binFn = fn
+	s.mu.Unlock()
+}
+
+// SetSharedServer 让服务改连主进程托管的共享 app-server；状态/插件/账号查询与
+// 共享模式的会话共用同一进程。未设置时保持原来的每服务 stdio app-server。
+func (s *Service) SetSharedServer(shared *SharedServer) {
+	s.mu.Lock()
+	s.shared = shared
+	s.mu.Unlock()
+}
+
+func (s *Service) currentBin() string {
+	if s.binFn != nil {
+		if b := s.binFn(); b != "" {
+			return b
+		}
+	}
+	return s.bin
 }
 
 // SetHistoryDir 设置转录目录（$HOME/.claude/projects）。分叉时用它从旧转录前缀
@@ -71,16 +97,19 @@ type ModelBrief struct {
 
 // Snapshot 返回当前状态。首次调用会拉起进程并握手；握手成功后再查询账户与模型列表。
 func (s *Service) Snapshot(ctx context.Context) Status {
-	st := Status{Bin: s.bin, Home: s.home}
-	if s.bin == "" {
+	s.mu.Lock()
+	bin := s.currentBin()
+	s.mu.Unlock()
+	st := Status{Bin: bin, Home: s.home}
+	if bin == "" {
 		st.State = "not_installed"
 		st.Error = "未配置 codex 二进制（CODEXUI_CODEX_BIN 或 CODEXUI_CODEX_VERSIONS）"
 		return st
 	}
 	// 快速判断文件存在，避免在锁里等失败。
-	if _, err := statExec(s.bin); err != nil {
+	if _, err := statExec(bin); err != nil {
 		st.State = "not_installed"
-		st.Error = fmt.Sprintf("codex 二进制不存在: %s", s.bin)
+		st.Error = fmt.Sprintf("codex 二进制不存在: %s", bin)
 		return st
 	}
 
@@ -160,9 +189,32 @@ func (s *Service) ensure(ctx context.Context) error {
 		s.client = nil
 		s.started = false
 	}
-	client := NewClient(s.bin, s.home)
 	startCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	var client *Client
+	if s.shared != nil {
+		if err := s.shared.Ensure(startCtx); err != nil {
+			s.lastErr = err
+			s.started = false
+			return err
+		}
+		client = NewUnixClient(s.shared.SocketPath())
+		// 共享连接上审批等 thread 级服务端请求可能广播到所有客户端；管理连接不是
+		// 这些 thread 的所有者，必须静默忽略，由对应 shim 按 threadId 回包，
+		// 否则会抢先回 unsupported 把审批打断。
+		client.SetRequestHandler(func(id json.RawMessage, method string, params json.RawMessage) {
+			var route struct {
+				ThreadID string `json:"threadId"`
+			}
+			_ = json.Unmarshal(params, &route)
+			if route.ThreadID != "" {
+				return
+			}
+			_ = client.RespondError(id, -32601, "unsupported request method: "+method)
+		})
+	} else {
+		client = NewClient(s.currentBin(), s.home)
+	}
 	init, err := client.Start(startCtx)
 	if err != nil {
 		s.lastErr = err

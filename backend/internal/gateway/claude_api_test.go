@@ -3,12 +3,15 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"codexui/backend/internal/agent/manager"
 	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/settings"
 )
 
 // fakeDeploy 实现 ClaudeDeployer：网关测试不碰网络、不碰真实版本目录。
@@ -394,3 +397,115 @@ func TestInfoReportsInstalledClaude(t *testing.T) {
 		t.Fatalf("info 未带上安装状态: %v / %v", body["claude_installed"], body["claude_active"])
 	}
 }
+
+// 切换 Codex 版本时主进程托管的共享 app-server 必须跟着重启：否则版本面板显示
+// 新版本，共享通道上跑的还是旧版本进程。
+func TestClaudeActivateRestartsCodexAppServer(t *testing.T) {
+	f := &fakeDeploy{status: claudebin.Status{Active: "2.1.325"}}
+	srv := withDeploy(t, f)
+	var calls int
+	var gotCtx context.Context
+	srv.d.RestartCodexAppServer = func(ctx context.Context) error {
+		calls++
+		gotCtx = ctx
+		return nil
+	}
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/active", `{"version":"2.1.311"}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if len(f.activated) != 1 || f.activated[0] != "2.1.311" {
+		t.Fatalf("切换版本未生效: %v", f.activated)
+	}
+	if calls != 1 {
+		t.Fatalf("共享 app-server 应重启一次，实际 %d", calls)
+	}
+	if gotCtx == nil {
+		t.Fatal("重启应带 context")
+	}
+	if _, ok := gotCtx.Deadline(); !ok {
+		t.Fatal("重启 context 应带超时")
+	}
+}
+
+func TestClaudeActivateRestartCodexAppServerErrorIs500(t *testing.T) {
+	f := &fakeDeploy{}
+	srv := withDeploy(t, f)
+	mgr := srv.d.Manager.(*fakeMgr)
+	mgr.listed = []manager.Info{{ID: "sess-1", Cwd: srv.d.ProjectsRoot, State: "ready"}}
+	srv.d.Settings.Apply(settings.Patch{CodexAppServerMode: stringPtr(settings.CodexAppServerShared)})
+	srv.d.RestartCodexAppServer = func(context.Context) error {
+		return errors.New("restart boom")
+	}
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/active", `{"version":"2.1.311"}`))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("重启失败应 500，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "restart boom") {
+		t.Fatalf("响应应带上失败原因: %s", rec.Body.String())
+	}
+	if len(mgr.closed) != 0 {
+		t.Fatalf("重启失败后不应继续重开会话: %v", mgr.closed)
+	}
+}
+
+func TestClaudeActivateSharedModeRestartsSessions(t *testing.T) {
+	f := &fakeDeploy{}
+	srv := withDeploy(t, f)
+	mgr := srv.d.Manager.(*fakeMgr)
+	if _, err := srv.d.Settings.Apply(settings.Patch{CodexAppServerMode: stringPtr(settings.CodexAppServerShared)}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	id := "88888888-9999-4aaa-8bbb-cccccccccccc"
+	freshID := "99999999-aaaa-4bbb-8ccc-dddddddddddd"
+	writeTranscript(t, srv.d.HistoryDir, id, srv.d.ProjectsRoot)
+	mgr.listed = []manager.Info{
+		{ID: id, Cwd: srv.d.ProjectsRoot, State: "ready"},
+		{ID: freshID, Cwd: srv.d.ProjectsRoot, State: "ready"},
+	}
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/active", `{"version":"2.1.311"}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if len(mgr.closed) != 2 {
+		t.Fatalf("共享模式下应关闭并重开所有会话: closed=%v", mgr.closed)
+	}
+	if len(mgr.resumed) != 1 || mgr.resumed[0] != id {
+		t.Fatalf("有转录的会话应按原 id 恢复: resumed=%v", mgr.resumed)
+	}
+	if len(mgr.fresh) != 1 || mgr.fresh[0] != freshID {
+		t.Fatalf("无转录的空会话应按原 id 重新开始: fresh=%v", mgr.fresh)
+	}
+}
+
+func TestClaudeActivatePerSessionModeKeepsSessions(t *testing.T) {
+	f := &fakeDeploy{}
+	srv := withDeploy(t, f)
+	mgr := srv.d.Manager.(*fakeMgr)
+	mgr.listed = []manager.Info{{ID: "sess-1", Cwd: srv.d.ProjectsRoot, State: "ready"}}
+	restarted := 0
+	srv.d.RestartCodexAppServer = func(context.Context) error {
+		restarted++
+		return nil
+	}
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodPost, "/api/codex/runtime/active", `{"version":"2.1.311"}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if restarted != 1 {
+		t.Fatalf("共享服务重启回调应被调用一次，实际 %d", restarted)
+	}
+	if len(mgr.closed) != 0 || len(mgr.resumed) != 0 || len(mgr.fresh) != 0 {
+		t.Fatalf("每会话模式下不应重开会话: closed=%v resumed=%v fresh=%v", mgr.closed, mgr.resumed, mgr.fresh)
+	}
+}
+
+func stringPtr(s string) *string { return &s }

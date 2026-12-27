@@ -689,6 +689,8 @@ export interface PublicSettings {
   disable_unknown_model_window: boolean;
   /** 会话标题生成节奏：first-prompt（默认）或 every-prompt。 */
   title_cadence?: string;
+  /** app-server 运行模式：per-session（默认，每会话独立进程）或 shared（共享 daemon）。 */
+  codex_app_server_mode?: "per-session" | "shared";
   /** 主题不在服务端：只缓存在浏览器（localStorage）。 */
   locale?: "zh" | "en" | string;
   font_size?: number;

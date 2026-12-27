@@ -18,6 +18,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"codexui/backend/internal/wsframe"
 )
 
 // ErrNotInstalled 表示找不到可执行的 codex 二进制。
@@ -25,8 +27,11 @@ var ErrNotInstalled = errors.New("codex 二进制不存在")
 
 // Client 是一个 `codex app-server` 连接。
 type Client struct {
-	bin  string
-	home string
+	bin        string
+	home       string
+	unixSocket string // 非空表示共享 app-server 的 Unix WebSocket 连接，不启子进程
+
+	ws *wsUnixConn
 
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
@@ -79,7 +84,7 @@ type wireMessage struct {
 	Error  *rpcError       `json:"error"`
 }
 
-// NewClient 准备一个尚未启动的连接。home 是 CODEX_HOME。
+// NewClient 准备一个尚未启动的 stdio 连接。home 是 CODEX_HOME。
 func NewClient(bin, home string) *Client {
 	return &Client{
 		bin:      bin,
@@ -87,6 +92,17 @@ func NewClient(bin, home string) *Client {
 		pending:  make(map[string]chan response),
 		closed:   make(chan struct{}),
 		readDone: make(chan struct{}),
+	}
+}
+
+// NewUnixClient 准备一个连接共享 `codex app-server --listen unix://...` 的连接。
+// 连接上仍走与 stdio 相同的 JSON-RPC，只是传输层换成 Unix socket 上的 WebSocket。
+func NewUnixClient(socketPath string) *Client {
+	return &Client{
+		unixSocket: socketPath,
+		pending:    make(map[string]chan response),
+		closed:     make(chan struct{}),
+		readDone:   make(chan struct{}),
 	}
 }
 
@@ -120,9 +136,12 @@ func (c *Client) RespondError(id json.RawMessage, code int, message string) erro
 	})
 }
 
-// Start 启动进程并完成 initialize / initialized 握手。
+// Start 启动进程或连接共享 daemon，并完成 initialize / initialized 握手。
 func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
 	var out InitializeResponse
+	if c.unixSocket != "" {
+		return c.startUnix(ctx)
+	}
 	if c.bin == "" {
 		return out, ErrNotInstalled
 	}
@@ -177,6 +196,45 @@ func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
 	if err != nil {
 		c.Close()
 		return out, fmt.Errorf("codex app-server initialize 失败: %w%s", err, c.stderrTail())
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		c.Close()
+		return out, fmt.Errorf("解析 initialize 响应失败: %w", err)
+	}
+	if err := c.Notify("initialized", nil); err != nil {
+		c.Close()
+		return out, err
+	}
+	return out, nil
+}
+
+// startUnix 连接共享 app-server 的 Unix WebSocket 并完成握手。
+func (c *Client) startUnix(ctx context.Context) (InitializeResponse, error) {
+	var out InitializeResponse
+	ws, err := dialUnixWebSocket(ctx, c.unixSocket)
+	if err != nil {
+		return out, err
+	}
+	c.ws = ws
+	go c.readLoopWS()
+
+	params := map[string]any{
+		"clientInfo": map[string]any{
+			"name":    "codex-ui",
+			"title":   "Codex UI",
+			"version": ClientVersion,
+		},
+		"capabilities": map[string]any{
+			"experimentalApi":    true,
+			"requestAttestation": false,
+		},
+	}
+	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	raw, err := c.Request(initCtx, "initialize", params)
+	if err != nil {
+		c.Close()
+		return out, fmt.Errorf("共享 codex app-server initialize 失败: %w", err)
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		c.Close()
@@ -258,7 +316,6 @@ func (c *Client) writeLine(v any) error {
 	if err != nil {
 		return err
 	}
-	b = append(b, '\n')
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
 	select {
@@ -266,6 +323,13 @@ func (c *Client) writeLine(v any) error {
 		return c.closedErr()
 	default:
 	}
+	if c.ws != nil {
+		if err := c.ws.WriteText(b); err != nil {
+			return err
+		}
+		return nil
+	}
+	b = append(b, '\n')
 	if _, err := c.stdin.Write(b); err != nil {
 		return fmt.Errorf("写入 codex app-server 失败: %w", err)
 	}
@@ -285,6 +349,55 @@ func (c *Client) readLoop(r io.Reader) {
 			return
 		}
 	}
+}
+
+func (c *Client) readLoopWS() {
+	defer close(c.readDone)
+	for {
+		op, payload, err := c.ws.ReadMessage(wsframe.DefaultMaxMessageBytes)
+		if err != nil {
+			c.shutdown(fmt.Errorf("共享 codex app-server 连接结束: %w", err))
+			return
+		}
+		switch op {
+		case wsframe.OpText, wsframe.OpBinary:
+			if len(payload) == 0 {
+				continue
+			}
+			// 兼容一帧里带换行分隔的多条消息（正常实现是一帧一条）。
+			for _, line := range splitLines(payload) {
+				if len(line) > 0 {
+					c.handleLine(line)
+				}
+			}
+		case wsframe.OpPing:
+			_ = c.ws.writeControl(wsframe.OpPong, payload)
+		case wsframe.OpPong:
+		case wsframe.OpClose:
+			c.shutdown(errors.New("共享 codex app-server 已关闭连接"))
+			return
+		}
+	}
+}
+
+func splitLines(b []byte) [][]byte {
+	out := make([][]byte, 0, 1)
+	start := 0
+	for i, ch := range b {
+		if ch == '\n' {
+			if i > start {
+				out = append(out, b[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(b) {
+		out = append(out, b[start:])
+	}
+	if len(out) == 0 {
+		out = append(out, b)
+	}
+	return out
 }
 
 func (c *Client) handleLine(line []byte) {
@@ -331,9 +444,13 @@ func (c *Client) writeRaw(v any) {
 	if err != nil {
 		return
 	}
-	b = append(b, '\n')
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if c.ws != nil {
+		_ = c.ws.WriteText(b)
+		return
+	}
+	b = append(b, '\n')
 	_, _ = c.stdin.Write(b)
 }
 
@@ -367,6 +484,7 @@ func (c *Client) closedErr() error {
 
 func (c *Client) shutdown(cause error) {
 	c.closeOnce.Do(func() {
+		_ = cause
 		close(c.closed)
 		c.pmu.Lock()
 		for k, ch := range c.pending {
@@ -374,6 +492,10 @@ func (c *Client) shutdown(cause error) {
 			delete(c.pending, k)
 		}
 		c.pmu.Unlock()
+		if c.ws != nil {
+			_ = c.ws.Close()
+			return
+		}
 		if c.cmd != nil && c.cmd.Process != nil {
 			_ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGTERM)
 			_ = c.cmd.Process.Kill()
@@ -382,7 +504,7 @@ func (c *Client) shutdown(cause error) {
 	})
 }
 
-// Close 结束子进程并等待读循环退出。
+// Close 结束子进程/连接并等待读循环退出。
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
 		close(c.closed)
@@ -392,6 +514,10 @@ func (c *Client) Close() error {
 			delete(c.pending, k)
 		}
 		c.pmu.Unlock()
+		if c.ws != nil {
+			_ = c.ws.Close()
+			return
+		}
 		if c.stdin != nil {
 			_ = c.stdin.Close()
 		}

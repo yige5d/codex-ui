@@ -24,5 +24,5 @@
 ## 后续
 
 2026-12-27 已在 Codex 0.180.0 上完成共享 app-server 的隔离验证，方案、验证边界与实施清单见
-[ADR 0006](0006-shared-codex-app-server.md)。当前实现仍是每会话一个 app-server；共享实现
-完成并通过回归前，不切换默认链路。
+[ADR 0006](0006-shared-codex-app-server.md)。当前默认仍为每会话一个 app-server；共享模式已
+实现为「设置 → 通用 → 会话 app-server」的可选开关，保留每会话回退。

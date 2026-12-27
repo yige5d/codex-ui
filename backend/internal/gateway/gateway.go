@@ -163,10 +163,13 @@ type Deps struct {
 	// 撤销它们等于让运行中的进程读不到自己的二进制与数据。
 	DirsProtected []string
 	// Codex 是常驻 codex app-server 的状态服务；为 nil 时 /api/codex/* 返回 503。
-	Codex         *codex.Service
-	ClaudeVersion string
-	TerminalShell string
-	StartedAt     time.Time
+	Codex *codex.Service
+	// RestartCodexAppServer 重启主进程托管的共享 app-server（部署页切换 Codex 版本时用）。
+	// 为 nil 时不重启（单测或未启用共享 daemon 的装配）。
+	RestartCodexAppServer func(context.Context) error
+	ClaudeVersion         string
+	TerminalShell         string
+	StartedAt             time.Time
 }
 
 // Server 是网关实例。

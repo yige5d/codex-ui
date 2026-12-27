@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/settings"
 )
 
 // ClaudeDeployer 是网关对「Codex 二进制版本管理」子域的依赖（历史命名保留）。
@@ -193,7 +194,8 @@ type activateClaudeReq struct {
 	Version string `json:"version"`
 }
 
-// handleClaudeActive 切换生效版本；只影响之后新建的会话。
+// handleClaudeActive 切换生效版本：重启共享 app-server；每会话模式只影响之后新建的
+// 会话，共享模式会先重启 daemon、再把活跃会话按原 id 恢复。
 func (s *Server) handleClaudeActive(w http.ResponseWriter, r *http.Request) {
 	if !s.requireDeploy(w) {
 		return
@@ -206,6 +208,20 @@ func (s *Server) handleClaudeActive(w http.ResponseWriter, r *http.Request) {
 	if err := s.d.Claude.SetActive(req.Version); err != nil {
 		writeErr(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	if s.d.RestartCodexAppServer != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := s.d.RestartCodexAppServer(ctx)
+		cancel()
+		if err != nil {
+			writeErr(w, "切换版本后重启共享 app-server 失败: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if s.d.Settings != nil && s.d.Settings.CodexAppServerModeValue() == settings.CodexAppServerShared {
+		if warnings := s.restartAllSessions(); len(warnings) > 0 && s.log != nil {
+			s.log.Printf("切换 Codex 版本后恢复共享会话失败: %s", strings.Join(warnings, "; "))
+		}
 	}
 	writeJSON(w, s.claudeStatus())
 }
