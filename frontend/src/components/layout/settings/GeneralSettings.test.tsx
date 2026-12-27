@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { GeneralSettings } from "./GeneralSettings";
 import { resetWaitLabelCache, setWaitLabel, waitLabel } from "../../../lib/waitLabel";
 import { resetBusyEnterCache } from "../../../lib/busyEnter";
+import { resetReadAloudModeCache } from "../../../lib/readAloudPref";
 import { useAppStore } from "../../../store/useAppStore";
 
 // 默认权限的危险组合走全局确认弹窗；这里直接桩掉，聚焦「确认后写了什么」。
@@ -21,6 +22,7 @@ describe("设置 → 通用", () => {
     localStorage.clear();
     resetWaitLabelCache();
     resetBusyEnterCache();
+    resetReadAloudModeCache();
     saveSettings.mockClear();
     useAppStore.setState({
       settings: {
@@ -41,7 +43,7 @@ describe("设置 → 通用", () => {
     render(<GeneralSettings />);
     // 「自定义」那一行的简短说明：换的是哪句话 + 长度口径，一句说完。
     expect(screen.getByText("计时行的那句等待文案；6–12 个字符，汉字算 2 个。")).toBeInTheDocument();
-    for (const title of ["外观", "语言", "字号", "会话标题", "过程展示", "收起时机", "收起后的回复", "繁忙时的发送行为", "自定义"]) {
+    for (const title of ["外观", "语言", "字号", "会话标题", "过程展示", "收起时机", "收起后的回复", "繁忙时的发送行为", "语音朗读", "自定义"]) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
     // 说明跟着当前值走：默认「标准」档的说明文字。
@@ -197,6 +199,7 @@ describe("设置 → 通用 → 思考翻译", () => {
     localStorage.clear();
     resetWaitLabelCache();
     resetBusyEnterCache();
+    resetReadAloudModeCache();
     saveSettings.mockClear();
     useAppStore.setState({
       settings: {
@@ -274,6 +277,22 @@ describe("设置 → 通用 → 思考翻译", () => {
     expect(saveSettings).toHaveBeenCalledWith({
       thinking_translation: { mode: "custom", provider: "p1", model: "m1" },
     });
+  });
+
+  it("语音朗读走下拉，默认关闭，选开启写本机偏好 codexui-read-aloud", async () => {
+    render(<GeneralSettings />);
+    const trigger = screen.getByRole("button", { name: "语音朗读" });
+    expect(localStorage.getItem("codexui-read-aloud")).toBeNull();
+    expect(trigger).toHaveTextContent("关闭");
+
+    await act(async () => {
+      trigger.click();
+    });
+    await act(async () => {
+      screen.getByRole("option", { name: "开启" }).click();
+    });
+    expect(localStorage.getItem("codexui-read-aloud")).toBe("on");
+    expect(screen.getByRole("button", { name: "语音朗读" })).toHaveTextContent("开启");
   });
 });
 
