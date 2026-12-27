@@ -152,9 +152,11 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 文件补丁流（`patchUpdated`）已实时更新工具卡片；工具输出过长时会被 Codex 截断。
 - 审批支持「允许 / 拒绝 / 本会话始终允许 / 始终允许此类命令（execpolicy amendment）」；Codex 的网络策略修订与拒绝理由回传未映射；
   审批回包不能替换输入，所以界面不再提供「编辑后运行」。
-- `/context` 只能报总占用（Codex 不提供按系统提示 / 工具 / 技能的归因）；`/usage` 不含费用与额度；
-  内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；音频与其它
-  二进制一样作为普通文件附件走路径引用，Codex 没有原生音频输入块）。
+- `/context` 只能报总占用（Codex 协议不提供按系统提示 / 工具 / 技能的归因，不计划实现）；
+  `/usage` 在 Codex 官方账号且接口可用时补充当前对话费用估算（credits / USD）与账号额度窗口、
+  套餐和 credits 信息；第三方提供商、未登录或官方接口失败时降级为现有会话 token 统计并说明原因，
+  不会让命令报错。内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；
+  音频与其它二进制一样作为普通文件附件走路径引用，Codex 没有原生音频输入块）。
 - 标准 MCP `form` 与 `url` elicitation 已映射；`openai/form` / `openaiForm` 仍自动拒绝并提示。MCP OAuth
   采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），
   已添加的 http/sse MCP 服务在「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），

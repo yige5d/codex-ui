@@ -188,10 +188,6 @@ func (f *fakeMgr) NoteModelSwitch(id, model string) {
 	f.modelSwitches[id] = model
 }
 
-func (f *fakeMgr) Ensure(cwd, model, mode string) (manager.Info, error) {
-	return f.Create(cwd, model, mode)
-}
-
 func (f *fakeMgr) SetSessionEnv(id string, env []string) {
 	if f.sessionEnv == nil {
 		f.sessionEnv = map[string][]string{}
@@ -377,7 +373,7 @@ func TestCreateSessionRejectsUnauthorizedDir(t *testing.T) {
 	}
 }
 
-func TestEnsureSessionUsesAuthorizedWorkspace(t *testing.T) {
+func TestEnsureSessionRouteRemoved(t *testing.T) {
 	srv, mgr := newTestServer(t, "")
 	dir := filepath.Join(srv.d.ProjectsRoot, "proj")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -386,11 +382,11 @@ func TestEnsureSessionUsesAuthorizedWorkspace(t *testing.T) {
 	body := `{"cwd":"` + dir + `"}`
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/session/ensure", strings.NewReader(body)))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("code = %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("已移除的 ensure 路由应 404，实际 %d: %s", rec.Code, rec.Body.String())
 	}
-	if len(mgr.created) != 1 || mgr.created[0] != dir {
-		t.Fatalf("created = %v", mgr.created)
+	if len(mgr.created) != 0 {
+		t.Fatalf("已移除的 ensure 路由不应创建会话: %v", mgr.created)
 	}
 }
 

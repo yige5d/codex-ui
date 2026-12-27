@@ -320,32 +320,6 @@ func (s *Server) hasTranscript(id string) bool {
 	return history.TranscriptExists(s.d.HistoryDir, id)
 }
 
-// handleEnsureSession 兼容旧客户端：同目录已有存活会话则返回，没有则新建。
-// 新版前端按对话 id 走 /api/session {resume}，不再用这个按目录 ensure 的入口。
-func (s *Server) handleEnsureSession(w http.ResponseWriter, r *http.Request) {
-	var req createSessionReq
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeErr(w, "请求体解析失败: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	abs, err := project.Validate(req.Cwd)
-	if err != nil {
-		writeErr(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := s.ensureCwdAuthorizedReal(abs); err != nil {
-		writeErr(w, err.Error(), http.StatusForbidden)
-		return
-	}
-	info, err := s.d.Manager.Ensure(abs, req.Model, req.PermissionMode)
-	if err != nil {
-		writeErr(w, err.Error(), http.StatusConflict)
-		return
-	}
-	s.touchWorkspace(abs)
-	writeJSON(w, info)
-}
-
 func (s *Server) touchWorkspace(abs string) {
 	if s.d.Workspaces != nil {
 		s.d.Workspaces.Touch(abs)

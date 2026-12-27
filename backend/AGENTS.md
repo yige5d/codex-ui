@@ -292,7 +292,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   `settings` / `claudebin` / `gitctl` 的取值函数接上。**新增任何出站请求都要接这一层**，
   否则用户会看到「配了代理但没流量」。
 - 代理只在进程启动时生效：`POST /api/settings/proxy` 保存后关闭全部会话，再按原 id
-  `Resume`（空对话没有转录时才退回 `Ensure`）；`Settings.Env()` 注入大小写两套 proxy 变量和 localhost `NO_PROXY`，
+  `Resume`（空对话没有转录时按原 id 走 `StartFresh`）；`Settings.Env()` 注入大小写两套 proxy 变量和 localhost `NO_PROXY`，
   `process.CleanEnv` 必须剔除继承的代理变量，保证空值=直连。
 - 模型列表解析的显示名只取 `display_name` / `displayName` / `title` / `label` / `name`，
   绝不能把 `description` 当显示名；`name` 等于 ID 时按空处理，前端回落 ID。
@@ -681,7 +681,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   `DELETE` 的顺序是「挡生效版本 → `Manager.CloseSessionsUsing(bin)` → `claudebin.Delete`」：
   有会话还在跑的旧版本允许删，但必须先把进程结束掉再删二进制（见坑库 [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)）。
   `Deps.Claude` 为 nil 时返回 503，且 `/api/info` 不带 `claude_installed`。
-- `POST /api/session` 与 `/api/session/ensure` 必须先 `project.Validate`，再
+- `POST /api/session` 必须先 `project.Validate`，再
   `s.ensureCwdAuthorizedReal`；移除工作区时若仍有会话在用要返回 409。
 - SPA：`index.html` 注入 `<base href>`，缓存头用 **`no-store`**；`assets/**` 用 `immutable` 强缓存。
 - **带扩展名的请求找不到时必须 404，不能回退到 index.html**：否则浏览器会拿到
@@ -697,7 +697,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 - **状态机用假对端**：`session` 的测试用 `os.Pipe` 对（**不要用 `net.Pipe`**，无缓冲会自锁），
   假 CLI 按真实协议回包。
 - **网关用 fake manager**：`gateway_test.go` 里的 `fakeMgr` 实现 `SessionManager`
-  （含 `Resume`/`Ensure`），这样不依赖 claude 二进制。
+  （含 `Resume` 等），这样不依赖 claude 二进制。
 - `trimapi` 用**临时目录里的 unix socket + 假网关**测（`newFakeGateway`）：钉住外壳字段
   （`reqId`/`req`/`appName`/`data`）、`Authorization: Bearer`、`code != 0` 映射、缺 token、
   socket 不存在与「token 每次现读」。

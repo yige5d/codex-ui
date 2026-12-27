@@ -94,7 +94,6 @@ type SessionManager interface {
 	ForkWithModel(oldID, cwd string, ref manager.ModelRef, permissionMode, mode string, atSeq int) (manager.Info, error)
 	// NoteModelSwitch 记录一次运行中的模型热切换，让 Info.Model 跟上进程。
 	NoteModelSwitch(id, model string)
-	Ensure(cwd, model, permissionMode string) (manager.Info, error)
 	Get(id string) (*session.Session, bool)
 	List() []manager.Info
 	Close(id string) error
@@ -368,7 +367,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/codex/account/logout", s.authed(s.handleCodexAccountLogout))
 	s.mux.HandleFunc("GET /api/sessions", s.authed(s.handleListSessions))
 	s.mux.HandleFunc("POST /api/session", s.authed(s.handleCreateSession))
-	s.mux.HandleFunc("POST /api/session/ensure", s.authed(s.handleEnsureSession))
 	s.mux.HandleFunc("DELETE /api/session", s.authed(s.handleCloseSession))
 	s.mux.HandleFunc("GET /api/projects", s.authed(s.handleListProjects))
 	s.mux.HandleFunc("GET /api/workspaces", s.authed(s.handleListWorkspaces))

@@ -138,6 +138,8 @@ type shim struct {
 	model string
 
 	client *codex.Client
+	// rpcRequest 仅单测注入：/usage 的官方费用与额度走假 RPC 验证降级路径。
+	rpcRequest rpcRequester
 
 	// stdout 由 stdin 协程与 app-server 通知协程并发写，必须串行。
 	omMu sync.Mutex
@@ -953,64 +955,56 @@ func minInt(a, b int) int {
 }
 
 // buildLocalInfo 生成 `/context` 与 `/usage` 的本地摘要文本（纯函数，便于单测）。
+// /usage 的官方费用与额度由调用方传入；无官方数据时按降级文案输出。
 func buildLocalInfo(cmd, model string, last, total tokenUsage, contextWindow int) string {
+	return buildLocalInfoWithOfficial(cmd, model, last, total, contextWindow, officialUsageInfo{})
+}
+
+func buildLocalInfoWithOfficial(cmd, model string, last, total tokenUsage, contextWindow int, official officialUsageInfo) string {
 	if model == "" {
 		model = "codex"
 	}
+	if cmd == "/usage" {
+		return buildUsageInfo(model, last, total, official)
+	}
 	lastInput, cacheRead, cacheCreate, output := claudeUsageFields(last)
 	inSide := lastInput + cacheRead + cacheCreate
-	if cmd == "/context" {
-		var b strings.Builder
-		b.WriteString("**上下文占用（Codex）**\n\n")
-		b.WriteString("- 模型：" + model + "\n")
-		if contextWindow > 0 {
-			pct := 0.0
-			if inSide > 0 {
-				pct = float64(inSide) * 100 / float64(contextWindow)
-			}
-			b.WriteString("- 上下文窗口：" + formatTokensShort(contextWindow) + " tokens\n")
-			if inSide > 0 {
-				b.WriteString(fmt.Sprintf("- 最近一次请求输入：%s tokens（%.1f%%），剩余约 %s\n",
-					formatTokensShort(inSide), pct, formatTokensShort(maxInt(contextWindow-inSide, 0))))
-			} else {
-				b.WriteString("- 最近一次请求输入：尚无\n")
-			}
-		} else if inSide > 0 {
-			b.WriteString("- 最近一次请求输入：" + formatTokensShort(inSide) + " tokens\n")
-		} else {
-			b.WriteString("- 尚无已结算请求的用量数据，先发一条消息再查看。\n")
-		}
-		if inSide > 0 {
-			b.WriteString("- 明细：新输入 " + formatTokensShort(lastInput) + " · 缓存读取 " + formatTokensShort(cacheRead) + " · 缓存写入 " + formatTokensShort(cacheCreate) + " · 输出 " + formatTokensShort(output) + "\n")
-			if last.ReasoningTokens > 0 {
-				b.WriteString("- 其中推理输出：" + formatTokensShort(last.ReasoningTokens) + " tokens\n")
-			}
-			b.WriteString("\n> Codex 不提供按系统提示 / 工具 / 技能拆分的上下文归因，以上为总占用。")
-		}
-		return strings.TrimRight(b.String(), "\n")
-	}
 	var b strings.Builder
-	b.WriteString("**会话用量（Codex）**\n\n")
+	b.WriteString("**上下文占用（Codex）**\n\n")
 	b.WriteString("- 模型：" + model + "\n")
-	if total.TotalTokens == 0 && last.TotalTokens == 0 {
-		b.WriteString("- 尚无已结算请求的用量数据。\n")
-		return strings.TrimRight(b.String(), "\n")
+	if contextWindow > 0 {
+		pct := 0.0
+		if inSide > 0 {
+			pct = float64(inSide) * 100 / float64(contextWindow)
+		}
+		b.WriteString("- 上下文窗口：" + formatTokensShort(contextWindow) + " tokens\n")
+		if inSide > 0 {
+			b.WriteString(fmt.Sprintf("- 最近一次请求输入：%s tokens（%.1f%%），剩余约 %s\n",
+				formatTokensShort(inSide), pct, formatTokensShort(maxInt(contextWindow-inSide, 0))))
+		} else {
+			b.WriteString("- 最近一次请求输入：尚无\n")
+		}
+	} else if inSide > 0 {
+		b.WriteString("- 最近一次请求输入：" + formatTokensShort(inSide) + " tokens\n")
+	} else {
+		b.WriteString("- 尚无已结算请求的用量数据，先发一条消息再查看。\n")
 	}
-	tin, tcache, twrite, tout := claudeUsageFields(total)
-	b.WriteString("- 累计总 tokens：" + formatTokensShort(total.TotalTokens) + "\n")
-	b.WriteString("- 累计输入：" + formatTokensShort(tin+tcache+twrite) + "（缓存读取 " + formatTokensShort(tcache) + "）\n")
-	b.WriteString("- 累计输出：" + formatTokensShort(tout) + "（含推理 " + formatTokensShort(total.ReasoningTokens) + "）\n")
-	if last.TotalTokens > 0 {
-		lin, lcache, lwrite, lout := claudeUsageFields(last)
-		b.WriteString("- 最近一次请求：" + formatTokensShort(lin+lcache+lwrite) + " 输入 / " + formatTokensShort(lout) + " 输出\n")
+	if inSide > 0 {
+		b.WriteString("- 明细：新输入 " + formatTokensShort(lastInput) + " · 缓存读取 " + formatTokensShort(cacheRead) + " · 缓存写入 " + formatTokensShort(cacheCreate) + " · 输出 " + formatTokensShort(output) + "\n")
+		if last.ReasoningTokens > 0 {
+			b.WriteString("- 其中推理输出：" + formatTokensShort(last.ReasoningTokens) + " tokens\n")
+		}
+		b.WriteString("\n> Codex 不提供按系统提示 / 工具 / 技能拆分的上下文归因，以上为总占用。")
 	}
-	b.WriteString("\n> Codex 不提供费用与额度信息；费用取决于你的提供商标价。")
 	return strings.TrimRight(b.String(), "\n")
 }
 
 // emitLocalInfo 把 `/context` / `/usage` 的摘要作为一条本地 assistant 消息发出去，
 // 并补一条 result 让界面结束「进行中」状态。这类消息不进模型请求；写进转录后
 // 刷新仍能看到同一段摘要。
+//
+// `/usage` 会在读循环里同步等待官方费用/额度 RPC，但总等待上限固定 5 秒；
+// 超时或接口失败只降级为无官方数据，不抛错误帧。
 func (s *shim) emitLocalInfo(cmd, uuid string) {
 	if uuid == "" {
 		uuid = newUUID()
@@ -1023,8 +1017,13 @@ func (s *shim) emitLocalInfo(cmd, uuid string) {
 		cw = s.contextWindowOverride
 	}
 	model := s.model
+	threadID := s.threadID
 	s.mu.Unlock()
-	text := buildLocalInfo(cmd, model, last, total, cw)
+	var official officialUsageInfo
+	if cmd == "/usage" {
+		official = s.fetchOfficialUsage(threadID)
+	}
+	text := buildLocalInfoWithOfficial(cmd, model, last, total, cw, official)
 	s.emitAssistantBlocks("local-"+strings.TrimPrefix(cmd, "/")+"-"+uuid[:minInt(len(uuid), 8)], []any{
 		map[string]any{"type": "text", "text": text},
 	})

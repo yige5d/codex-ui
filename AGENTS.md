@@ -52,16 +52,15 @@
    `/api/info` 的 `auth_required`/`auth_mode`/`channel` 必须按本次请求的通道回答，不能给全局答案。
 9. **日志只在异常/失败时输出**。不要加启动横幅、例行生命周期日志。
 10. **不提交构建产物**：`bin/`、`frontend/dist/`、`embed/assets/`、`.gocache/` 等见 `.gitignore`。
-11. **会话 cwd 必须在授权目录内**。`POST /api/session` / `/api/session/ensure` 都走
+11. **会话 cwd 必须在授权目录内**。`POST /api/session` 走
     `ensureCwdAuthorizedReal`（先 `EvalSymlinks`，再 `ensureCwdAuthorized`）。后者放行的
     是 **`workspace.Allows` 或「正好等于 `CODEXUI_PROJECTS_ROOT` 这个根目录」**——即
     PROJECTS_ROOT 确实是一条例外，但它只豁免根目录本身、不豁免它下面任意子目录。
 12. **恢复对话用 `manager.ResumeWithModel`**（`Resume` 只是它的薄包装），不要用
-    `Ensure`/`Create` 造新会话。**去重不在 Resume 里**：`ResumeWithModel` 只做「已在跑就
-    返回现有 info」，真正的串行化在 `createOnce`（跨入口用 `"id:"+id` 键，按目录兜底用
-    `"cwd:"+abs`），所以新增起进程的入口要复用这两个键、别自己加锁。
-    `POST /api/session/ensure` 与 `Manager.Ensure` **目前没有前端调用方**
-    （`store.ensureSession` 是前端本地逻辑，不是这个接口），只剩单测在打，属待清理残留。
+    `Create` 造新会话。**去重不在 Resume 里**：`ResumeWithModel` 只做「已在跑就
+    返回现有 info」，真正的串行化在 `createOnce`（跨入口用 `"id:"+id` 键），所以新增起进程的入口要复用这个键、别自己加锁。
+    旧的按目录 `POST /api/session/ensure` 与 `Manager.Ensure` 已删除；`store.ensureSession`
+    只是前端本地逻辑，不是会话接口，别再按目录补回入口。
     **后端没有启动预热**：`CODEXUI_AUTO_START` 与 `main.go` 那个预热块已删，别加回来。
     唯一的例外是**新建后还没发过消息、claude 那边没有转录**的对话：它走
     `manager.StartFresh`（同一个 UUID 作 `--session-id`），id 不变、`--resume` 不参与。

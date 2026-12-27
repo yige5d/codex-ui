@@ -20,9 +20,10 @@
   with --dangerously-skip-permissions`（实测 2.1.325）。所以 `process.Args` 一直带这个
   **能力开关**（按 `supportsFlag` 探测）：它不会让会话以 bypass 启动——带上它 +
   `--permission-mode default` 时第一轮照常弹审批，切过去之后才自动放行。
-- 审批挂起期间进程和内存（约 176 MB）一直占着。长时间等人工的场景应改用
-  PreToolUse hook 的 `defer`（会以 `tool_deferred` 退出，决策状态落库），
-  当前版本尚未实现。
+- 审批挂起期间进程和内存（约 176 MB）一直占着。Claude CLI 曾建议用 PreToolUse hook 的
+  `defer`（会以 `tool_deferred` 退出，决策状态落库）缓解，但 Codex 的 PreToolUse 只支持
+  `allow | deny | ask`，没有 `defer` / `tool_deferred`：这是 Claude 遗留机制，当前版本
+  不支持且不计划实现。
 - **审批卡正文按「入参形状」渲染，不按工具名**（`lib/toolInput.describeToolInput`
   + `components/permission/InputBody`）。这是本节最重要的一条，也是踩过最多次的：
   早期是按工具名写 `switch`（`Bash` → 命令区、`Skill` → 技能区、`ExitPlanMode` →

@@ -518,27 +518,6 @@ func (m *Manager) NoteModelSwitch(id, model string) {
 	m.metas[id] = mt
 }
 
-// Ensure 返回 cwd 下已存在的会话；没有则新建。
-//
-// 「APP 启动自动拉起」与「切换工作区」都走这里：同一目录的并发调用会共享
-// 一次创建，前端即便在自动启动完成前也发了一次 ensure，也不会多起 claude。
-func (m *Manager) Ensure(cwd, model, permissionMode string) (Info, error) {
-	abs, err := normalizeCwd(cwd)
-	if err != nil {
-		return Info{}, err
-	}
-	return m.createOnce("cwd:"+abs, func() (Info, error) {
-		if info, ok := m.findByCwd(abs); ok {
-			return info, nil
-		}
-		id, err := newUUID()
-		if err != nil {
-			return Info{}, fmt.Errorf("manager: 生成会话 id: %w", err)
-		}
-		return m.create(abs, id, "", ModelRef{Model: model}, permissionMode, ModeStandard)
-	})
-}
-
 // infoByID 返回某个 id 的存活会话描述；已退出的会话视为不存在，
 // 这样 Resume 会重新拉起进程而不是返回一个 closed 的壳。
 func (m *Manager) infoByID(id string) (Info, bool) {
@@ -549,30 +528,6 @@ func (m *Manager) infoByID(id string) (Info, bool) {
 		return Info{}, false
 	}
 	return m.infoWithMeta(id, s), true
-}
-
-// findByCwd 返回该目录下最近活跃的存活会话。
-func (m *Manager) findByCwd(abs string) (Info, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var best *session.Session
-	for _, s := range m.sessions {
-		if filepath.Clean(s.Cwd) != abs || s.State() == session.StateClosed {
-			continue
-		}
-		if best == nil || s.LastActive().After(best.LastActive()) {
-			best = s
-		}
-	}
-	if best == nil {
-		return Info{}, false
-	}
-	info := infoOf(best)
-	if mt, ok := m.metas[best.ID]; ok {
-		info.Provider = mt.Provider
-		info.Model = mt.Model
-	}
-	return info, true
 }
 
 // normalizeCwd 校验并归一化工作目录。

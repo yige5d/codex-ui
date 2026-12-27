@@ -275,7 +275,7 @@ func TestBuildLocalInfoContextAndUsage(t *testing.T) {
 		}
 	}
 	usage := buildLocalInfo("/usage", "m1", last, total, 200000)
-	for _, want := range []string{"122K", "120K", "缓存读取 90.0K", "2.0K", "最近一次请求：40.0K 输入 / 500 输出", "不提供费用与额度"} {
+	for _, want := range []string{"122K", "120K", "缓存读取 90.0K", "2.0K", "最近一次请求：40.0K 输入 / 500 输出", "当前连接未使用 Codex 官方账号"} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("/usage 缺少 %q:\n%s", want, usage)
 		}
