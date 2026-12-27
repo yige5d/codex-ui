@@ -104,10 +104,28 @@ func probeStdio(ctx context.Context, srv Server) ProbeResult {
 	if err := cmd.Start(); err != nil {
 		return ProbeResult{Error: err.Error()}
 	}
+	// Wait 由单次关闭的 waitCh 管理：正常路径由 defer 统一收尾；
+	// stdout 提前 EOF 时要先等进程退出，否则 os/exec 的 stderr 拷贝协程
+	// 可能还没来得及写入，报错就会退化成「没有任何输出」。
+	waitCh := make(chan struct{})
+	var waitOnce sync.Once
+	startWait := func() {
+		waitOnce.Do(func() {
+			go func() {
+				_ = cmd.Wait()
+				close(waitCh)
+			}()
+		})
+	}
 	defer func() {
 		_ = stdin.Close()
-		killGroup(cmd.Process.Pid)
-		_ = cmd.Wait()
+		select {
+		case <-waitCh:
+		default:
+			killGroup(cmd.Process.Pid)
+			startWait()
+			<-waitCh
+		}
 	}()
 
 	line, _ := json.Marshal(initializeRequest())
@@ -151,6 +169,15 @@ func probeStdio(ctx context.Context, srv Server) ProbeResult {
 			// 进程在 initialize 之前就退出了（命令不存在、缺依赖、参数写错…），
 			// 或者往 stdout 打了一堆非协议内容。真正的原因就在那些输出里，
 			// 别拿「JSON 解析失败」糊过去。
+			// stdout EOF 早于 stderr 拷贝完成：先给进程退出/管道排空一点时间；
+			// 若进程还活着则由 defer 杀掉。CommandContext 的 12s 预算兜底。
+			_ = stdin.Close()
+			startWait()
+			select {
+			case <-waitCh:
+			case <-time.After(200 * time.Millisecond):
+			case <-ctx.Done():
+			}
 			detail := clipTail(stderr.String(), 600)
 			if res.noise != "" {
 				detail = clipTail(res.noise, 300)
