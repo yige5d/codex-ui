@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.10
+version                    = 0.1.11
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 新增可选共享 Codex app-server 模式（默认每会话，可切换共享 daemon，支持失败回退）
+changelog                  = 共享 Codex app-server 默认启用；MCP 配置迁移到 Codex 原生 config.toml，支持高级字段与 openai/form 表单；审批支持网络策略修订

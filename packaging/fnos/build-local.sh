@@ -22,7 +22,7 @@ fi
 OUT="$ROOT/packaging/fnos/dist/CodexUI-${V}.fpk"
 if [[ -e "$OUT" && "${FORCE:-0}" != "1" ]]; then
     echo "已存在同版本产物：$OUT" >&2
-    echo "请递增版本号（例如 0.1.10）；确实要重建同版本请加 FORCE=1。" >&2
+    echo "请递增版本号（例如 0.1.11）；确实要重建同版本请加 FORCE=1。" >&2
     exit 3
 fi
 
