@@ -15,7 +15,7 @@
 ./packaging/fnos/build.sh
 
 # 指定版本（同时改写打包副本 manifest 的 version）
-V=0.1.0 ./packaging/fnos/build.sh --nosign
+V=0.1.1 ./packaging/fnos/build.sh --nosign
 ```
 
 产物在 `packaging/fnos/dist/CodexUI-<版本>.fpk`（`dist/` 不进仓库）。
