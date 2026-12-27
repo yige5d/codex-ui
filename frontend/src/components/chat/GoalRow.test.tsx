@@ -61,6 +61,14 @@ describe("GoalRow", () => {
     expect(goalLabel({ met: true, failed: false }, "zh")).toBe("目标已达成");
     expect(goalLabel({ met: false, failed: false }, "zh")).toBe("本轮未达成，继续");
   });
+
+  it("Codex 的 goal status 各有对应文案", () => {
+    expect(goalLabel({ met: false, failed: false, status: "paused" }, "zh")).toBe("目标已暂停");
+    expect(goalLabel({ met: false, failed: true, status: "blocked" }, "zh")).toBe("目标被阻塞");
+    expect(goalLabel({ met: false, failed: false, status: "usageLimited" }, "zh")).toBe("用量受限，目标已暂停");
+    expect(goalLabel({ met: false, failed: true, status: "budgetLimited" }, "zh")).toBe("达到预算限制，目标已停止");
+    expect(goalLabel({ met: true, failed: false, status: "complete" }, "zh")).toBe("目标已达成");
+  });
 });
 
 describe("goalRowWorthShowing：sentinel 是回执，不画", () => {
@@ -85,5 +93,11 @@ describe("goalRowWorthShowing：sentinel 是回执，不画", () => {
       const goal = goalStatusOf(att(over));
       expect(goalRowWorthShowing(goal!), JSON.stringify(over)).toBe(true);
     }
+  });
+
+  it("Codex 的 status 字段被解析并保留", () => {
+    const goal = goalStatusOf(att({ met: false, status: "budgetLimited", reason: "达到上限" }));
+    expect(goal?.status).toBe("budgetLimited");
+    expect(goal?.reason).toBe("达到上限");
   });
 });

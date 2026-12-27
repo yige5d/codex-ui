@@ -473,6 +473,17 @@ func (s *shim) submitMCPCallback(serverName, callbackURL string) error {
 	return nil
 }
 
+// cancelMCPLogin 结束某服务正在等待回调的登录子进程；没有进行中的登录时静默成功。
+func (s *shim) cancelMCPLogin(serverName string) {
+	name := strings.TrimSpace(serverName)
+	if !validMCPLoginServerName(name) {
+		return
+	}
+	if login := s.takeMCPLogin(name); login != nil {
+		stopMCPLogin(login)
+	}
+}
+
 // clearMCPAuth 走 CLI 登出（app-server 0.180 没有 MCP logout RPC），再重载配置。
 func (s *shim) clearMCPAuth(serverName string) error {
 	name := strings.TrimSpace(serverName)

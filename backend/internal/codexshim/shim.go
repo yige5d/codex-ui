@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -156,6 +157,8 @@ type shim struct {
 	contextWindowOverride int
 	displayName           string
 	uiProvider            bool
+	// lastGoalKey 去重 /goal 状态通知：只在 status 或 objective 变化时落一条。
+	lastGoalKey string
 
 	// 审批：Codex 服务端请求 id ↔ 转发给 claude 侧的 request_id。
 	permMu      sync.Mutex
@@ -316,21 +319,34 @@ func (s *shim) lookupThread(id string) string {
 	return tid
 }
 
+// threadMapping 是会话 → Codex thread 的持久映射。
+//
+// ForkLastTurnID 只在网关的「从某条回复分叉」里写：它由旧转录前缀里的
+// codex_turn_id 反查出来，shim 在 thread/fork 时作为 lastTurnId 传给 Codex，
+// 让分叉只保留到那条回复所在的 turn（整条分叉时为空）。
+type threadMapping struct {
+	ThreadID       string `json:"thread_id"`
+	Fork           bool   `json:"fork"`
+	ForkLastTurnID string `json:"fork_last_turn_id"`
+}
+
+func (s *shim) readThreadMapping(id string) threadMapping {
+	b, err := os.ReadFile(s.threadMapFile(id))
+	if err != nil {
+		return threadMapping{}
+	}
+	var v threadMapping
+	if json.Unmarshal(b, &v) != nil {
+		return threadMapping{}
+	}
+	return v
+}
+
 // lookupThreadMapping 读取会话 → Codex thread 映射。fork=true 的映射是网关分叉对话时
 // 写下的标记（旧会话一半会照着它发 thread/fork，而不是把同一条 thread 接着 resume）。
 func (s *shim) lookupThreadMapping(id string) (string, bool) {
-	b, err := os.ReadFile(s.threadMapFile(id))
-	if err != nil {
-		return "", false
-	}
-	var v struct {
-		ThreadID string `json:"thread_id"`
-		Fork     bool   `json:"fork"`
-	}
-	if json.Unmarshal(b, &v) != nil {
-		return "", false
-	}
-	return v.ThreadID, v.Fork
+	m := s.readThreadMapping(id)
+	return m.ThreadID, m.Fork
 }
 
 func (s *shim) saveThread(id, tid string) {
@@ -347,11 +363,13 @@ func (s *shim) openThread() error {
 	// 上一次会话的 thread id：resume 与 fork 都需要。
 	sourceID := ""
 	forkMarker := false
+	forkLastTurnID := ""
 	if s.opt.resumeID != "" {
-		sourceID, forkMarker = s.lookupThreadMapping(s.opt.resumeID)
-		if sourceID == "" {
-			sourceID, forkMarker = s.lookupThreadMapping(s.opt.sessionID)
+		m := s.readThreadMapping(s.opt.resumeID)
+		if m.ThreadID == "" {
+			m = s.readThreadMapping(s.opt.sessionID)
 		}
+		sourceID, forkMarker, forkLastTurnID = m.ThreadID, m.Fork, m.ForkLastTurnID
 	}
 
 	if s.opt.resumeID != "" && sourceID != "" {
@@ -366,7 +384,18 @@ func (s *shim) openThread() error {
 			params["modelProvider"] = "ui"
 		}
 		if s.opt.fork || forkMarker {
+			if forkLastTurnID != "" {
+				// Codex 的 thread/fork 支持 lastTurnId：只保留到这一轮（含），
+				// 对应界面上的「从这条回复分叉」。没映射到 turn 时退回整条 fork。
+				params["lastTurnId"] = forkLastTurnID
+			}
 			raw, err := s.client.Request(ctx, "thread/fork", params)
+			if err != nil && forkLastTurnID != "" {
+				// 按指定 turn 截断失败（映射过期 / turn 已被清理）时退回整条 fork，
+				// 至少保住上下文；整条也失败才新建空 thread。
+				delete(params, "lastTurnId")
+				raw, err = s.client.Request(ctx, "thread/fork", params)
+			}
 			if err == nil {
 				return s.adoptThread(raw)
 			}
@@ -666,6 +695,9 @@ func (s *shim) handleControl(requestID, subtype, mode, model, serverName, callba
 			}
 			s.emitControlResponse(requestID, map[string]any{})
 		}()
+	case "mcp_cancel_auth":
+		s.cancelMCPLogin(serverName)
+		s.emitControlResponse(requestID, map[string]any{})
 	case "mcp_clear_auth":
 		go func() {
 			if err := s.clearMCPAuth(serverName); err != nil {
@@ -1136,8 +1168,10 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 			Last               tokenUsage `json:"last"`
 			ModelContextWindow int        `json:"modelContextWindow"`
 		} `json:"tokenUsage"`
-		Message    string `json:"message"`
-		ThreadName string `json:"threadName"`
+		Message    string     `json:"message"`
+		ThreadName string     `json:"threadName"`
+		Changes    []itemDiff `json:"changes"`
+		Goal       *codexGoal `json:"goal"`
 		Error      struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -1209,6 +1243,10 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 				"tool_use_id": p.ItemID, "content": p.Message,
 			})
 		}
+	case "item/fileChange/patchUpdated":
+		// 补丁在流式生成：可能多次到达（changes 是当前完整列表）。首次直接建卡片，
+		// 后续发自定义 system/tool_patch 更新对应工具卡片的入参（前端实时重画 diff）。
+		s.handleFilePatch(p.ItemID, p.Changes)
 	case "thread/name/updated":
 		// Codex 给线程改名（例如服务端自动命名）→ claude 的 session_title_changed，
 		// 网关据此更新 conversations.json 的标题；空名字不覆盖现有标题。
@@ -1218,6 +1256,14 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 				"session_id": s.opt.sessionID, "title": strings.TrimSpace(p.ThreadName),
 			})
 		}
+	case "thread/goal/updated":
+		// Codex 的 /goal 状态变化：折成 claude 的 attachment/goal_status 帧（同时落转录），
+		// 前端 GoalRow 与刷新回放都能看见（active 不落行，见 emitGoalStatus）。
+		s.emitGoalStatus(p.Goal)
+	case "thread/goal/cleared":
+		s.mu.Lock()
+		s.lastGoalKey = ""
+		s.mu.Unlock()
 	case "thread/tokenUsage/updated":
 		s.mu.Lock()
 		s.lastUsage = p.TokenUsage.Last
@@ -1251,6 +1297,71 @@ func (s *shim) onNotification(method string, params json.RawMessage) {
 	}
 }
 
+// codexGoal 是 app-server 的 ThreadGoal 里我们展示需要的字段。
+type codexGoal struct {
+	Objective       string `json:"objective"`
+	Status          string `json:"status"`
+	TokensUsed      int64  `json:"tokensUsed"`
+	TimeUsedSeconds int64  `json:"timeUsedSeconds"`
+}
+
+// goalStatusAttachment 把 Codex 的 ThreadGoal 折成前端认识的 goal_status attachment。
+// 纯函数便于单测；status 字段是 Codex 新增的语义（active/paused/blocked/usageLimited/
+// budgetLimited/complete），前端 GoalRow 会优先按它显示文案。
+func goalStatusAttachment(g *codexGoal) map[string]any {
+	if g == nil || strings.TrimSpace(g.Objective) == "" {
+		return nil
+	}
+	status := strings.TrimSpace(g.Status)
+	att := map[string]any{
+		"type":      "goal_status",
+		"condition": strings.TrimSpace(g.Objective),
+		"met":       status == "complete",
+		"sentinel":  false,
+		"failed":    status == "blocked" || status == "budgetLimited",
+		"status":    status,
+	}
+	if g.TokensUsed > 0 {
+		att["tokens"] = g.TokensUsed
+	}
+	return att
+}
+
+// emitGoalStatus 把 /goal 状态变化写成 attachment 帧并追加到转录。
+// active 是刚设目标时的进行态，用户那条 /goal 气泡已经说明了一切，不单独落行；
+// 其余状态按 (status, objective) 去重，避免通知重发时在界面上堆重复横条。
+func (s *shim) emitGoalStatus(g *codexGoal) {
+	if g == nil {
+		return
+	}
+	status := strings.TrimSpace(g.Status)
+	if status == "" || status == "active" {
+		return
+	}
+	key := status + "\x00" + g.Objective
+	s.mu.Lock()
+	if s.lastGoalKey == key {
+		s.mu.Unlock()
+		return
+	}
+	s.lastGoalKey = key
+	s.mu.Unlock()
+	att := goalStatusAttachment(g)
+	if att == nil {
+		return
+	}
+	s.emit(map[string]any{"type": "attachment", "attachment": att})
+	s.appendTranscript(map[string]any{
+		"type":               "attachment",
+		"uuid":               newUUID(),
+		"sessionId":          s.opt.sessionID,
+		"cwd":                s.opt.cwd,
+		"timestamp":          time.Now().UTC().Format(time.RFC3339Nano),
+		"attachment":         att,
+		"parent_tool_use_id": nil,
+	})
+}
+
 func (s *shim) onItemStarted(raw json.RawMessage) {
 	var item struct {
 		Type    string     `json:"type"`
@@ -1280,7 +1391,7 @@ func (s *shim) onItemStarted(raw json.RawMessage) {
 			"input": map[string]any{"query": item.Query},
 		}})
 	case "fileChange":
-		s.emitToolUseStart(item.ID, fileChangeBlocks(item.ID, item.Changes))
+		s.handleFilePatch(item.ID, item.Changes)
 	case "mcpToolCall":
 		var mc struct {
 			Server    string          `json:"server"`
@@ -1338,6 +1449,32 @@ func fileChangeBlocks(itemID string, changes []itemDiff) []any {
 		}
 	}
 	return out
+}
+
+// handleFilePatch 处理 fileChange 条目的初始/增量补丁：首次到达时按工具卡片发
+// assistant 消息（同时落转录），之后发 system/tool_patch 让前端只更新对应工具项。
+func (s *shim) handleFilePatch(itemID string, changes []itemDiff) {
+	if itemID == "" {
+		return
+	}
+	blocks := fileChangeBlocks(itemID, changes)
+	if len(blocks) == 0 {
+		return
+	}
+	s.mu.Lock()
+	emitted := s.emitted[itemID]
+	if !emitted {
+		s.emitted[itemID] = true
+	}
+	s.mu.Unlock()
+	if !emitted {
+		s.emitAssistantBlocks(itemID, blocks)
+		return
+	}
+	s.emit(map[string]any{
+		"type": "system", "subtype": "tool_patch",
+		"tool_use_id": itemID, "blocks": blocks,
+	})
 }
 
 func (s *shim) emitToolUseStart(itemID string, blocks []any) {
@@ -1541,7 +1678,9 @@ func (s *shim) onItemCompleted(raw json.RawMessage) {
 				_ = json.Unmarshal(b, &changes)
 			}
 		}
-		s.emitToolUseStart(id, fileChangeBlocks(id, changes))
+		// 完成时用最终 changes 再同步一次：确保流式 patchUpdated 没覆盖到的索引
+		// （或完全没有 patchUpdated 的旧服务端）也有完整工具卡片。
+		s.handleFilePatch(id, changes)
 		for i, c := range changes {
 			toolID := fmt.Sprintf("%s:%d", id, i)
 			structured := map[string]any{
@@ -1998,7 +2137,8 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 // onMCPElicitation 处理 Codex 的 MCP elicitation：
 //   - `_meta.codex_approval_kind == "mcp_tool_call"` → MCP 工具审批卡片（can_use_tool）；
 //   - `mode == "form"` 且 requestedSchema 是合法对象表单 → AskUserQuestion 表单卡片；
-//   - `url` / `openai/form` / `openaiForm` / 其它 → 没有对应界面，明确拒绝并提示用户。
+//   - `mode == "url"` → 授权审批卡片（可点链接；允许/拒绝对应 accept/decline）；
+//   - `openai/form` / `openaiForm` / 其它 → 没有对应界面，明确拒绝并提示用户。
 func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 	var p struct {
 		ServerName      string          `json:"serverName"`
@@ -2043,13 +2183,21 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 			"AskUserQuestion", "提问", p.Message, map[string]any{"questions": questions}, "mcp-form-"+p.ServerName)
 		return
 	}
+	if p.Mode == "url" {
+		// URL 模式：MCP 服务让用户在浏览器完成外部授权/确认，再回来按「允许」告诉
+		// 服务已完成。只放行 http(s) 链接，避免 javascript: 之类被渲染成可点链接。
+		input, err := mcpURLApprovalInput(p.ServerName, p.URL)
+		if err != nil {
+			s.declineElicitation(id, fmt.Sprintf("MCP 服务 %s 的授权链接无效，已自动拒绝：%s", p.ServerName, err.Error()))
+			return
+		}
+		requestID := "codex-perm-" + newUUID()
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp_url"},
+			"McpAuthorization", "MCP 授权", p.Message, input, "")
+		return
+	}
 	notice := fmt.Sprintf("MCP 服务 %s 的 %s 模式交互请求当前不支持，已自动拒绝", p.ServerName, p.Mode)
 	switch p.Mode {
-	case "url":
-		u := truncateRunes(strings.TrimSpace(p.URL), 500)
-		if u != "" {
-			notice += "（需在浏览器打开的链接：" + u + "）"
-		}
 	case "openai/form", "openaiForm":
 		notice = fmt.Sprintf("MCP 服务 %s 的 %s 表单当前不支持，已自动拒绝", p.ServerName, p.Mode)
 	default:
@@ -2058,6 +2206,25 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 		}
 	}
 	s.declineElicitation(id, notice)
+}
+
+// mcpURLApprovalInput 校验 URL elicitation 的地址并构造审批卡片入参。
+func mcpURLApprovalInput(serverName, rawURL string) (map[string]any, error) {
+	raw := strings.TrimSpace(rawURL)
+	if raw == "" {
+		return nil, errors.New("缺少授权链接")
+	}
+	if len(raw) > 4096 {
+		return nil, errors.New("授权链接过长")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, errors.New("不是有效的完整链接")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, errors.New("只允许 http 或 https 链接")
+	}
+	return map[string]any{"url": u.String(), "server": serverName}, nil
 }
 
 // declineElicitation 以 decline 回包拒绝一条 MCP elicitation，并在界面上说明原因。
@@ -2819,6 +2986,12 @@ func (s *shim) handleControlResponse(line string) {
 			answers = codexAnswersFromClaude(perm.askIDs, resp.UpdatedInput)
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"answers": answers})
+	case "mcp_url":
+		action := "decline"
+		if allow {
+			action = "accept"
+		}
+		_ = s.client.Respond(perm.codexID, map[string]any{"action": action, "content": nil})
 	case "mcp_form":
 		if !allow {
 			_ = s.client.Respond(perm.codexID, map[string]any{"action": "decline", "content": nil})
@@ -2878,6 +3051,8 @@ func (s *shim) cancelPendingApprovals() {
 		case "ask":
 			_ = s.client.Respond(perm.codexID, map[string]any{"answers": map[string]any{}})
 		case "mcp_form":
+			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel", "content": nil})
+		case "mcp_url":
 			_ = s.client.Respond(perm.codexID, map[string]any{"action": "cancel", "content": nil})
 		case "permissions":
 			_ = s.client.Respond(perm.codexID, map[string]any{"permissions": map[string]any{}, "scope": "turn"})
@@ -3060,6 +3235,16 @@ func slugify(cwd string) string {
 }
 
 func (s *shim) appendTranscript(row map[string]any) {
+	// 给本轮的转录行标上 Codex turn id：网关「从某条回复分叉」时按转录前缀里
+	// 最后一个 turn id 调 thread/fork(lastTurnId)，只保留到那条回复所在的轮次。
+	s.mu.Lock()
+	turnID := s.activeTurn
+	s.mu.Unlock()
+	if turnID != "" {
+		if _, exists := row["codex_turn_id"]; !exists {
+			row["codex_turn_id"] = turnID
+		}
+	}
 	path := s.transcriptPath()
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	b, err := json.Marshal(row)

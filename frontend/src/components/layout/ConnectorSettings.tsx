@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { useMcpStore } from "../../store/useMcpStore";
-import { mcpCallbackUrl } from "../../lib/mcpAuth";
+import { mcpCallbackUrl, navigateAuthWindow, reserveAuthWindow } from "../../lib/mcpAuth";
 import { MCP_CONNECTOR_GROUPS, MCP_CONNECTORS, buildConnectorServer, connectorSecretOf, type McpConnector } from "../../lib/mcpConnectors";
 import { runtimeBase } from "../../lib/runtime";
 import { Button } from "../common/Button";
@@ -29,57 +29,6 @@ import type { McpServer } from "../../transport/types";
 
 const inputClass =
   "w-full rounded-lg border border-line-strong bg-canvas px-2.5 py-1.5 text-[12.5px] text-ink outline-none placeholder:text-faint focus-visible:border-brand/60";
-
-/**
- * 先占住那个新窗口 —— **必须同步、在第一个 `await` 之前**。
- *
- * 弹窗拦截只看「这一下点击」的用户手势：等 `POST /api/mcp/auth` 回来之后再
- * `window.open` 已经不是手势了，Chrome / Safari 直接返回 null、什么都不发生。
- * 曾经的钉钉 12 张卡全是这个症状（点「安装」毫无反应，也没有报错），因为
- * `install` 先 `await save`、`beginAuth` 再 `await startAuth`，两次都在开窗之前。
- *
- * 所以先开一张 about:blank，拿到地址之后再把它导航过去（见 `navigateAuthWindow`）。
- *
- * **这里不切 `opener`**：切了之后那张窗口的代理被视作跨域，随后对 `location` 的
- * 赋值会抛 SecurityError（Firefox/Gecko 与部分 WebView 必现），而那正是「新窗口
- * 闪一下就没了」的成因。切断挪到导航之后做。
- *
- * 飞牛 App 的 WebView 里 `window.open` 连手势都不认、一律返回 null —— 那时退回
- * 「把地址渲染成一条真的 `<a target=_blank>`」（见 `manualAuthUrl`），让用户自己点
- * 那一下，那是真手势，不会被拦。
- */
-function reserveAuthWindow(): Window | null {
-  try {
-    return window.open("about:blank", "_blank");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 把占位窗口导航到授权页；成功返回 true。
- *
- * 顺序是「**先导航、再尝试切断 opener**」，不能反过来：`win.opener = null` 会让
- * 这张窗口的代理立刻被当成跨域，Gecko 与部分 WebView 上紧接着的
- * `win.location = url` 就抛 SecurityError —— 外层 catch 到再 `close()` 掉，用户
- * 看到的就是「窗口闪一下就没了」（实测于连接器卡片，见坑库 search-browser-oauth）。
- *
- * 切断失败**只当没做成**，绝不动那个窗口：导航已经发生，用户在授权页上。
- */
-function navigateAuthWindow(win: Window, url: string): boolean {
-  try {
-    // replace 而不是 href：占位那张 about:blank 不该留在用户的浏览历史里。
-    win.location.replace(url);
-  } catch {
-    return false;
-  }
-  try {
-    win.opener = null;
-  } catch {
-    // 跨域之后设不了 opener 是正常的（Chromium 能设、Gecko 会抛），忽略即可。
-  }
-  return true;
-}
 
 /** 一行连接器。 */
 export function ConnectorRow({ connector }: { connector: McpConnector }) {
@@ -92,6 +41,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
   const remove = useMcpStore((s) => s.remove);
   const startAuth = useMcpStore((s) => s.startAuth);
   const submitAuth = useMcpStore((s) => s.submitAuth);
+  const cancelAuthRequest = useMcpStore((s) => s.cancelAuth);
   const logout = useMcpStore((s) => s.logout);
   const loadRuntime = useMcpStore((s) => s.loadRuntime);
   const setError = useMcpStore((s) => s.setError);
@@ -280,12 +230,13 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
     if (activeId) await loadRuntime(activeId);
   };
 
-  /** 取消这一轮的手动粘贴（本地收起；未完成的 CLI 登录进程会等超时或下一次发起时被替换）。 */
+  /** 取消这一轮的手动粘贴，同时让后端结束 Codex 的登录子进程。 */
   const cancelAuth = () => {
     authPending.current = false;
     setPasteOpen(false);
     setPasteValue("");
     setAuthError("");
+    if (activeId) void cancelAuthRequest(activeId, connector.name);
   };
 
   /**

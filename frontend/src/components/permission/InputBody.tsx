@@ -152,6 +152,21 @@ function PartView({ part }: { part: InputPart }) {
         </div>
       );
 
+    case "url":
+      return (
+        <div className="flex flex-wrap items-baseline gap-x-1.5">
+          <PartLabel text={part.label} />
+          <a
+            href={part.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-w-0 items-center gap-1 break-all font-mono text-[11.5px] underline underline-offset-2 ${skin.text}`}
+          >
+            {part.url}
+          </a>
+        </div>
+      );
+
     case "pills":
       return (
         <div className="flex flex-wrap items-center gap-1.5">

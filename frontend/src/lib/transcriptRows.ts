@@ -357,6 +357,8 @@ export interface GoalStatus {
   failed: boolean;
   /** 判定器给的理由（未达成 / 不可能达成时都有；达成时也可能带）。 */
   reason?: string;
+  /** Codex 的 ThreadGoal 状态；Claude 时代没有。 */
+  status?: string;
   iterations?: number;
   durationMs?: number;
   tokens?: number;
@@ -370,12 +372,14 @@ export function goalStatusOf(row: Record<string, unknown> | undefined): GoalStat
   const condition = str(att.condition).trim();
   if (!condition) return undefined;
   const reason = str(att.reason).trim();
+  const status = str(att.status).trim();
   return {
     condition,
     met: att.met === true,
     sentinel: att.sentinel === true,
     failed: att.failed === true,
     reason: reason || undefined,
+    status: status || undefined,
     iterations: num(att.iterations),
     durationMs: num(att.durationMs),
     tokens: num(att.tokens),

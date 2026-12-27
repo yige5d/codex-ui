@@ -47,3 +47,48 @@ export function readMcpCallback(search: string): McpCallbackQuery {
 export function mcpCallbackSucceeded(c: McpCallbackQuery): boolean {
   return !!c.code && !c.error;
 }
+
+/**
+ * 先占住那个新窗口 —— **必须同步、在第一个 `await` 之前**。
+ *
+ * 弹窗拦截只看「这一下点击」的用户手势：等 `POST /api/mcp/auth` 回来之后再
+ * `window.open` 已经不是手势了，Chrome / Safari 直接返回 null、什么都不发生。
+ * 所以先开一张 about:blank，拿到地址之后再把它导航过去（见 `navigateAuthWindow`）。
+ *
+ * **这里不切 `opener`**：切了之后那张窗口的代理被视作跨域，随后对 `location` 的
+ * 赋值会抛 SecurityError（Firefox/Gecko 与部分 WebView 必现），而那正是「新窗口
+ * 闪一下就没了」的成因。切断挪到导航之后做。
+ *
+ * 飞牛 App 的 WebView 里 `window.open` 连手势都不认、一律返回 null —— 那时退回
+ * 「把地址渲染成一条真的 `<a target=_blank>`」，让用户自己点那一下，那是真手势。
+ */
+export function reserveAuthWindow(): Window | null {
+  try {
+    return window.open("about:blank", "_blank");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 把占位窗口导航到授权页；成功返回 true。
+ *
+ * 顺序是「**先导航、再尝试切断 opener**」，不能反过来：`win.opener = null` 会让
+ * 这张窗口的代理立刻被当成跨域，Gecko 与部分 WebView 上紧接着的
+ * `win.location = url` 就抛 SecurityError —— 外层 catch 到再 `close()` 掉，用户
+ * 看到的就是「窗口闪一下就没了」。切断失败只当没做成，绝不动那个窗口。
+ */
+export function navigateAuthWindow(win: Window, url: string): boolean {
+  try {
+    // replace 而不是 href：占位那张 about:blank 不该留在用户的浏览历史里。
+    win.location.replace(url);
+  } catch {
+    return false;
+  }
+  try {
+    win.opener = null;
+  } catch {
+    // 跨域之后设不了 opener 是正常的（Chromium 能设、Gecko 会抛），忽略即可。
+  }
+  return true;
+}

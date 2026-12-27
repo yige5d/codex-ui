@@ -58,6 +58,7 @@ export type InputPart =
   | { kind: "diff"; key: string; label: string; diff: DiffResult }
   | { kind: "code"; key: string; label: string; code: string; lang?: string }
   | { kind: "text"; key: string; label: string; text: string }
+  | { kind: "url"; key: string; label: string; url: string }
   | { kind: "pills"; key: string; label: string; pills: InputPill[] }
   | { kind: "json"; key: string; label: string; json: string };
 
@@ -296,6 +297,10 @@ export function describeToolInput(
         parts.push({ kind: "code", key, label: fieldLabel(key), code: text, ...(lang ? { lang } : {}) });
         continue;
       }
+      if (key === "url" && isHttpUrl(text)) {
+        parts.push({ kind: "url", key, label: fieldLabel(key), url: text });
+        continue;
+      }
       parts.push({ kind: "text", key, label: fieldLabel(key), text });
       continue;
     }
@@ -312,6 +317,16 @@ export function describeToolInput(
   }
 
   return parts;
+}
+
+/** 只有 http(s) 地址才渲染成可点链接：避免 javascript: 之类进入 href。 */
+export function isHttpUrl(text: string): boolean {
+  try {
+    const u = new URL(text);
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
+  } catch {
+    return false;
+  }
 }
 
 function pretty(v: unknown): string {

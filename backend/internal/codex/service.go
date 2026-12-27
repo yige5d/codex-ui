@@ -1,6 +1,8 @@
 package codex
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,15 +14,17 @@ import (
 	"time"
 
 	"codexui/backend/internal/atomicfile"
+	"codexui/backend/internal/history"
 )
 
 // Service 管理一个常驻 app-server 连接，并对外提供状态快照。
 //
 // 懒启动：第一份快照请求到来时才拉起进程并握手；失败后下一次请求会重试。
 type Service struct {
-	bin   string
-	home  string
-	model string
+	bin        string
+	home       string
+	model      string
+	historyDir string
 
 	mu      sync.Mutex
 	client  *Client
@@ -32,6 +36,14 @@ type Service struct {
 // NewService 构造服务。bin 为空或不存在时快照会报 not_installed。
 func NewService(bin, home string) *Service {
 	return &Service{bin: bin, home: home}
+}
+
+// SetHistoryDir 设置转录目录（$HOME/.claude/projects）。分叉时用它从旧转录前缀
+// 里恢复 codex_turn_id，以便 thread/fork 只复制到指定回复所在的轮次。
+func (s *Service) SetHistoryDir(dir string) {
+	s.mu.Lock()
+	s.historyDir = strings.TrimSpace(dir)
+	s.mu.Unlock()
 }
 
 // Status 是 GET /api/codex/status 的快照。
@@ -364,15 +376,84 @@ func (s *Service) PrepareForkThread(oldSessionID, newSessionID string, atSeq int
 	if json.Unmarshal(b, &v) != nil || v.ThreadID == "" {
 		return nil
 	}
-	// atSeq 是转录物理行号，Codex thread/fork 目前只支持整条 thread 或按 turnId
-	// 截断；没有可靠映射时先整条 fork（至少保留上下文；界面仍按复制的转录展示）。
-	_ = atSeq
-	return atomicfile.WriteJSON(filepath.Join(dir, newSessionID+".json"), map[string]any{
+	// atSeq 是复制到旧转录的物理行数（含被点击的那行）。Codex thread/fork 支持
+	// lastTurnId 截断；从这批行里找最后一个 codex_turn_id（shim 在本轮转录行上打的
+	// 标记），有就只 fork 到那一轮，没有（旧对话 / 老版本）退回整条 fork。
+	lastTurnID := ""
+	if atSeq > 0 {
+		s.mu.Lock()
+		hdir := s.historyDir
+		s.mu.Unlock()
+		if hdir != "" {
+			if path, err := history.TranscriptPath(hdir, oldSessionID); err == nil {
+				lastTurnID = scanForkTurnID(path, atSeq)
+			}
+		}
+	}
+	marker := map[string]any{
 		"thread_id":   v.ThreadID,
 		"fork":        true,
 		"fork_from":   oldSessionID,
 		"fork_at_seq": atSeq,
-	}, atomicfile.Options{Perm: 0o600, MkdirPerm: 0o700, Prefix: ".thread-"})
+	}
+	if lastTurnID != "" {
+		marker["fork_last_turn_id"] = lastTurnID
+	}
+	return atomicfile.WriteJSON(filepath.Join(dir, newSessionID+".json"), marker, atomicfile.Options{Perm: 0o600, MkdirPerm: 0o700, Prefix: ".thread-"})
+}
+
+// scanForkTurnID 在前 limit 行转录里找最后一个 codex_turn_id。
+//
+// 不做整行 JSON 解析：转录行里可能带内联 base64 图片/文件，单行可达数 MB；
+// 这里只需要我们 shim 写进去的 `"codex_turn_id":"…"` 标量。
+func scanForkTurnID(path string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	br := bufio.NewReaderSize(f, 64<<10)
+	last := ""
+	for i := 0; i < limit; i++ {
+		line, err := br.ReadBytes('\n')
+		if id := extractCodexTurnID(line); id != "" {
+			last = id
+		}
+		if err != nil {
+			break
+		}
+	}
+	return last
+}
+
+// extractCodexTurnID 从一行转录里取 `"codex_turn_id":"<id>"`；值只允许常见标识符字符，
+// 防止损坏的转录把任意长字符串带进 thread/fork 参数。
+func extractCodexTurnID(line []byte) string {
+	const marker = `"codex_turn_id":"`
+	i := bytes.Index(line, []byte(marker))
+	if i < 0 {
+		return ""
+	}
+	rest := line[i+len(marker):]
+	j := bytes.IndexByte(rest, '"')
+	if j <= 0 {
+		return ""
+	}
+	id := string(rest[:j])
+	if len(id) > 128 {
+		return ""
+	}
+	for k := 0; k < len(id); k++ {
+		c := id[k]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			continue
+		}
+		return ""
+	}
+	return id
 }
 
 // Close 停止底层 app-server。

@@ -83,6 +83,22 @@ func (s *Session) MCPSubmitOAuthCallback(serverName, callbackURL string) error {
 	return nil
 }
 
+// MCPCancelAuth 取消一次未完成的 MCP OAuth 授权（终止授权登录子进程）。
+func (s *Session) MCPCancelAuth(serverName string) error {
+	if serverName == "" {
+		return errors.New("session: serverName 为空")
+	}
+	id := s.nextControlID("mcpcancel")
+	resp, err := s.request(protocol.MCPCancelAuth(id, serverName), id, ModeTimeout)
+	if err != nil {
+		return err
+	}
+	if resp.subtype == "error" || resp.errText != "" {
+		return fmt.Errorf("session: 取消 MCP 授权失败: %s", mcpErrorText(resp))
+	}
+	return nil
+}
+
 // MCPClearAuth 清除某个服务的授权（登出）。
 func (s *Session) MCPClearAuth(serverName string) error {
 	if serverName == "" {

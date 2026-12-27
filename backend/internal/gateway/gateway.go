@@ -586,6 +586,7 @@ func (s *Server) routes() {
 	// 远程 MCP 的 OAuth：发起 / 回调 / 登出 / 查状态。控制请求发给活着的会话，
 	// 所以失败最常见的原因是「这条对话没在跑」（409），界面据此提示先打开对话。
 	s.mux.HandleFunc("POST /api/mcp/auth", s.authed(s.handleMcpAuth))
+	s.mux.HandleFunc("POST /api/mcp/auth/cancel", s.authed(s.handleMcpAuthCancel))
 	// 回调**不挂 s.authed**：授权常常在另一台设备上完成（手机扫码），那边的浏览器
 	// 没有我们的登录令牌，挂上去就是把一次成功的授权拦成 401。
 	// 安全性由 state 保证：它由 CLI 生成、一次性、只在本进程内存里存活 15 分钟，

@@ -34,6 +34,7 @@ import { Collapsible } from "../common/Collapsible";
 import { PageShell } from "./FeaturePage";
 import { SETTINGS_PANE_FLEX } from "./settings/SettingsSurface";
 import { ConnectorSettings } from "./ConnectorSettings";
+import { McpServerAuth } from "./McpServerAuth";
 import { SearchSettings } from "./SearchSettings";
 import { BrowserSettings } from "./BrowserSettings";
 import { OfficeSettings } from "./OfficeSettings";
@@ -110,6 +111,8 @@ export function McpSettings({
   const setEnabled = useMcpStore((s) => s.setEnabled);
   const probe = useMcpStore((s) => s.probe);
   const setError = useMcpStore((s) => s.setError);
+  const activeId = useAppStore((s) => s.activeId);
+  const loadRuntime = useMcpStore((s) => s.loadRuntime);
 
   const [draft, setDraft] = useState<Draft | null>(null);
   /** 当前页签：默认停在「内置 MCP」，内置能力是这一页最先展示的内容。 */
@@ -139,6 +142,10 @@ export function McpSettings({
   useEffect(() => {
     void load(target);
   }, [target, load]);
+
+  useEffect(() => {
+    void loadRuntime(activeId ?? "");
+  }, [activeId, loadRuntime]);
 
   const submit = async () => {
     if (!draft) return;
@@ -288,9 +295,10 @@ export function McpSettings({
           )}
           {srv.disabled && (
             <div className="mt-1 text-[10.5px] text-faint">
-              {t("停用期间这条配置不在 claude 的配置文件里，启用后原样写回。", "While disabled the entry is removed from claude's config; enabling writes it back.")}
+              {t("停用期间这条配置不在 Codex 的 MCP 配置里，启用后原样写回。", "While disabled the entry is removed from Codex's MCP config; enabling writes it back.")}
             </div>
           )}
+          {!srv.disabled && <McpServerAuth srv={srv} activeId={activeId} />}
         </div>
       );
     });

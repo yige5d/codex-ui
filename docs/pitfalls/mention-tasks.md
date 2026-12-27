@@ -211,6 +211,12 @@
   判定条件是否满足），状态写在转录的 attachment 消息里
   （`{type:"attachment", attachment:{type:"goal_status", met, sentinel, condition}}`），
   达成时的条目另带 `iterations`/`durationMs`/`tokens`。
+  - **Codex 版本（codex-ui fork）**：`/goal` 转 `thread/goal/set|clear|get`，状态来自
+    `thread/goal/updated` 通知（`complete` / `paused` / `blocked` / `usageLimited` /
+    `budgetLimited` / `active`）。shim 把它折成同一条 `attachment/goal_status` 帧并落转录，
+    额外带 `status` 字段；`active` 不落行（用户那条 `/goal` 气泡已经说明了），其余按
+    `(status, objective)` 去重。前端 `GoalRow`/`goalLabel` 优先按 `status` 显示文案，
+    没有 `status` 时仍走下面的旧三档。`thread/goal/cleared` 清空去重键。
   - **stream-json 不下发 attachment，也不下发 `stop_hook_summary`**（实测 2.1.337：
     `--input-format stream-json --output-format stream-json` 跑 `/goal`，输出里
     `type: "attachment"` **一条都没有**，判定成功那轮也没有；`stop_hook_summary` 同

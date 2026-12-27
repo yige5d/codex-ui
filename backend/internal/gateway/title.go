@@ -153,6 +153,8 @@ func (s *Server) runTitleGeneration(ctx context.Context, job *titleJob, id strin
 	if changed {
 		// 只改一行，别让每个连接重扫全部转录。
 		s.BroadcastConversationTitle(id, title)
+		// 尽力同步到 Codex Thread：让 Codex CLI / 其它客户端看到同一个标题。
+		s.syncCodexThreadRename(id, title)
 	}
 	// 自动工作树分支仍是占位名（codexui/<8hex>）且会话还在该工作树里：按标题语义改名一次。
 	// 独立 goroutine + 独立 context：finishTitleJob 返回时会 cancel 掉标题 ctx，

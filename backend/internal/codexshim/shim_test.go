@@ -379,3 +379,89 @@ func TestLookupThreadMappingForkMarker(t *testing.T) {
 		t.Fatalf("missing mapping = (%q,%v)", tid, fork)
 	}
 }
+
+func TestReadThreadMappingForkLastTurnID(t *testing.T) {
+	home := t.TempDir()
+	s := &shim{home: home}
+	if err := os.MkdirAll(filepath.Join(home, "codexui", "threads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.threadMapFile("forked"), []byte(`{"thread_id":"t-old","fork":true,"fork_last_turn_id":"turn-7"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := s.readThreadMapping("forked")
+	if m.ThreadID != "t-old" || !m.Fork || m.ForkLastTurnID != "turn-7" {
+		t.Fatalf("mapping = %+v", m)
+	}
+}
+
+func TestAppendTranscriptStampsActiveTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s := &shim{home: home, opt: options{sessionID: "s-1", cwd: "/w"}, activeTurn: "turn-9"}
+	s.appendTranscript(map[string]any{"type": "assistant", "uuid": "u1"})
+	b, err := os.ReadFile(s.transcriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"codex_turn_id":"turn-9"`) {
+		t.Fatalf("转录行缺少 turn id: %s", b)
+	}
+	// 没有活跃 turn 时不写标记。
+	s2 := &shim{home: home, opt: options{sessionID: "s-2", cwd: "/w"}}
+	s2.appendTranscript(map[string]any{"type": "assistant", "uuid": "u2"})
+	b2, err := os.ReadFile(s2.transcriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b2), "codex_turn_id") {
+		t.Fatalf("无活跃 turn 不应写标记: %s", b2)
+	}
+}
+
+func TestGoalStatusAttachment(t *testing.T) {
+	att := goalStatusAttachment(&codexGoal{Objective: "跑通测试", Status: "complete", TokensUsed: 1200})
+	if att == nil || att["condition"] != "跑通测试" || att["met"] != true || att["sentinel"] != false || att["failed"] != false || att["status"] != "complete" {
+		t.Fatalf("complete attachment = %#v", att)
+	}
+	if att["tokens"] != int64(1200) {
+		t.Fatalf("tokens = %#v", att["tokens"])
+	}
+	blocked := goalStatusAttachment(&codexGoal{Objective: "x", Status: "blocked"})
+	if blocked == nil || blocked["met"] != false || blocked["failed"] != true || blocked["status"] != "blocked" {
+		t.Fatalf("blocked attachment = %#v", blocked)
+	}
+	if got := goalStatusAttachment(&codexGoal{Objective: "  ", Status: "complete"}); got != nil {
+		t.Fatalf("空 objective 应返回 nil: %#v", got)
+	}
+	if got := goalStatusAttachment(nil); got != nil {
+		t.Fatalf("nil goal 应返回 nil: %#v", got)
+	}
+}
+
+func TestMCPURLApprovalInput(t *testing.T) {
+	in, err := mcpURLApprovalInput("notion", " https://example.com/authorize?x=1 ")
+	if err != nil {
+		t.Fatalf("合法链接报错: %v", err)
+	}
+	if in["url"] != "https://example.com/authorize?x=1" || in["server"] != "notion" {
+		t.Fatalf("input = %#v", in)
+	}
+	for _, raw := range []string{"", "javascript:alert(1)", "ftp://x/y", "not a url", "http:///nohost"} {
+		if _, err := mcpURLApprovalInput("srv", raw); err == nil {
+			t.Fatalf("非法链接 %q 应被拒绝", raw)
+		}
+	}
+}
+
+func TestCancelMCPLoginRemovesPending(t *testing.T) {
+	s := &shim{}
+	login := &mcpLogin{name: "my-mcp"}
+	s.putMCPLogin(login)
+	s.cancelMCPLogin("my-mcp")
+	if s.getMCPLogin("my-mcp") != nil {
+		t.Fatal("取消后登录记录应被移除")
+	}
+	// 幂等：没有进行中的登录不报错。
+	s.cancelMCPLogin("missing")
+}

@@ -257,6 +257,8 @@ func main() {
 
 	// 常驻 codex app-server：懒启动，第一份状态请求到来时才拉起并握手。
 	codexSvc := codex.NewService(resolveCodexBin(), cfg.CodexHome)
+	// 分叉时按旧转录里 shim 记下的 codex_turn_id 定位 lastTurnId。
+	codexSvc.SetHistoryDir(cfg.HistoryDir)
 
 	// 代理设置要能覆盖三类出站：claude 子进程（manager 注入环境变量）、
 	// 面板自己的 HTTP（拉模型/探测/下载 claude）、以及 spawn 出来的 git。

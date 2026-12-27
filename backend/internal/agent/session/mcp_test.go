@@ -224,3 +224,30 @@ func TestMCPAuthRejectsEmptyServerName(t *testing.T) {
 		t.Fatal("空 callbackUrl 应报错")
 	}
 }
+
+func TestMCPCancelAuthSendsControlRequest(t *testing.T) {
+	sess, fc, _ := startSession(t)
+	defer sess.Close()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- sess.MCPCancelAuth("demo")
+	}()
+	sub, rid, req := subtypeOf(t, fc.next())
+	if sub != "mcp_cancel_auth" || req["serverName"] != "demo" {
+		t.Fatalf("subtype/serverName 不对: %q %v", sub, req)
+	}
+	fc.send(map[string]any{
+		"type": "control_response",
+		"response": map[string]any{
+			"subtype": "success", "request_id": rid,
+			"response": map[string]any{},
+		},
+	})
+	if err := <-done; err != nil {
+		t.Fatalf("MCPCancelAuth: %v", err)
+	}
+	if err := sess.MCPCancelAuth(""); err == nil {
+		t.Fatal("空服务名应报错")
+	}
+}

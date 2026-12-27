@@ -225,6 +225,16 @@
 
 ## 远程 MCP 的 OAuth 授权（`mcp_authenticate` + 官方连接器）
 
+> **Codex 版本差异（codex-ui fork）**：Codex 0.180 的 app-server 没有「提交回调 URL」RPC，
+> `mcpServer/oauth/login` 只监听 NAS 本机 loopback。shim 改为托管 `codex mcp login --no-browser`
+> 子进程：取授权 URL 与 state，浏览器跳到 127.0.0.1 打不开时把地址栏完整链接通过
+> `mcp_oauth_callback_url` 写进子进程 stdin；登录成功 / 登出后调 `config/mcpServer/reload`。
+> `/api/mcp/auth/cancel`（shim 控制请求 `mcp_cancel_auth`）会结束等待中的登录子进程。
+> 已添加的 http/sse MCP 在「已添加 MCP」与官方连接器卡片都能发起授权 / 登出 / 取消。
+> 因此下文关于「OAuth 回调必须走 SPA」「`mcp_oauth_callback_url` 直接把回调交给 CLI」的
+> Claude 时代细节，在 Codex 下由 `backend/internal/codexshim/mcp_login.go` 替代实现；
+> 其余状态、脱敏、手动粘贴与 opener 顺序等前端规则仍然适用。
+
 - **OAuth 由 claude 做，我们只转发**：`mcp_authenticate` / `mcp_oauth_callback_url` /
   `mcp_clear_auth` / `mcp_reconnect` / `mcp_status` 五个控制请求（2.1.333 实测）。
   动态客户端注册、PKCE、资源指示器（RFC 8707）、授权服务器元数据发现全在 CLI 里，

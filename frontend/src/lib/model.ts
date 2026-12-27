@@ -426,6 +426,11 @@ export interface GoalItem extends BaseItem {
   failed: boolean;
   /** 判定器的理由（未达成 / 不可能达成时都有）。 */
   reason?: string;
+  /**
+   * Codex 的 ThreadGoal 状态（active / paused / blocked / usageLimited / budgetLimited
+   * / complete）。Claude 时代没有这个字段，留空时按 met/failed 的旧三档显示。
+   */
+  status?: string;
   /** 终态那条带的统计（可缺；有就显示）。 */
   iterations?: number;
   durationMs?: number;
@@ -448,9 +453,21 @@ export interface GoalItem extends BaseItem {
  * `if(a.sentinel){return null}`。
  */
 export function goalLabel(
-  item: Pick<GoalItem, "met" | "failed">,
+  item: Pick<GoalItem, "met" | "failed" | "status">,
   locale: Locale | string | undefined = "zh",
 ): string {
+  switch (item.status) {
+    case "paused":
+      return tr(locale, "目标已暂停", "Goal paused");
+    case "blocked":
+      return tr(locale, "目标被阻塞", "Goal blocked");
+    case "usageLimited":
+      return tr(locale, "用量受限，目标已暂停", "Usage limited; goal paused");
+    case "budgetLimited":
+      return tr(locale, "达到预算限制，目标已停止", "Budget limit reached; goal stopped");
+    case "complete":
+      return tr(locale, "目标已达成", "Goal met");
+  }
   if (item.failed) return tr(locale, "目标无法达成", "Goal can't be achieved");
   if (item.met) return tr(locale, "目标已达成", "Goal met");
   return tr(locale, "本轮未达成，继续", "Not met yet, still going");

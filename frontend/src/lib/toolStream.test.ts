@@ -48,6 +48,44 @@ describe("Codex 流式工具输出", () => {
     expect(toolOf(items, "m1").progressNote).toBe("抓取 2/5");
     expect(toolOf(items, "m1").result).toBeUndefined();
   });
+
+  it("tool_patch 更新已有文件工具卡片入参（流式文件补丁）", () => {
+    let items: Item[] = [];
+    items = applyCLI(items, toolUse("fc1:0", "Edit", { file_path: "/w/a.ts", old_string: "old", new_string: "new" }));
+    items = applyCLI(items, {
+      type: "system",
+      subtype: "tool_patch",
+      tool_use_id: "fc1",
+      blocks: [
+        {
+          type: "tool_use",
+          id: "fc1:0",
+          name: "Edit",
+          input: { file_path: "/w/a.ts", old_string: "old", new_string: "new\nmore" },
+        },
+      ],
+    });
+    expect(items).toHaveLength(1);
+    expect(toolOf(items, "fc1:0").input).toEqual({ file_path: "/w/a.ts", old_string: "old", new_string: "new\nmore" });
+  });
+
+  it("tool_patch 对尚未建卡的索引补建卡片，后续重复不变时不重复追加", () => {
+    let items: Item[] = [];
+    const patch = {
+      type: "system",
+      subtype: "tool_patch",
+      tool_use_id: "fc2",
+      blocks: [
+        { type: "tool_use", id: "fc2:0", name: "Edit", input: { file_path: "/w/a.ts", old_string: "a", new_string: "b" } },
+        { type: "tool_use", id: "fc2:1", name: "Write", input: { file_path: "/w/b.ts", content: "c" } },
+      ],
+    };
+    items = applyCLI(items, patch);
+    expect(items).toHaveLength(2);
+    expect(toolOf(items, "fc2:1").name).toBe("Write");
+    const again = applyCLI(items, patch);
+    expect(again).toBe(items);
+  });
 });
 
 describe("Codex usage 转录行", () => {

@@ -9,7 +9,8 @@ import { isLocalCommandEcho } from "../transcriptRows";
 
 import { compactMetaOf, formatTokens } from "../usage";
 
-import { type Raw, nextId, seqOf, stripAnsi } from "./raw";
+import { type Raw, asRecord, nextId, seqOf, stripAnsi } from "./raw";
+import { isTaskCall } from "./task";
 
 export function applySystem(items: Item[], m: Raw, at: number): Item[] {
   const subtype = typeof m.subtype === "string" ? m.subtype : undefined;
@@ -34,6 +35,49 @@ export function applySystem(items: Item[], m: Raw, at: number): Item[] {
       return { ...it, progressNote: content };
     });
     return changed ? next : items;
+  }
+
+  // Codex 的文件补丁在流式生成：shim 发 `system/tool_patch`，把对应工具卡片的入参
+  // 更新成最新（或补上新增的）文件改动。不产生新的工具卡（首次由 assistant 帧建），
+  // 但允许在卡还没出现时补建，避免补丁先于 item/started 到达时丢卡。
+  if (m.subtype === "tool_patch") {
+    const blocks = Array.isArray(m.blocks) ? m.blocks : [];
+    if (blocks.length === 0) return items;
+    let out = items;
+    let changed = false;
+    for (const raw of blocks) {
+      const b = asRecord(raw);
+      if (!b || b.type !== "tool_use" || typeof b.name !== "string") continue;
+      const id = typeof b.id === "string" ? b.id : "";
+      if (!id) continue;
+      const idx = out.findIndex((it) => it.kind === "tool" && it.toolUseId === id);
+      if (idx >= 0) {
+        const cur = out[idx];
+        if (cur.kind !== "tool") continue;
+        if (cur.name === b.name && JSON.stringify(cur.input) === JSON.stringify(b.input)) continue;
+        out = [
+          ...out.slice(0, idx),
+          { ...cur, name: b.name, input: b.input, task: isTaskCall(b.name, b.input) },
+          ...out.slice(idx + 1),
+        ];
+      } else {
+        out = [
+          ...out,
+          {
+            id: nextId(),
+            seq: seqOf(out),
+            ts: at,
+            kind: "tool" as const,
+            toolUseId: id,
+            name: b.name,
+            input: b.input,
+            task: isTaskCall(b.name, b.input),
+          },
+        ];
+      }
+      changed = true;
+    }
+    return changed ? out : items;
   }
 
   // status 平时只是 permissionMode 的载体（由 store 消费），但两处**必须显示**：

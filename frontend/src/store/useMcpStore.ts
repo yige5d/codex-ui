@@ -59,6 +59,8 @@ interface McpState {
    * 成功返回 note（重连失败之类的降级提示）；失败写 error 并返回原因。
    */
   submitAuth: (name: string, callbackUrl: string) => Promise<{ ok: boolean; note?: string; error?: string }>;
+  /** 取消一次未完成的授权（结束后端登录子进程）。 */
+  cancelAuth: (sessionId: string, name: string) => Promise<void>;
   /** 清除某个服务的授权（登出）。 */
   logout: (sessionId: string, name: string) => Promise<boolean>;
   setError: (msg: string | null) => void;
@@ -216,6 +218,18 @@ export const useMcpStore = create<McpState>((set, get) => ({
       const msg = errText(e);
       set({ error: msg, authing: null });
       return { ok: false, error: msg };
+    }
+  },
+
+  cancelAuth: async (sessionId, name) => {
+    if (!sessionId || !name) return;
+    try {
+      await apiFetch("/api/mcp/auth/cancel", {
+        method: "POST",
+        body: JSON.stringify({ id: sessionId, name }),
+      });
+    } catch {
+      // 取消失败不影响本地收起；子进程仍会在超时/下一次发起时被清理。
     }
   },
 

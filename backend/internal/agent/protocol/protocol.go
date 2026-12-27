@@ -57,6 +57,7 @@ const (
 	// 与本应用无关——我们既不读也不写那个文件。
 	SubtypeMCPAuthenticate = "mcp_authenticate"
 	SubtypeMCPCallbackURL  = "mcp_oauth_callback_url"
+	SubtypeMCPCancelAuth   = "mcp_cancel_auth"
 	SubtypeMCPClearAuth    = "mcp_clear_auth"
 	SubtypeMCPReconnect    = "mcp_reconnect"
 	SubtypeMCPStatus       = "mcp_status"
@@ -879,6 +880,18 @@ func MCPCallbackURL(requestID, serverName, callbackURL string) []byte {
 			"subtype":     SubtypeMCPCallbackURL,
 			"serverName":  serverName,
 			"callbackUrl": callbackURL,
+		},
+	})
+}
+
+// MCPCancelAuth 取消一次还没完成的 OAuth 授权（结束 Codex 授权子进程）。
+func MCPCancelAuth(requestID, serverName string) []byte {
+	return mustMarshal(map[string]any{
+		"type":       TypeControlRequest,
+		"request_id": requestID,
+		"request": map[string]any{
+			"subtype":    SubtypeMCPCancelAuth,
+			"serverName": serverName,
 		},
 	})
 }

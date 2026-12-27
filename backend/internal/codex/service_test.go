@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,68 @@ func TestCancelLoginRejectsEmptyLoginID(t *testing.T) {
 	svc := NewService("", t.TempDir())
 	if err := svc.CancelLogin(context.Background(), "  "); err == nil {
 		t.Fatal("空 loginID 应报错")
+	}
+}
+
+func TestPrepareForkThreadResolvesLastTurnID(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "codexui", "threads")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := "11111111-1111-4111-8111-111111111111"
+	next := "22222222-2222-4222-8222-222222222222"
+	if err := os.WriteFile(filepath.Join(dir, old+".json"), []byte(`{"thread_id":"thread-old"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	historyDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(filepath.Join(historyDir, "proj"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join([]string{
+		`{"type":"user","message":{"role":"user","content":"第一问"}}`,
+		`{"type":"assistant","codex_turn_id":"turn-1","message":{"role":"assistant","content":[]}}`,
+		`{"type":"assistant","codex_turn_id":"turn-2","message":{"role":"assistant","content":[]}}`,
+		`{"type":"assistant","codex_turn_id":"turn-3","message":{"role":"assistant","content":[]}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(historyDir, "proj", old+".jsonl"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService("", home)
+	svc.SetHistoryDir(historyDir)
+	// atSeq=3 → 复制前 3 行（索引 0..2），最后一个 turn 标记是 turn-2。
+	if err := svc.PrepareForkThread(old, next, 3); err != nil {
+		t.Fatalf("PrepareForkThread: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, next+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		ForkLastTurnID string `json:"fork_last_turn_id"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ForkLastTurnID != "turn-2" {
+		t.Fatalf("fork_last_turn_id = %q, want turn-2", got.ForkLastTurnID)
+	}
+}
+
+func TestScanForkTurnIDIgnoresCorruptMarker(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	body := strings.Join([]string{
+		`{"codex_turn_id":"turn-ok"}`,
+		`{"codex_turn_id":"bad/../value"}`,
+		`{"codex_turn_id":"` + strings.Repeat("x", 200) + `"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := scanForkTurnID(path, 3); got != "turn-ok" {
+		t.Fatalf("scanForkTurnID = %q, want turn-ok", got)
+	}
+	if got := scanForkTurnID(path, 0); got != "" {
+		t.Fatalf("limit=0 应返回空，实际 %q", got)
 	}
 }

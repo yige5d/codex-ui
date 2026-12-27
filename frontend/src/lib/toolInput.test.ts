@@ -126,3 +126,13 @@ describe("describeToolInput", () => {
     expect(parts).toEqual([{ kind: "path", key: "file_path", path, diff: null }]);
   });
 });
+
+describe("URL 字段", () => {
+  it("http(s) 链接渲染成可点 url 块，其它协议仍是文本", () => {
+    expect(describeToolInput({ url: "https://example.com/auth?x=1", server: "srv" }, t)).toEqual([
+      { kind: "url", key: "url", label: "地址", url: "https://example.com/auth?x=1" },
+      { kind: "text", key: "server", label: "server", text: "srv" },
+    ]);
+    expect(describeToolInput({ url: "javascript:alert(1)" }, t)[0]).toMatchObject({ kind: "text" });
+  });
+});

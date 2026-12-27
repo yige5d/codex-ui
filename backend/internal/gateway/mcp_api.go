@@ -396,6 +396,31 @@ func (s *Server) handleMcpAuth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleMcpAuthCancel 取消一次还没完成的授权（结束 Codex 的登录子进程）。
+func (s *Server) handleMcpAuthCancel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		writeErr(w, "请求体解析失败: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !mcp.ValidName(body.Name) {
+		writeErr(w, "非法的服务名", http.StatusBadRequest)
+		return
+	}
+	sess, ok := s.mcpSession(w, body.ID)
+	if !ok {
+		return
+	}
+	if err := sess.MCPCancelAuth(body.Name); err != nil {
+		writeErr(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 // handleMcpAuthCallback 把浏览器的回调地址交给 CLI 换 token，然后重连。
 //
 // 重连是必须的：状态是连接时算的，拿到新 token 不会自动重连（实测授权后
