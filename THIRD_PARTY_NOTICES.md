@@ -2,6 +2,43 @@
 
 本项目以 Apache License 2.0 发布。下列第三方作品以各自许可证使用；本文件保留其版权与许可声明。
 
+## 上游项目 claudecode-webui
+
+- 项目：`shuangji66/claudecode-webui`（ccweb）
+- 许可证：Apache-2.0
+- 使用方式：本项目为其修改版 fork；原项目的 LICENSE 与第三方声明保留。本项目在其基础上
+  将驱动层替换为 `codex-shim` + `codex app-server`，改用 Codex 权限轴并移除 Claude 专属
+  功能。上游版权归原作者及贡献者所有。
+
+## OpenAI Codex CLI
+
+- 项目：`openai/codex`（npm 包 `@openai/codex` 及平台二进制包）
+- 许可证：Apache-2.0
+- 使用方式：运行期由「设置 → 部署」按版本下载到 `CODEXUI_DATA_DIR/codex/versions/`，
+  **不随本仓库或 fpk 分发**；Codex 名称与标识归 OpenAI 所有。
+
+## 前端运行时依赖（npm）
+
+以下直接依赖以未修改的 npm 包形式使用，完整许可证文本随 npm 包保留
+（`frontend/package-lock.json` 锁定版本）：
+
+| 包 | 许可证 |
+| --- | --- |
+| `react` / `react-dom`、`lexical` / `@lexical/*`、`zustand`、`fflate`、`shiki`、`@xterm/*`、`qrcode-generator` | MIT |
+| `docx-preview` | Apache-2.0 |
+| `pdfjs-dist` | Apache-2.0（见下） |
+| `@trimjs/web-app` | 包内未声明许可证（见下） |
+
+构建/测试工具链（Vite、React 插件、Tailwind、Vitest、jsdom、Testing Library、TypeScript 等）
+仅用于开发与构建，不随运行时交付；其中多数为 MIT，TypeScript 为 Apache-2.0。
+
+## 运行时按需下载的组件
+
+除 Codex CLI 与 Noto CJK 外，内置运行时（LibreOffice 引擎 / libreoffice-kit、bubblewrap、
+Node.js、Python、uv、Playwright 浏览器内核、gh / glab 等）均由用户在本机按需安装，
+不随本仓库或 fpk 分发；其许可证与版权声明随各自安装目录或上游项目保留，使用与再分发前
+请核对对应项目的最新许可条款。
+
 ## Noto CJK（Noto Serif CJK / Noto Sans CJK）
 
 - 项目：Google Noto CJK（`fonts-noto-cjk`）
@@ -113,7 +150,7 @@ SOFTWARE.
 ## 飞牛应用 SDK（@trimjs/web-app）
 
 - 项目：`@trimjs/web-app`（飞牛 fnOS 提供给微应用的宿主桥接 SDK）
-- 版本：`0.5.0`
+- 版本：`0.7.0`
 - 许可证：发布的 npm 包内未声明许可证，此处不附许可文本
 - 使用方式：仅作为运行时依赖引入，用于调用宿主能力（目录授权 `authorizeUserFile`）。
   未修改其代码，也未内联进入口包（`main.tsx` 里按需动态 import）。

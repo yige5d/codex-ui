@@ -8,6 +8,11 @@ diff / 审批面板），不做终端模拟。
 Apache-2.0）的 fork：保留了它的界面、右侧栏、飞牛宿主集成、MCP 服务、调度、BOT 等外围能力，
 把后端「驱动代理进程」那一层换成了 Codex。
 
+> 声明：本项目是独立开源项目，不是 OpenAI、Anthropic 或飞牛 fnOS 的官方产品，也未获得其背书；
+> Codex、OpenAI、Claude、Anthropic、fnOS 等名称与标识归各自权利人所有。原上游项目及其贡献者的
+> 版权与许可声明保留在 [`LICENSE`](LICENSE)、[`NOTICE`](NOTICE) 与
+> [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 中。
+
 ## 工作原理
 
 ```
@@ -165,8 +170,9 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 
 ## 许可证与致谢
 
-本项目以 Apache License 2.0 发布（见 `LICENSE`），fork 并改造自
+本项目以 Apache License 2.0 发布（见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)），fork 并改造自
 [`shuangji66/claudecode-webui`](https://github.com/shuangji66/claudecode-webui)；
 界面与部分后端能力（右侧栏、MCP 服务、调度、BOT、飞牛集成等）来自该项目，版权归原作者所有。
-第三方组件声明见 `THIRD_PARTY_NOTICES.md`。Codex CLI 本身来自
-[`openai/codex`](https://github.com/openai/codex)（Apache-2.0），由本应用在部署页按版本下载。
+第三方组件声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。Codex CLI 本身来自
+[`openai/codex`](https://github.com/openai/codex)（Apache-2.0），由本应用在部署页按版本下载，
+不随本仓库或安装包分发。

@@ -25,8 +25,9 @@ STAGE="$ROOT/packaging/fnos/dist/CodexUI"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -a "$ROOT/packaging/fnos/CodexUI/." "$STAGE/"
-mkdir -p "$STAGE/app/bin"
+mkdir -p "$STAGE/app/bin" "$STAGE/app/share"
 install -m 0755 "$ROOT/bin/codexui" "$STAGE/app/bin/codexui"
+cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/app/share/"
 sed -i -E "s/^version[[:space:]]*=.*/version                    = ${V}/" "$STAGE/manifest"
 find "$STAGE" -name .DS_Store -delete
 

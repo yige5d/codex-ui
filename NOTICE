@@ -1,0 +1,18 @@
+Codex UI (codexui)
+
+This repository is a modified fork of claudecode-webui
+(https://github.com/shuangji66/claudecode-webui), which is licensed under the
+Apache License, Version 2.0. The upstream project's LICENSE and
+THIRD_PARTY_NOTICES.md are retained in this repository; this project's changes
+are released under the same Apache-2.0 license.
+
+Major modifications include replacing the Claude CLI integration with a
+codex-shim / Codex app-server bridge, adding Codex-native permission and tool
+mapping, and removing Claude-only features. See README.md and the git history
+for details.
+
+Third-party components and their licenses are listed in
+THIRD_PARTY_NOTICES.md.
+
+Codex UI is an independent open-source project and is not affiliated with,
+endorsed by, or sponsored by OpenAI, Anthropic, or fnOS.

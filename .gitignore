@@ -45,3 +45,9 @@ node_modules/
 # fnOS 打包产物
 /packaging/fnos/dist/
 /packaging/fnos/CodexUI/app/bin/codexui
+
+# 本地环境变量与私密配置（不要提交）
+.env
+.env.*
+!.env.example
+.claude/settings.local.json

@@ -18,7 +18,8 @@
 V=0.1.1 ./packaging/fnos/build.sh --nosign
 ```
 
-产物在 `packaging/fnos/dist/CodexUI-<版本>.fpk`（`dist/` 不进仓库）。
+产物在 `packaging/fnos/dist/CodexUI-<版本>.fpk`（`dist/` 不进仓库）；包内 `share/` 附带
+`LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。
 飞牛应用中心 → 手动安装 → 选择该 fpk 即可安装。
 
 > 当前版本为 `0.1.1`；旧的 `0.1.0.fpk` 已过期并移除，请勿再分发。正式发布前仍需用
