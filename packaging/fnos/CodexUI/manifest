@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.6
+version                    = 0.1.7
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 新增 Codex 原生插件市场（安装/卸载/启停、本地与 Git 市场管理、搜索与详情）
+changelog                  = 插件页 UI 对齐上游：共享插件行、可收起的市场来源面板、专用安装确认弹窗与详情页骨架
