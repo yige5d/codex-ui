@@ -36,11 +36,11 @@ import type { FeatureKey } from "./lib/sidebarFeatures";
 // 挂载仍由 `settingsMounted` 门住（首次打开才渲染子树）：模块常加载，
 // 但各页 `useEffect` 里的请求不该在抽屉没打开时就发出去。
 // 仍然 `lazy()` 的是**真正重且低频**的两处：工作区对话框与功能区整页视图
-// （模型 / 插件 / MCP / 技能四页加起来 150 KB+，打开对话一次都不需要）。
+// （模型 / MCP / 技能三页加起来 150 KB+，打开对话一次都不需要）。
 const WorkspaceDialog = lazy(() =>
   import("./components/layout/WorkspaceDialog").then((m) => ({ default: m.WorkspaceDialog })),
 );
-// 侧栏功能区打开的整页视图（插件 / MCP / 技能中心 / 自动化任务 / 历史记录）：
+// 侧栏功能区打开的整页视图（模型 / MCP / 技能中心 / 自动化任务 / 历史记录）：
 // 与对话区二选一渲染，同样按需拉取。
 const FeaturePage = lazy(() =>
   import("./components/layout/FeaturePage").then((m) => ({ default: m.FeaturePage })),
@@ -294,7 +294,7 @@ function AppShell() {
           store.setShortcutsOpen(!store.shortcutsOpen);
           break;
         case "newChat":
-          // 从功能区整页视图回来：不回来的话新对话建好了，屏幕上还是插件页。
+          // 从功能区整页视图回来：不回来的话新对话建好了，屏幕上还是功能页。
           setView(null);
           void store.createSession();
           break;

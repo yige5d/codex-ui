@@ -1,4 +1,4 @@
-// 左侧栏功能区的入口清单与「固定 / 取消固定」偏好（对齐 DSH：模型 / 插件 / MCP /
+// 左侧栏功能区的入口清单与「固定 / 取消固定」偏好（对齐 DSH：模型 / MCP /
 // 技能中心 / 自动化任务 / 历史记录都在「新对话」与工作区之间的功能区里）。
 //
 // 偏好只缓存**本机**（localStorage），不进 settings.json：和主题、侧栏视图偏好
@@ -8,10 +8,10 @@
 // 而不是让老用户的侧栏永远少几项。
 import { useSyncExternalStore } from "react";
 
-export type FeatureKey = "models" | "plugins" | "mcp" | "bots" | "skills" | "schedules" | "usage" | "history" | "review";
+export type FeatureKey = "models" | "mcp" | "bots" | "skills" | "schedules" | "usage" | "history" | "review";
 
 /** 功能区与「更多」菜单的顺序。 */
-export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "plugins", "mcp", "bots", "skills", "schedules", "usage", "history", "review"];
+export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "mcp", "bots", "skills", "schedules", "usage", "history", "review"];
 
 /**
  * 默认收起进「更多」的入口。
@@ -24,7 +24,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "plugins", "mcp", 
  * 他存的为准——升级时不能把用户显式固定回来的入口又收回去。判据是「键不存在」，
  * 见 loadHiddenFeatures。
  */
-export const DEFAULT_HIDDEN: readonly FeatureKey[] = ["plugins", "skills", "schedules", "usage", "review"];
+export const DEFAULT_HIDDEN: readonly FeatureKey[] = ["skills", "schedules", "usage", "review"];
 
 /** 取消固定的偏好键（值是被隐藏的入口 id 数组）。 */
 const HIDDEN_KEY = "codexui-sidebar-feature-hidden";
@@ -71,7 +71,7 @@ export function toggleFeature(hidden: Iterable<FeatureKey>, key: FeatureKey): Se
 // ── 模块级共享快照 ────────────────────────────────────────────────────────────
 //
 // 偏好必须放在**组件之外**：侧栏同时存在两个实例（桌面常驻的 + 移动端抽屉里的），
-// 各自 `useState` 一份的话，在抽屉里取消固定「插件」之后，桌面实例手上还是挂载时
+// 各自 `useState` 一份的话，在抽屉里取消固定「技能中心」之后，桌面实例手上还是挂载时
 // 那份旧集合，下一次改动会用自己的旧集合整体回写，把抽屉里的选择抹掉。
 //
 // 与 lib/viewMode.ts 同一个做法：缓存快照（getSnapshot 每次返回新对象会无限重渲染）

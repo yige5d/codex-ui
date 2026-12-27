@@ -35,7 +35,7 @@ export function BotPage({ onClose, onOpenSidebar }: { onClose: () => void; onOpe
   const settings = useAppStore((s) => s.settings);
   const refreshConversations = useAppStore((s) => s.refreshConversations);
 
-  /** 当前页签：与插件页一致，默认停在主列表（机器人）。 */
+  /** 当前页签：与 MCP 页一致，默认停在主列表（机器人）。 */
   const [tab, setTab] = useState<BotTab>("bots");
   /** null = 关；Draft = 新增 / 编辑机器人。 */
   const [editing, setEditing] = useState<Draft | null>(null);
@@ -156,7 +156,7 @@ export function BotPage({ onClose, onOpenSidebar }: { onClose: () => void; onOpe
       bodyClassName={`${SETTINGS_PANE_FLEX} dsh-scroll overflow-y-auto pr-4 md:pr-6`}
     >
       <div className="mx-auto w-full max-w-3xl">
-        {/* 页签：与插件页（已安装 / 插件市场）同一形态——一行文字、底部一条细线、
+        {/* 页签：与 MCP 页同一形态——一行文字、底部一条细线、
             选中项压一条 2px 的实线。机器人列表与已接入的聊天回答的是两件事，
             分页之后同一屏只摆一块，聊天多起来也不会把机器人配置顶出屏幕。 */}
         <div role="tablist" aria-label={t("BOT", "BOT")} className="flex items-end gap-5 border-b border-line">

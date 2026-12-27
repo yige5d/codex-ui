@@ -45,7 +45,6 @@ import (
 	"codexui/backend/internal/officebin"
 	"codexui/backend/internal/officefonts"
 	"codexui/backend/internal/officepreview"
-	"codexui/backend/internal/plugin"
 	"codexui/backend/internal/runtimebin"
 	"codexui/backend/internal/sandboxbin"
 	"codexui/backend/internal/schedule"
@@ -280,8 +279,6 @@ func main() {
 	// 托管运行时（node / Python）：node 官方与 uv 都在 GitHub / nodejs.org 上，
 	// 国内直连常常超时。它没配代理时会回落到环境变量（见 runtimebin.proxySource）。
 	runtimebin.SetProxySource(proxyNow)
-	// 插件的下载走 CLI 内部的 git：不接代理会直接克隆失败（实测 GnuTLS 报错）。
-	plugin.SetProxySource(proxyNow)
 	// 沙箱依赖（bwrap）的下载同样是面板自己的出站请求。
 	sandboxbin.SetProxySource(proxyNow)
 	clitool.SetProxySource(proxyNow)
@@ -382,9 +379,6 @@ func main() {
 	// 而失效条目（文件已删/改、引擎升级后的旧键）恰恰产生于「之后不再使用」。
 	// 放 goroutine：它要遍历一个可能上千条的目录，不该拖慢启动。
 	go officePreview.Trim()
-
-	// 插件与 marketplace：真源是 CLI 自己维护的状态文件，只能 spawn 它来读写。
-	pluginMgr := plugin.New(claudeMgr.BinPath, cfg.ClaudeHome)
 
 	// 会话事件的唯一出口：先广播给这个会话的观察者，再把「回合结束 / 进程结束」
 	// 转给网关——自动化任务投递的会话没人打开，只有网关知道那一条要刷新面板。
@@ -689,7 +683,6 @@ func main() {
 		GH:             ghToolMgr,
 		Glab:           glabToolMgr,
 		Forge:          forgeSvc,
-		Plugins:        pluginMgr,
 		// 飞牛「已授权目录」只能由服务端经 apiscope socket 查/删；
 		// token 由飞牛在启动 cmd/main 时注入，这里传函数每次现读。
 		Dirs: trimapi.New(cfg.TrimSocket, cfg.TrimAppName, cfg.TrimToken),

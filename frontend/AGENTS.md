@@ -145,7 +145,6 @@ src/
   lib/titles.ts        侧栏的消息流投影（items → 每会话一行签名，避免订阅整份 items）
   lib/mcpForm.ts       MCP 表单转换：参数/环境变量的文本互转、校验、一行摘要
   lib/skillsImport.ts  技能导入：从文件/相对路径推断技能名、文件类型判定、名字合法性（镜像后端）
-  lib/plugins.ts       插件响应兜底、目录查询串、id 拆分（纯函数）
   lib/fnos.ts          飞牛宿主桥接：目录授权（authorizeUserFile）+ 回包归一化（纯函数部分可测）；
                        侧栏页头「在新标签页独立打开」的判据（fnosInFrame / canOpenStandalone /
                        standaloneWebUrl = 当前 origin + baseurl，只在飞牛桌面 iframe 出现）
@@ -179,7 +178,7 @@ src/
   store/gitWatch.ts    系统通道上的 Git 订阅集合（watch/unwatch、`git.changed` 转达、
                        切前台补刷）。连接由 useAppStore 管，这里只借一条发命令的路径
   store/useSidebarStore.ts 右侧栏数据（文件树/Git/预览，所有 fetch 收敛在这里）
-  store/useSkillsStore.ts / useMcpStore.ts / useSearchStore.ts / useBrowserStore.ts / usePluginStore.ts /
+  store/useSkillsStore.ts / useMcpStore.ts / useSearchStore.ts / useBrowserStore.ts /
                        useDirsStore.ts / useModelsStore.ts  各功能区页面的独立 store
   components/common/   共享 UI 原语：Dialog / SystemDialogs / Select / Menu / Button / Switch（设置页的开关，只有这一份）/ Icons / StateDot
                        / Collapsible（折叠块）/ FileIcon（按扩展名给颜色的文件图标 + 文件夹图标）
@@ -188,17 +187,12 @@ src/
                        / Zoomable（ZoomBar + ZoomableImage：图片缩放条与按 zoom 撑开的图）
   components/layout/   Sidebar（工作区/对话列表）/ HoverPreview（悬浮概览外壳）/ ConversationPreview、WorkspacePreview（会话/工作区的概览内容）/ TopBar / TokenGate（访问鉴权页）/ SettingsDrawer（只留导航壳；**常加载**，不 lazy——切页签不再等 chunk，见 [ui-motion-settings](docs/pitfalls/ui-motion-settings.md) 规则 25）
                        / AuthCallbackPage（飞牛授权回调页，不挂应用壳层）
-                       / FeaturePage（功能区整页视图的外壳与分派：模型 / 插件 / MCP / 技能四页自己渲染
+                       / FeaturePage（功能区整页视图的外壳与分派：模型 / MCP / 技能三页自己渲染
                        PageShell，调度页与历史页各自渲染）
                        / SchedulePage（自动化任务）/ HistoryPage（历史记录）
-                       / WorkspaceDialog / ModelsSettings / SkillsSettings / PluginsSettings / McpSettings / SearchSettings / BrowserSettings / OfficeSettings / RuntimesSettings（设置 → 运行时改注册制两分区：**内置托管**按 `BUILTIN_REGISTRY` 描述符渲染七行，统一走 `/api/runtimes/registry` 与 `/api/runtimes/builtin/{action}`，保留安装/取消/检查更新/行内更新/清理旧版本/删除；**自定义添加**由 `useRuntimeRegistryStore` 拉 `custom` 清单展示模型注册的命令行工具，只显示信息 + 删除按钮，不提供安装/重装/更新。内置行文案/警告映射改在 `BUILTIN_REGISTRY`，别拆回旧 store 拼） / DeploySettings
+                       / WorkspaceDialog / ModelsSettings / SkillsSettings / McpSettings / SearchSettings / BrowserSettings / OfficeSettings / RuntimesSettings（设置 → 运行时改注册制两分区：**内置托管**按 `BUILTIN_REGISTRY` 描述符渲染七行，统一走 `/api/runtimes/registry` 与 `/api/runtimes/builtin/{action}`，保留安装/取消/检查更新/行内更新/清理旧版本/删除；**自定义添加**由 `useRuntimeRegistryStore` 拉 `custom` 清单展示模型注册的命令行工具，只显示信息 + 删除按钮，不提供安装/重装/更新。内置行文案/警告映射改在 `BUILTIN_REGISTRY`，别拆回旧 store 拼） / DeploySettings
                        / ClaudeInstallPrompt
-  components/layout/plugins/  插件页的分块（布局对齐 DSH 的插件页：页头页签 + 两个独立视图）：
-                       PluginsSettings（壳：页头动作、页签、job 状态、详情切换）/ InstalledTab（已安装，按作用域分组 + 行内开关）
-                       / MarketTab（插件市场：搜索 + 市场来源按钮，来源面板就地展开）
-                       / InstallDialog（点「安装」时弹：选用户级/项目级，项目级再选工作区）
-                       / PluginRow（两页共用的行外壳与标签）/ PluginDetailsView（页内详情视图，不叠模态，只有改插件的动作、没有启停）
-  components/layout/settings/  设置页分区：GeneralSettings / CliSettings（子代理限制排在最末、常驻会话数与空闲回收）/ DirsSettings（飞牛已授权目录）/ AccelerateSettings（「加速」页：代理 + npm 镜像源，两项都是会话启动环境变量）/ AccessSettings（TCP 端口与访问密码）/ BashPrefixDialog（免审批命令前缀的编辑弹窗：一行一项 + 标题区三颗按钮）/ Section（设置页的公共骨架与控件：SettingsPage 页头 / SettingRow·SettingRows 行式设置项 / Section 分区 / Segmented 分段 / Stepper 步进器 / SETTINGS_INPUT 输入框类名——**新增设置页先看这里有没有现成的**，别再各写一份）/ SettingsToast（弹窗内容区顶部的保存回执：useSettingsSaveToast 保存中→已保存、useSettingsNotice 一句话说明；没有宿主时自动退回全局 Toast）
+  components/layout/settings/  设置页分区：GeneralSettings / DirsSettings（飞牛已授权目录）/ AccelerateSettings（「加速」页：代理 + npm 镜像源，两项都是会话启动环境变量）/ AccessSettings（TCP 端口与访问密码）/ BashPrefixDialog（免审批命令前缀的编辑弹窗：一行一项 + 标题区三颗按钮）/ Section（设置页的公共骨架与控件：SettingsPage 页头 / SettingRow·SettingRows 行式设置项 / Section 分区 / Segmented 分段 / Stepper 步进器 / SETTINGS_INPUT 输入框类名——**新增设置页先看这里有没有现成的**，别再各写一份）/ SettingsToast（弹窗内容区顶部的保存回执：useSettingsSaveToast 保存中→已保存、useSettingsNotice 一句话说明；没有宿主时自动退回全局 Toast）
   components/chat/     ChatPane / MessageList / Composer / bubbles / ThinkingBlock / ModelMenu
                        / ChangedFilesCard（**最新一轮**轮末的「已编辑 N 个文件」卡，历史轮不画；
                          数据来自 lib/turnChanges + 后端 git 基线 / 捕获兜底。为 0 的一侧不显示、

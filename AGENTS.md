@@ -137,7 +137,6 @@
 | [subagents.md](docs/pitfalls/subagents.md) | 子代理（Agent / Task 工具） |
 | [claudebin-skills-mcp.md](docs/pitfalls/claudebin-skills-mcp.md) | claude 版本管理 · 技能管理 · MCP 管理 |
 | [search-browser-oauth.md](docs/pitfalls/search-browser-oauth.md) | 内置搜索 · 网页直连抓取 · MCP 页头 · 远程 MCP OAuth 与官方连接器 |
-| [plugins.md](docs/pitfalls/plugins.md) | 插件管理 |
 | [queue-interject.md](docs/pitfalls/queue-interject.md) | 插话 / 待发送队列 |
 | [access-auth.md](docs/pitfalls/access-auth.md) | 端口访问 / 密码摘要 / 登录会话 |
 | [mention-tasks.md](docs/pitfalls/mention-tasks.md) | `@` 文件引用 · 任务清单 |

@@ -11,7 +11,6 @@ import type { FeatureKey } from "../../lib/sidebarFeatures";
 import { IconClose, IconPanel } from "../common/Icons";
 
 const ModelsSettings = lazy(() => import("./settings/ModelsSettings").then((m) => ({ default: m.ModelsSettings })));
-const PluginsSettings = lazy(() => import("./PluginsSettings").then((m) => ({ default: m.PluginsSettings })));
 const McpSettings = lazy(() => import("./McpSettings").then((m) => ({ default: m.McpSettings })));
 const BotPage = lazy(() => import("./BotPage").then((m) => ({ default: m.BotPage })));
 const SkillsSettings = lazy(() => import("./SkillsSettings").then((m) => ({ default: m.SkillsSettings })));
@@ -80,7 +79,7 @@ export function PageShell({
   );
 }
 
-/** 插件 / MCP / 技能中心：三个管理页共用设置页的内边距，只是没有设置弹窗的导航。 */
+/** 模型 / MCP / 技能中心：三个管理页共用设置页的内边距，只是没有设置弹窗的导航。 */
 export function FeaturePage({
   view,
   cwd,
@@ -122,8 +121,8 @@ export function FeaturePage({
       </Suspense>
     );
   }
-  // 模型 / MCP / 技能 / 插件四页自己渲染 PageShell（页头右侧各有一组整体动作：保存 /
-  // 添加 / 刷新·导入·新建 / 刷新），这里不再套一层外壳——套两层会出现两个标题、
+  // 模型 / MCP / 技能三页自己渲染 PageShell（页头右侧各有一组整体动作：保存 /
+  // 添加 / 刷新·导入·新建），这里不再套一层外壳——套两层会出现两个标题、
   // 两倍内边距，而且页头动作只能挤进正文顶部。
   if (view === "models") {
     return (
@@ -154,12 +153,5 @@ export function FeaturePage({
     );
   }
 
-  // 插件页也自己渲染 `PageShell`（页头右侧是「刷新」，正文里是「已安装 / 插件市场」
-  // 两个页签）。以前这里替它套一层外壳，页头动作只好挤在正文顶部，而插件页的
-  // 两个页签也缺一个固定的落点。
-  return (
-    <Suspense fallback={null}>
-      <PluginsSettings cwd={cwd} onClose={onClose} onOpenSidebar={onOpenSidebar} />
-    </Suspense>
-  );
+  return null;
 }

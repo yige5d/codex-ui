@@ -1,7 +1,7 @@
 // 异常 → 一句给人看的文本。
 //
 // 这个函数曾经在每个 store 里各写一份（useAppStore / useBrowserStore / useDirsStore /
-// useGitRepo / useMcpStore / usePluginStore / useScheduleStore / useSearchStore /
+// useGitRepo / useMcpStore / useScheduleStore / useSearchStore /
 // useSidebarStore，一共 9 份，实现逐字节相同）。收在这里只为一件事：改口径时改一处。
 //
 // 口径本身刻意简单：`Error` 取 `message`，其余 `String()`。**不要在这里加兜底文案**

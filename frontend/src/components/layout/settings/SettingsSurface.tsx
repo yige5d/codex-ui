@@ -1,11 +1,11 @@
-// 「设置式」几何：设置抽屉用 `SettingsSurface` 的外壳，功能区整页视图（模型 / 插件 /
+// 「设置式」几何：设置抽屉用 `SettingsSurface` 的外壳，功能区整页视图（模型 /
 // MCP / 技能中心）复用同一套内边距，改一处两边一起变——不要再各写一份
 // `Dialog ... panelClassName="h-[100dvh] ..."` 或一列手写的 `px-4 pt-4 md:px-8`。
 
 import type { ReactNode } from "react";
 import { Dialog } from "../../common/Dialog";
 
-/** 可整页滚动的页内容（通用 / 目录 / 代理 / 部署 / 访问 / 关于 / 功能区里的插件页）。 */
+/** 可整页滚动的页内容（通用 / 目录 / 代理 / 部署 / 访问 / 关于 / 功能区里的整页视图）。 */
 export const SETTINGS_PANE_SCROLL =
   "dsh-scroll h-full overflow-y-auto px-4 pb-[calc(var(--codexui-safe-bottom)+20px)] pt-4 md:px-8 md:pb-8 md:pt-6";
 
@@ -54,7 +54,7 @@ export function SettingsSurface({
  *
  * **不再包 `Suspense`**：设置抽屉的七页现在是静态 import（见 `SettingsDrawer`），
  * 没有要等的东西；留着一层 `fallback={null}` 只会在某些边界上把内容区整块抹掉一帧。
- * 功能区那几页（模型 / 插件 / MCP / 技能）自己有 `Suspense`，与这里无关。 */
+ * 功能区那几页（模型 / MCP / 技能）自己有 `Suspense`，与这里无关。 */
 export function SettingsPane({
   active,
   mount,

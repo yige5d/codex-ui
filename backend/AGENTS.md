@@ -63,7 +63,6 @@ internal/officepreview 右侧栏 Office 预览：把 Word / 演示文档用上�
                      （见坑库 [office-preview.md](../docs/pitfalls/office-preview.md)）
 internal/skills      技能管理：SKILL.md 的列出/读写/删除（个人 + 项目，synced 只读）
 internal/mcp         MCP 配置：用户级 .claude.json / 项目级 .mcp.json 的读写、停用暂存、连通性探测
-internal/plugin      插件与 marketplace：驱动 `claude plugin --json`（真源是 CLI，不碰状态文件）
 internal/search      DeepSeek Search / Fetch API 客户端 + 免费兜底引擎（DuckDuckGo / Bing HTML
                      SERP，见 free.go；一次 HTTP，不花模型回合）
 internal/fetch       网页直连抓取：HTTP GET + 拒绝内网的 SSRF 围栏（含 DNS rebinding 防护）
@@ -589,10 +588,6 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   `DELETE /api/browser`。安装是后台任务（接口立即返回，进度靠轮询 status，和 claude 版本
   下载同一形态）；`Deps.Browser` 为 nil 时 503。`prune` 只删升级后留下的**旧版本**运行时，
   `DELETE` 删整个 `playwright/`——两个动作不能合并（见坑库 [browser.md](../docs/pitfalls/browser.md)）。
-- 插件路由：`GET /api/plugins`、`GET /api/plugins/available`（目录分页/搜索，服务端过滤）、
-  `POST /api/plugins/refresh|install|enabled|update|uninstall|marketplace`、
-  `GET /api/plugins/details`。变更动作是**单槽后台任务**（并发回 409），project 作用域先过
-  `authorizedCwd`；`plugin details` 只认已安装插件，未安装时回 `inspect`（清单文件）。细节见坑库 [plugins.md](../docs/pitfalls/plugins.md)。
 - 内置搜索路由：`GET /api/search`、`POST /api/search/config|test`。配置走
   `settings.Patch`（校验与密钥语义不重复实现）。**没有 attach/detach，也没有 `search_enabled`
   开关**，而且**密钥也不再是开关**：填了走 DeepSeek，没填/失败降级到免费引擎

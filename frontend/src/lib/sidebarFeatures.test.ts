@@ -22,27 +22,27 @@ describe("侧栏功能区偏好", () => {
   });
 
   // 首次安装只收起低频的四项；用户一改偏好（盘上有键，哪怕是 []）就完全按他的来。
-  it("默认收起插件 / 技能中心 / 自动化任务 / 用量", () => {
+  it("默认收起技能中心 / 自动化任务 / 用量 / 代码评审", () => {
     expect(new Set(loadHiddenFeatures())).toEqual(new Set(DEFAULT_HIDDEN));
     saveHiddenFeatures([]);
     expect([...loadHiddenFeatures()]).toEqual([]);
   });
 
   it("不认识的 id 一律忽略，坏 JSON 当作默认名单", () => {
-    expect(parseHiddenFeatures(["plugins", "nope", 3, null])).toEqual(["plugins"]);
-    expect(parseHiddenFeatures({ plugins: true })).toEqual([]);
+    expect(parseHiddenFeatures(["skills", "nope", 3, null])).toEqual(["skills"]);
+    expect(parseHiddenFeatures({ skills: true })).toEqual([]);
     localStorage.setItem(KEY, "{oops");
     expect(new Set(loadHiddenFeatures())).toEqual(new Set(DEFAULT_HIDDEN));
   });
 
   it("取消固定 / 重新固定都会落盘，且按固定顺序写出", () => {
     let hidden = toggleFeature([], "history");
-    hidden = toggleFeature(hidden, "plugins");
+    hidden = toggleFeature(hidden, "skills");
     saveHiddenFeatures(hidden);
 
     // 写的是隐藏名单，顺序跟 FEATURE_KEYS 走，不跟点击顺序走。
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual(["plugins", "history"]);
-    expect([...loadHiddenFeatures()]).toEqual(["plugins", "history"]);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual(["skills", "history"]);
+    expect([...loadHiddenFeatures()]).toEqual(["skills", "history"]);
   });
 
   it("切换两次回到原状", () => {
@@ -52,6 +52,7 @@ describe("侧栏功能区偏好", () => {
 
   it("isFeatureKey 只认清单里的入口", () => {
     for (const key of FEATURE_KEYS) expect(isFeatureKey(key)).toBe(true);
+    expect(isFeatureKey("plugins")).toBe(false);
     expect(isFeatureKey("general")).toBe(false);
   });
 
@@ -76,9 +77,9 @@ describe("侧栏功能区偏好", () => {
   it("共享快照：改动对所有实例可见，且引用稳定", () => {
     // 先落一份空名单，把「首次安装的默认收起」清掉，剩下的是纯固定偏好逻辑。
     saveHiddenFeatures([]);
-    toggleHiddenFeature("plugins");
-    expect([...hiddenFeaturesSnapshot()]).toEqual(["plugins"]);
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual(["plugins"]);
+    toggleHiddenFeature("skills");
+    expect([...hiddenFeaturesSnapshot()]).toEqual(["skills"]);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual(["skills"]);
 
     // getSnapshot 必须返回同一个引用：每次返回新 Set 会让 useSyncExternalStore 无限重渲染。
     expect(hiddenFeaturesSnapshot()).toBe(hiddenFeaturesSnapshot());

@@ -409,7 +409,7 @@ export interface AppState {
    * 不重开的话，界面上写着「关闭」而正在跑的那几条照样免审批执行命令，
    * 权限菜单也已经掉回原生那套档位——屏幕和进程说的相反。
    *
-   * 二次确认在调用方（`CliSettings`），因为「有几个会话会被打断」只有界面知道。
+   * 二次确认在调用方，因为「有几个会话会被打断」只有界面知道。
    */
   applySandbox: (enabled: boolean) => Promise<{ ok: boolean; warning?: string }>;
   /**

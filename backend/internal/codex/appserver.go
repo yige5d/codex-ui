@@ -190,7 +190,7 @@ func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
 }
 
 // ClientVersion 是 initialize 里报的客户端版本。
-const ClientVersion = "0.1.0"
+const ClientVersion = "0.1.1"
 
 // InitializeResponse 是 initialize 的回包。
 type InitializeResponse struct {

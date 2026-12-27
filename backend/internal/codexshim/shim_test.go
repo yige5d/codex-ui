@@ -465,3 +465,49 @@ func TestCancelMCPLoginRemovesPending(t *testing.T) {
 	// 幂等：没有进行中的登录不报错。
 	s.cancelMCPLogin("missing")
 }
+
+func TestCommandApprovalSuggestionsExecpolicy(t *testing.T) {
+	s := commandApprovalSuggestions(nil)
+	if len(s) != 1 {
+		t.Fatalf("无 amendment 时只有 allowSession: %#v", s)
+	}
+	s = commandApprovalSuggestions([]string{"printf", "execpolicy-probe"})
+	if len(s) != 2 {
+		t.Fatalf("suggestions = %#v", s)
+	}
+	got, _ := s[1].(map[string]any)
+	if got["type"] != "execpolicy" {
+		t.Fatalf("第二条应是 execpolicy: %#v", got)
+	}
+	am, _ := got["amendment"].([]string)
+	if !reflect.DeepEqual(am, []string{"printf", "execpolicy-probe"}) {
+		t.Fatalf("amendment = %#v", got["amendment"])
+	}
+	if !isExecpolicyReply(json.RawMessage(`{"type":"execpolicy"}`)) {
+		t.Fatal("execpolicy 回包应被识别")
+	}
+	if isExecpolicyReply(json.RawMessage(`{"type":"allowSession"}`)) || isExecpolicyReply(nil) {
+		t.Fatal("其它回包不应识别为 execpolicy")
+	}
+}
+
+func TestCommandApprovalDecision(t *testing.T) {
+	if got := commandApprovalDecision(false, false, false, nil); got != "decline" {
+		t.Fatalf("拒绝 = %#v", got)
+	}
+	if got := commandApprovalDecision(true, true, true, []string{"ls"}); got != "acceptForSession" {
+		t.Fatalf("会话始终允许优先: %#v", got)
+	}
+	got := commandApprovalDecision(true, false, true, []string{"printf", "execpolicy-probe"})
+	want := map[string]any{
+		"acceptWithExecpolicyAmendment": map[string]any{
+			"execpolicy_amendment": []string{"printf", "execpolicy-probe"},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("execpolicy decision = %#v, want %#v", got, want)
+	}
+	if got := commandApprovalDecision(true, false, true, nil); got != "accept" {
+		t.Fatalf("无 amendment 时退回 accept: %#v", got)
+	}
+}

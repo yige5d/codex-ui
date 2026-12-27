@@ -96,7 +96,7 @@ interface Props {
   onOpenDeploy?: () => void;
   onAddWorkspace: () => void;
   /**
-   * 打开功能区对应的整页视图（插件 / MCP / 技能中心 / 自动化任务 / 历史记录）。
+   * 打开功能区对应的整页视图（模型 / MCP / 技能中心 / 自动化任务 / 历史记录）。
    * 同一个入口再点一次由上层切成「回到对话」。
    */
   onOpenFeature: (feature: FeatureKey) => void;
@@ -106,7 +106,7 @@ interface Props {
    * 「回到对话区」：点某条对话（含**已经在用的那条**）或「新对话」时调。
    *
    * 不能靠上层观察 `activeId` 变化来推断：点当前那条时 id 没变，回调不会触发；
-   * 而后台恢复会话（进程没了 → 重连/新建）也会改 `activeId`，那时用户正在插件页
+   * 而后台恢复会话（进程没了 → 重连/新建）也会改 `activeId`，那时用户正在功能页
    * 操作，不该被踢回对话区。所以要挂在动作上，而不是状态上。
    */
   onOpenChat?: () => void;
@@ -371,8 +371,8 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
     ? standaloneWebUrl(runtimeBase())
     : "";
 
-  // 功能区入口（对齐 DSH）：模型 / 插件 / MCP / BOT / 技能中心 / 自动化任务 / 用量 / 历史记录。
-  // 插件 / 技能中心 / 自动化任务 / 用量默认收进「更多」（见 lib/sidebarFeatures.DEFAULT_HIDDEN）。
+  // 功能区入口（对齐 DSH）：模型 / MCP / BOT / 技能中心 / 自动化任务 / 用量 / 历史记录。
+  // 技能中心 / 自动化任务 / 用量 / 代码评审默认收进「更多」（见 lib/sidebarFeatures.DEFAULT_HIDDEN）。
   // 每一项都能从「更多」里取消固定，取消后同时从展开态与收起态消失。
   const featureEntries: FeatureEntry[] = [
     { key: "models", label: t("模型", "Models"), icon: (size) => <IconSpark size={size} />, onClick: () => onOpenFeature("models") },

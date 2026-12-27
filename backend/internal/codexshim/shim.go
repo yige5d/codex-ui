@@ -62,7 +62,7 @@ func IsInvocation(args []string) bool {
 
 // PrintHelp / PrintVersion 供 manager 的 supportsFlag 与版本探测调用。
 func PrintHelp()    { fmt.Print(helpText) }
-func PrintVersion() { fmt.Println("codex-ui-shim 0.1.0") }
+func PrintVersion() { fmt.Println("codex-ui-shim 0.1.1") }
 
 type options struct {
 	sessionID      string
@@ -191,6 +191,9 @@ type pendingPerm struct {
 	permissions json.RawMessage
 	// suggestions 非空时代替默认的空 permission_suggestions 发给前端。
 	suggestions []any
+	// execpolicy 仅在 command 审批带 proposedExecpolicyAmendment 时使用：
+	// 用户回「始终允许此类命令」时原样作为 acceptWithExecpolicyAmendment 的规则。
+	execpolicy []string
 }
 
 type tokenUsage struct {
@@ -1990,6 +1993,47 @@ func allowSessionSuggestions() []any {
 	return []any{map[string]any{"type": "allowSession"}}
 }
 
+// commandApprovalSuggestions 是命令审批的可选动作：除了本会话始终允许，Codex
+// 0.180 真实会下发 proposedExecpolicyAmendment（如 ["printf","execpolicy-probe"]），
+// 回包可走 acceptWithExecpolicyAmendment 让以后同类命令免询问。
+func commandApprovalSuggestions(execpolicy []string) []any {
+	out := allowSessionSuggestions()
+	if len(execpolicy) > 0 {
+		out = append(out, map[string]any{"type": "execpolicy", "amendment": execpolicy})
+	}
+	return out
+}
+
+// isExecpolicyReply 判断回包里的 updatedPermissions 是否是「始终允许此类命令」。
+func isExecpolicyReply(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var v struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(raw, &v) == nil && v.Type == "execpolicy"
+}
+
+// commandApprovalDecision 构造 command/fileChange 的 decision；execpolicyReply
+// 只在有 amendment 时生效，否则退回普通 accept。
+func commandApprovalDecision(allow, forSession, execpolicyReply bool, execpolicy []string) any {
+	if !allow {
+		return "decline"
+	}
+	if forSession {
+		return "acceptForSession"
+	}
+	if execpolicyReply && len(execpolicy) > 0 {
+		return map[string]any{
+			"acceptWithExecpolicyAmendment": map[string]any{
+				"execpolicy_amendment": execpolicy,
+			},
+		}
+	}
+	return "accept"
+}
+
 // isAllowSessionReply 判断回包里的 updatedPermissions 是否是「本会话始终允许」。
 func isAllowSessionReply(raw json.RawMessage) bool {
 	if len(raw) == 0 {
@@ -2046,10 +2090,11 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 	switch method {
 	case "item/commandExecution/requestApproval":
 		var p struct {
-			ItemID  string  `json:"itemId"`
-			Command *string `json:"command"`
-			Cwd     string  `json:"cwd"`
-			Reason  *string `json:"reason"`
+			ItemID                      string   `json:"itemId"`
+			Command                     *string  `json:"command"`
+			Cwd                         string   `json:"cwd"`
+			Reason                      *string  `json:"reason"`
+			ProposedExecpolicyAmendment []string `json:"proposedExecpolicyAmendment"`
 		}
 		_ = json.Unmarshal(params, &p)
 		reason := ptrString(p.Reason)
@@ -2057,7 +2102,11 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if p.Command != nil {
 			cmd = *p.Command
 		}
-		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), suggestions: allowSessionSuggestions()}, "Bash", "Bash", reason,
+		s.emitApproval(requestID, pendingPerm{
+			codexID:     cloneRaw(id),
+			suggestions: commandApprovalSuggestions(p.ProposedExecpolicyAmendment),
+			execpolicy:  p.ProposedExecpolicyAmendment,
+		}, "Bash", "Bash", reason,
 			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.ItemID)
 	case "item/fileChange/requestApproval":
 		var p struct {
@@ -3027,13 +3076,7 @@ func (s *shim) handleControlResponse(line string) {
 		}
 		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 	default:
-		decision := "decline"
-		if allow {
-			decision = "accept"
-			if forSession {
-				decision = "acceptForSession"
-			}
-		}
+		decision := commandApprovalDecision(allow, forSession, isExecpolicyReply(resp.UpdatedPermissions), perm.execpolicy)
 		_ = s.client.Respond(perm.codexID, map[string]any{"decision": decision})
 	}
 }

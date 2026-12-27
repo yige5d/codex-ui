@@ -1424,7 +1424,7 @@ describe("Sidebar 功能区入口", () => {
   // 插件页是 Claude 插件市场专属（ADR-0003 移除），不再出现在功能区。
   it("模型 / MCP / 技能中心都在功能区，点击打开对应的整页视图", () => {
     const onOpenFeature = vi.fn();
-    // 默认只露模型 / MCP / BOT / 历史记录；插件 / 技能中心 / 自动化任务 / 用量在
+    // 默认只露模型 / MCP / BOT / 历史记录；技能中心 / 自动化任务 / 用量在
     // 「更多」里，先逐项固定回来（与用户的操作路径一致）。
     renderSidebar({ onOpenFeature });
     for (const name of ["技能中心", "自动化任务"]) {

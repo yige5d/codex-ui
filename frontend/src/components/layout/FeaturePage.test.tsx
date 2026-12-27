@@ -14,17 +14,11 @@ afterEach(() => {
 
 describe("功能区整页视图", () => {
   // 对齐 DSH：功能区入口打开的是整页（接管左侧栏以外的区域），不是居中弹窗。
-  it("模型 / 插件 / MCP / 技能中心都是整页，标题跟着入口走", async () => {
+  it("模型 / MCP / 技能中心都是整页，标题跟着入口走", async () => {
     const { unmount } = render(<FeaturePage view="models" cwd="" onClose={() => {}} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     // 模型页是懒加载的 chunk，页头随它一起到。
     expect(await screen.findByRole("heading", { name: "模型" })).toBeInTheDocument();
-    unmount();
-
-    render(<FeaturePage view="plugins" cwd="" onClose={() => {}} />);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // 插件页自己渲染 PageShell（页头右侧是「刷新」），同样是懒加载的 chunk。
-    expect(await screen.findByRole("heading", { name: "插件" })).toBeInTheDocument();
     unmount();
 
     render(<FeaturePage view="mcp" cwd="" onClose={() => {}} />);
@@ -66,7 +60,7 @@ describe("功能区整页视图", () => {
 
   it("页头的关闭按钮回到对话区", async () => {
     const onClose = vi.fn();
-    render(<FeaturePage view="plugins" cwd="" onClose={onClose} />);
+    render(<FeaturePage view="mcp" cwd="" onClose={onClose} />);
     fireEvent.click(await screen.findByRole("button", { name: "关闭" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

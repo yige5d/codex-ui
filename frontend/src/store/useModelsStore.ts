@@ -1,6 +1,6 @@
 // 「设置 → 模型」里那两次问答的数据层：**拉目录**与**单模型验证**。
 //
-// 与 useSkillsStore / useMcpStore / usePluginStore 同一条理由单独开一个 store：
+// 与 useSkillsStore / useMcpStore 同一条理由单独开一个 store：
 // 只在设置弹窗里用，数据跟着弹窗生命周期走，与对话完全无关。它原来住在
 // useAppStore 里，是那个文件里唯一一组**与聊天域零耦合**的状态（消费方只有
 // ModelsSettings.tsx），却是全文件改动第三频繁的区域。

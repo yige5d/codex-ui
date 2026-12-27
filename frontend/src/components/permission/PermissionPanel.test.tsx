@@ -298,3 +298,26 @@ describe("PermissionPanel 子代理归属", () => {
     expect(screen.queryByText("子代理")).toBeNull();
   });
 });
+
+describe("PermissionPanel · execpolicy amendment", () => {
+  it("有 execpolicy 建议时显示「始终允许此类命令」并把前缀放进 title", () => {
+    const onReply = vi.fn();
+    render(
+      <PermissionPanel
+        perm={perm({
+          permission_suggestions: [{ type: "allowSession" }, { type: "execpolicy", amendment: ["printf", "execpolicy-probe"] }],
+        })}
+        onReply={onReply}
+      />,
+    );
+    const btn = screen.getByRole("button", { name: "始终允许此类命令" });
+    expect(btn).toHaveAttribute("title", "printf execpolicy-probe");
+    fireEvent.click(btn);
+    expect(onReply).toHaveBeenCalledWith({ allow: true, updatedPermissions: { type: "execpolicy" } });
+  });
+
+  it("没有 execpolicy 建议时不显示该按钮", () => {
+    render(<PermissionPanel perm={perm({ permission_suggestions: [{ type: "allowSession" }] })} onReply={() => {}} />);
+    expect(screen.queryByRole("button", { name: "始终允许此类命令" })).toBeNull();
+  });
+});

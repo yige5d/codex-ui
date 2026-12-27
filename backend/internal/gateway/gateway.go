@@ -40,7 +40,6 @@ import (
 	"codexui/backend/internal/hub"
 	"codexui/backend/internal/mcp"
 	"codexui/backend/internal/officebin"
-	"codexui/backend/internal/plugin"
 	"codexui/backend/internal/sandboxbin"
 	"codexui/backend/internal/schedule"
 	"codexui/backend/internal/settings"
@@ -158,8 +157,6 @@ type Deps struct {
 	// 它是**离线统计**：定时扫转录、不碰实时流。装配层在启动时也会起一个
 	// 后台扫描循环（见 gateway.StartUsageScanLoop），所以这里只负责查询。
 	Usage *usagestat.Store
-	// Plugins 通过 `claude plugin` 管理插件与 marketplace；为 nil 时相关路由返回 503。
-	Plugins *plugin.Manager
 	// Dirs 读写飞牛「用户授权目录」（scope trim.file.userAccess）；为 nil 时
 	// 「设置 → 目录」显示「本部署没有接飞牛目录接口」。
 	Dirs DirAuth
@@ -208,18 +205,6 @@ type Server struct {
 	// usageScanning 表示已有一轮扫描在跑：定时器与手动「立即统计」可能同时触发，
 	// 不去重的话首次全扫会被叠两遍（3.8 秒变成 7.6 秒，且两遍都在算同一批文件）。
 	usageScanning bool
-
-	// pluginMu 同时保护下面四个字段：插件变更任务的状态与「可用插件」缓存。
-	// 任务同一时刻只有一个（CLI 会读改写同一批配置文件），所以用单槽而不是队列。
-	pluginMu        sync.Mutex
-	pluginJob       *pluginJobView
-	pluginAvail     []pluginAvailable
-	pluginAvailAt   time.Time
-	pluginAvailNote string
-	// pluginAvailLoaded 表示已经尝试读过落盘缓存；pluginAutoTried 表示已经自动
-	// 补过一次「可用插件」（每进程只自动一次，失败留给用户手动重试）。
-	pluginAvailLoaded bool
-	pluginAutoTried   bool
 
 	// mcpAuth 是「刚发起、还没回调」的 MCP 授权，按 CLI 给的 state 索引。
 	// 回调页凭 state 找回会话 id —— 授权常常在另一台设备上完成，发起方拿不到它。
@@ -654,15 +639,6 @@ func (s *Server) routes() {
 	// 自定义运行时内部 RPC（模型经 mcp-codexui 调用）：只接受 unix socket 通道。
 	s.mux.HandleFunc("POST /api/internal/runtimes/list", s.authed(s.handleInternalRuntimesList))
 	s.mux.HandleFunc("POST /api/internal/runtimes/register", s.authed(s.handleInternalRuntimesRegister))
-	s.mux.HandleFunc("GET /api/plugins", s.authed(s.handleListPlugins))
-	s.mux.HandleFunc("GET /api/plugins/available", s.authed(s.handleAvailablePlugins))
-	s.mux.HandleFunc("POST /api/plugins/refresh", s.authed(s.handleRefreshPlugins))
-	s.mux.HandleFunc("GET /api/plugins/details", s.authed(s.handlePluginDetails))
-	s.mux.HandleFunc("POST /api/plugins/install", s.authed(s.handleInstallPlugin))
-	s.mux.HandleFunc("POST /api/plugins/enabled", s.authed(s.handleSetPluginEnabled))
-	s.mux.HandleFunc("POST /api/plugins/update", s.authed(s.handleUpdatePlugin))
-	s.mux.HandleFunc("POST /api/plugins/uninstall", s.authed(s.handleUninstallPlugin))
-	s.mux.HandleFunc("POST /api/plugins/marketplace", s.authed(s.handlePluginMarketplace))
 	s.mux.HandleFunc("GET /api/search", s.authed(s.handleGetSearch))
 	s.mux.HandleFunc("POST /api/search/config", s.authed(s.handleSaveSearch))
 	s.mux.HandleFunc("POST /api/search/test", s.authed(s.handleTestSearch))

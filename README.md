@@ -70,7 +70,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 | 会话模式（标准 / 极简 / 聊天） | 移除（Codex 没有 `--bare` / `--tools` 等价语义） |
 | 设置 → CLI 页（沙箱/bwrap、子代理并发、免审批前缀等 Claude 专属项） | 移除 |
 | 权限档位（Claude 的 default/acceptEdits/dontAsk/bypassPermissions/workspaceEdit/readOnly） | 改为 Codex 两轴 `codex:<approval>:<sandbox>`，旧值自动映射展示 |
-| 插件市场（`claude plugin`） | 侧栏入口移除 |
+| 插件市场（`claude plugin`） | 页面与后端接口已移除 |
 | 技能中心 | 保留，目录改为 `$CODEXUI_CODEX_HOME/skills` 与 `<cwd>/.codex/skills` |
 | MCP 管理（用户级 `.claude.json`） | 保留配置格式，会话启动时翻成 Codex `mcp_servers.*` |
 | `CLAUDE.md` | 由 Codex 自己读 `AGENTS.md`（本仓库根目录有 `AGENTS.md`） |
@@ -142,9 +142,9 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 
 ## 已知限制 / 待办
 
-- 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）、MCP、设置、技能、自动化任务、BOT 与历史回放已做浏览器回归；定时任务 / BOT 的实际投递到 Codex 会话仍待专项端到端验证。
+- 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）、MCP、设置、技能、自动化任务、BOT 与历史回放已做浏览器回归；自动化任务到 Codex 会话的真实投递已验证，BOT 实际投递仍待 IM 测试凭据后专项验证。
 - 文件补丁流（`patchUpdated`）已实时更新工具卡片；工具输出过长时会被 Codex 截断。
-- 审批支持「允许 / 拒绝 / 本会话始终允许」；Codex 的网络策略修订与拒绝理由回传未映射；
+- 审批支持「允许 / 拒绝 / 本会话始终允许 / 始终允许此类命令（execpolicy amendment）」；Codex 的网络策略修订与拒绝理由回传未映射；
   审批回包不能替换输入，所以界面不再提供「编辑后运行」。
 - `/context` 只能报总占用（Codex 不提供按系统提示 / 工具 / 技能的归因）；`/usage` 不含费用与额度；
   内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；音频与其它
@@ -152,14 +152,15 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 标准 MCP `form` 与 `url` elicitation 已映射；`openai/form` / `openaiForm` 仍自动拒绝并提示。MCP OAuth
   采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），
   已添加的 http/sse MCP 服务在「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），
-  官方连接器同样走 `codex mcp login/logout` 子进程；MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
+  授权 → 连接 → 登出已用本地 mock OAuth MCP 服务走通真实 CLI 流程；官方连接器同样走
+  `codex mcp login/logout` 子进程；MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
 - 侧栏列表仍来自 shim 写的 claude 格式转录：Codex 侧的重命名 / 归档已单向同步过去，
   但外部 Codex CLI 创建的 Thread 不会自动导入侧栏；分叉已映射到 `thread/fork`，按回复分叉会
   用 `codex_turn_id` 定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
-- 全量前端测试（`make test-frontend`，318 个文件约 9–12 分钟）：最近一次全量 318 个文件 / 4463 条用例全部通过；改动后仍需定期全量回归。
+- 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4398 条用例全部通过；改动后仍需定期全量回归。
 - 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。共享 daemon 已评估：技术上可行（WS-over-unix、per-thread config 可隔离 provider/密钥），但需重写 shim 传输层与配置模型、增加审批按 threadId 过滤、处理 daemon 托管包（约 417MB）与 updater/生命周期，短期保持每会话 app-server，后续如要多会话降内存再立项。
 
 ## 许可证与致谢

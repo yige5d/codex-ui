@@ -70,8 +70,12 @@ export function PermissionPanel({ perm, onReply }: Props) {
   // Codex 的 command/fileChange 审批支持 acceptForSession：本会话内同类操作不再询问。
   const allowSession = suggestions.find((s) => s.type === "allowSession");
 
+  // Codex 命令审批可能带 proposedExecpolicyAmendment：以后匹配该前缀的命令免询问。
+  const execpolicy = suggestions.find((s) => s.type === "execpolicy") as Extract<PermissionSuggestion, { type: "execpolicy" }> | undefined;
+
   const allowOnce = () => onReply({ allow: true });
   const allowForSession = () => onReply({ allow: true, updatedPermissions: { type: "allowSession" } });
+  const allowExecpolicy = () => onReply({ allow: true, updatedPermissions: { type: "execpolicy" } });
   const switchMode = () => onReply({ allow: true, updatedPermissions: setMode });
   const deny = () => onReply({ allow: false, message: t("用户拒绝", "User denied") });
 
@@ -143,6 +147,16 @@ export function PermissionPanel({ perm, onReply }: Props) {
             className="rounded-lg bg-emerald-50 px-3 py-1.5 text-[11.5px] font-medium text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800"
           >
             {t("本会话始终允许", "Allow for session")}
+          </button>
+        )}
+        {execpolicy && (
+          <button
+            type="button"
+            onClick={allowExecpolicy}
+            title={execpolicy.amendment?.join(" ")}
+            className="rounded-lg bg-emerald-50 px-3 py-1.5 text-[11.5px] font-medium text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800"
+          >
+            {t("始终允许此类命令", "Always allow commands like this")}
           </button>
         )}
         {setMode?.mode && (

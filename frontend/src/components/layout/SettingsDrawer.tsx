@@ -24,7 +24,7 @@ import {
   IconSettings,
 } from "../common/Icons";
 
-// 技能 / 模型 / 插件 / MCP 四页的入口都已移到左侧栏功能区（整页视图，见 FeaturePage），
+// 模型 / 技能 / MCP 页的入口都已移到左侧栏功能区（整页视图，见 FeaturePage），
 // 这里只留应用自身的设置。加页签照旧：类型、nav、Pane 各一行。
 //
 // **这七页不再 `lazy()`**：懒加载在这里只省下 19 KB（gzip），代价是每切一次页签都要

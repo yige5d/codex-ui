@@ -287,7 +287,7 @@
     `store.applySandbox` → `POST /api/sandbox/config`，后端 `restartAllSessions`）：
     一个设置页开关写得比对话里那一档更"轻"没有道理——`saveSettings` 只写盘的话，
     界面写着「关闭」而正在跑的那几条照样免审批跑命令，而且权限菜单已经掉回原生那套，
-    屏幕与进程说的相反。`CliSettings.changeSandbox` 先 `askConfirm`（说清重开几个、
+    屏幕与进程说的相反。设置页的沙箱开关先 `askConfirm`（说清重开几个、
     这一轮会中断），一条会话都没在跑时不问；运行时页「安装」成功后也走它（有会话时同样
     先问，取消就只留着依赖装好、沙箱仍关着）。见根 AGENTS 坑库 坑库 [sandbox](../../../docs/pitfalls/sandbox.md)。
     **「跳过权限」要求会话启动时带 `--allow-dangerously-skip-permissions`**

@@ -13,7 +13,7 @@
 // 翻回来才能加一条。
 //
 // 内容拆成两个页签：「内置 MCP」（内置搜索 / 浏览器 / Office / 生图 / 官方连接器 /
-// 内置增强，默认展示）与「已添加 MCP」（用户级 / 项目级服务列表）。形态与插件页、BOT
+// 内置增强，默认展示）与「已添加 MCP」（用户级 / 项目级服务列表）。形态与 BOT
 // 页一致——一行文字、底部细线、选中项压 2px 实线。两页回答的是不同问题，分页后内置能力
 // 不会把服务列表顶到一屏之外，服务列表多起来也不会把内置配置埋掉。
 
@@ -324,7 +324,7 @@ export function McpSettings({
           8px），16px 的右内边距正好容下它。
           底部安全区同理：这一页是满高 flex，最后一个分组紧贴屏幕下沿。 */}
       <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto pr-4 pb-[calc(var(--codexui-safe-bottom)+20px)] md:pr-6">
-        {/* 页签：与插件页、BOT 页同一形态——一行文字、底部一条细线、选中项压一条
+        {/* 页签：与 BOT 页同一形态——一行文字、底部一条细线、选中项压一条
             2px 的实线。默认停在「内置 MCP」，用户添加的服务在另一页。 */}
         <div role="tablist" aria-label={t("MCP", "MCP")} className="flex items-end gap-5 border-b border-line">
           {(
