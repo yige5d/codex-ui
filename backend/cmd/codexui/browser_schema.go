@@ -15,7 +15,7 @@ import (
 // browserToolDefs 返回 tools/list 的内容。
 //
 // 描述是模型判断「什么时候该用、下一步用哪个」的唯一依据，必须写触发条件而不是
-// 功能介绍：这条服务注册成 alwaysLoad，描述会原样进每一次请求。
+// 功能介绍：工具描述会原样进入工具表，模型靠它判断什么时候调用。
 func browserToolDefs() []map[string]any {
 	return []map[string]any{
 		{

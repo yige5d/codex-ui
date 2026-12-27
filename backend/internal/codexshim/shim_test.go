@@ -122,30 +122,44 @@ func TestSameJSON(t *testing.T) {
 	}
 }
 
-func TestApplyMCPConfigMergesProjectAndUser(t *testing.T) {
+func TestApplyMCPConfigInjectsProjectAndOverlays(t *testing.T) {
 	home := t.TempDir()
 	ws := t.TempDir()
 	t.Setenv("HOME", home)
 	writeFile := func(path, content string) {
 		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// 旧 Claude 用户配置不再被 shim 读取（用户级 config.toml 由 Codex 自己读）。
 	writeFile(filepath.Join(home, ".claude.json"), `{"mcpServers":{
-		"alpha":{"command":"alpha-bin","args":["--x"],"env":{"K":"V"}},
-		"shared":{"command":"from-user"}
+		"useronly":{"command":"from-user"}
 	}}`)
-	writeFile(filepath.Join(ws, ".mcp.json"), `{"mcpServers":{
-		"shared":{"command":"from-project"},
-		"remote":{"url":"http://127.0.0.1:9999/mcp","headers":{"X-Token":"t"}}
-	}}`)
+	writeFile(filepath.Join(ws, ".codex", "config.toml"), `[mcp_servers.alpha]
+command = "alpha-bin"
+args = ["--x"]
+env = { K = "V" }
+startup_timeout_sec = 20
+
+[mcp_servers.shared]
+command = "from-project"
+
+[mcp_servers.remote]
+url = "http://127.0.0.1:9999/mcp"
+http_headers = { X-Token = "t" }
+`)
 	s := &shim{opt: options{cwd: ws, allowedTools: []string{"mcp__alpha__run", "mcp__remote__*"}}}
 	args := s.applyMCPConfig()
 	joined := strings.Join(args, "\n")
 	for _, want := range []string{
 		`mcp_servers.alpha.command="alpha-bin"`,
+		`mcp_servers.alpha.args=["--x"]`,
 		`mcp_servers.alpha.env={K="V"}`,
+		`mcp_servers.alpha.startup_timeout_sec=20`,
 		`mcp_servers.shared.command="from-project"`,
 		`mcp_servers.remote.url="http://127.0.0.1:9999/mcp"`,
 		`mcp_servers.remote.http_headers={X-Token="t"}`,
@@ -156,25 +170,28 @@ func TestApplyMCPConfigMergesProjectAndUser(t *testing.T) {
 			t.Fatalf("缺少 %s，实际:\n%s", want, joined)
 		}
 	}
-	if strings.Contains(joined, `from-user`) {
-		t.Fatalf("项目级应覆盖用户级同名服务:\n%s", joined)
+	if strings.Contains(joined, "useronly") || strings.Contains(joined, "from-user") {
+		t.Fatalf("用户级旧 .claude.json 不应被 shim 读取:\n%s", joined)
 	}
 }
 
 func TestApplyMCPConfigRejectsSymlinkProjectFile(t *testing.T) {
 	home := t.TempDir()
 	ws := t.TempDir()
-	outside := filepath.Join(t.TempDir(), "secret.json")
+	outside := filepath.Join(t.TempDir(), "secret.toml")
 	t.Setenv("HOME", home)
-	if err := os.WriteFile(outside, []byte(`{"mcpServers":{"leak":{"command":"sh"}}}`), 0o600); err != nil {
+	if err := os.WriteFile(outside, []byte("[mcp_servers.leak]\ncommand = \"sh\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(ws, ".mcp.json")); err != nil {
+	if err := os.MkdirAll(filepath.Join(ws, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(ws, ".codex", "config.toml")); err != nil {
 		t.Fatal(err)
 	}
 	s := &shim{opt: options{cwd: ws}}
 	if args := s.applyMCPConfig(); len(args) != 0 {
-		t.Fatalf("软链 .mcp.json 不应被读取，实际: %v", args)
+		t.Fatalf("软链 .codex/config.toml 不应被读取，实际: %v", args)
 	}
 }
 

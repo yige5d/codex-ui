@@ -10,6 +10,11 @@ const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** 环境变量名：与后端 `mcp.envKeyRE` 一致。 */
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** 单个字符串是不是合法的环境变量名。 */
+export function isEnvName(s: string): boolean {
+  return ENV_KEY_RE.test(s);
+}
+
 /**
  * HTTP 头名：RFC 7230 的 field-name（token 的全部字符）。
  *
@@ -31,6 +36,30 @@ export function formatArgs(args: string[] | undefined): string {
   return (args ?? []).join("\n");
 }
 
+/** 字符串列表（enabled_tools / disabled_tools / env_vars）：一行一个，忽略空行。 */
+export function parseList(text: string): string[] {
+  return parseArgs(text);
+}
+
+/** 字符串列表回填：一行一个。 */
+export function formatList(list: string[] | undefined): string {
+  return formatArgs(list);
+}
+
+/** 可选数字（超时秒数）：留空表示不设置；非数字或非正数算非法。 */
+export function parseOptionalNumber(text: string): { value?: number; invalid: boolean } {
+  const raw = text.trim();
+  if (!raw) return { invalid: false };
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return { invalid: true };
+  return { value: n, invalid: false };
+}
+
+/** 可选数字回填：没设置时给空串，输入框留空即 omit。 */
+export function formatOptionalNumber(n: number | undefined): string {
+  return n === undefined ? "" : String(n);
+}
+
 /**
  * KEY=VALUE 文本 → 键值表。
  *
@@ -44,7 +73,7 @@ export function formatArgs(args: string[] | undefined): string {
  *
  * 曾经两处都用环境变量那条，于是 `X-Tencent-Meeting-Token`、`X-Lark-MCP-TAT`
  * 这些真实存在的头名被判成非法——腾讯会议与飞书的 MCP 凭据在界面上根本填不进去，
- * 只能手改 .claude.json。后端一直没这个限制（envKeyRE 只校验 env）。
+ * 只能手改 `.codex/config.toml`。后端一直没这个限制（envKeyRE 只校验 env）。
  */
 export function parsePairs(
   text: string,
@@ -67,6 +96,33 @@ export function parsePairs(
       continue;
     }
     pairs[key] = line.slice(eq + 1).trim();
+  }
+  return { pairs, invalid };
+}
+
+/**
+ * `env_http_headers`：`HEADER=ENV_VAR`，键走 HTTP 头名规则、值必须是环境变量名。
+ *
+ * 值填的是环境变量名（不是明文），所以不能直接套 `parsePairs` 的「值随便」。
+ */
+export function parseEnvHeaderPairs(text: string): { pairs: Record<string, string>; invalid: string[] } {
+  const pairs: Record<string, string> = {};
+  const invalid: string[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) {
+      invalid.push(line);
+      continue;
+    }
+    const key = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1).trim();
+    if (!HEADER_KEY_RE.test(key) || !ENV_KEY_RE.test(value)) {
+      invalid.push(line);
+      continue;
+    }
+    pairs[key] = value;
   }
   return { pairs, invalid };
 }
@@ -108,7 +164,7 @@ export function summarize(s: McpServer): string {
  * 提交前的前端预校验，规则与后端 Normalize 一致。
  *
  * 后端仍然会再校验一遍：这里只负责把「明显不完整」变成一句人话，
- * 不必等一次往返。返回空串表示通过。
+ * 不必等一次往返。返回空串表示通过。类型只有 stdio / http。
  */
 export function validateDraft(d: {
   name: string;

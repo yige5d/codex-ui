@@ -263,8 +263,8 @@ func (r *officeRunner) handleRPC(req rpcRequest) (rpcResponse, bool) {
 
 // officeToolDefs 返回这条服务的工具清单。
 //
-// 描述写触发条件而不是功能列举：这条服务不是 alwaysLoad，但模型加载之后看到的
-// 就是这三段话，它得能自己判断「现在该不该渲染」。
+// 描述写触发条件而不是功能列举：模型加载之后看到的就是这几段话，
+// 它得能自己判断「现在该不该渲染」。
 func officeToolDefs() []map[string]any {
 	return []map[string]any{
 		{

@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -133,5 +135,69 @@ func TestMergeURLSecretsDropsUnknownMaskedKey(t *testing.T) {
 	}
 	if !strings.Contains(got, "z=1") {
 		t.Fatalf("其余参数不该丢: %s", got)
+	}
+}
+
+// OAuth client_secret 与 headers/env/URL 同一套掩码语义：列表与保存回包不回明文，
+// 原样回传掩码 = 沿用旧值，空串 = 删除。
+func TestMcpOAuthClientSecretMaskedAndRestored(t *testing.T) {
+	srv, _ := newTestServer(t, "secret")
+	user := withMcp(t, srv)
+	body := `{"server":{"name":"oauth-srv","scope":"user","type":"http",
+		"url":"https://mcp.example/mcp",
+		"oauth":{"client_id":"cid","client_secret":"s3cr3t","callback_url":"http://localhost:9/cb"},
+		"config_path":"","disabled":false}}`
+	rec := mcpReq(t, srv, http.MethodPost, "/api/mcp", "secret", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "s3cr3t") {
+		t.Fatalf("保存回包泄漏了 client_secret: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), mcpSecretMask) {
+		t.Fatalf("保存回包应回掩码: %s", rec.Body.String())
+	}
+	raw, err := os.ReadFile(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "s3cr3t") {
+		t.Fatalf("配置里应写真实 client_secret: %s", raw)
+	}
+
+	// 列表同样掩码。
+	rec = mcpReq(t, srv, http.MethodGet, "/api/mcp", "secret", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list code=%d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "s3cr3t") {
+		t.Fatalf("列表泄漏了 client_secret: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), mcpSecretMask) {
+		t.Fatalf("列表应回掩码: %s", rec.Body.String())
+	}
+
+	// 掩码回填 + 改 client_id：沿用旧 secret。
+	body = `{"server":{"name":"oauth-srv","scope":"user","type":"http","url":"https://mcp.example/mcp",
+		"oauth":{"client_id":"cid2","client_secret":"` + mcpSecretMask + `"},"config_path":"","disabled":false}}`
+	rec = mcpReq(t, srv, http.MethodPost, "/api/mcp", "secret", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	raw, _ = os.ReadFile(user)
+	if !strings.Contains(string(raw), "s3cr3t") || !strings.Contains(string(raw), `"cid2"`) {
+		t.Fatalf("掩码应还原旧 secret 并更新 client_id: %s", raw)
+	}
+
+	// 空串 = 删除 secret。
+	body = `{"server":{"name":"oauth-srv","scope":"user","type":"http","url":"https://mcp.example/mcp",
+		"oauth":{"client_id":"cid2","client_secret":""},"config_path":"","disabled":false}}`
+	rec = mcpReq(t, srv, http.MethodPost, "/api/mcp", "secret", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete secret code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	raw, _ = os.ReadFile(user)
+	if strings.Contains(string(raw), "s3cr3t") || strings.Contains(string(raw), "client_secret") {
+		t.Fatalf("空串应删掉 client_secret: %s", raw)
 	}
 }

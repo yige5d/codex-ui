@@ -109,6 +109,10 @@ type Manager struct {
 	// prepareFork 在分叉会话克隆完转录、拉起新进程之前调用（Codex 用它写下
 	// fork 映射，让 shim 对新对话发 thread/fork 而不是起一条空 thread）。
 	prepareFork func(oldID, newID string, atSeq int) error
+	// beforeCreate 在真正 spawn 新会话进程前调用（创建 / 恢复 / StartFresh 共用）。
+	// 目前用于工作区项目级 MCP 旧配置的一次性迁移（mcpMgr.EnsureProject）。
+	// 调用方保证非致命：返回值由回调自己处理，这里还会兜住 panic。
+	beforeCreate func(cwd string)
 	// chatMCPConfig 返回聊天模式的内联 `--mcp-config` JSON（只含内置搜索那一条）。
 	// 装配层接上（见 SetChatMCPConfig）：搜索被停用时返回空串 → 聊天模式零工具。
 	chatMCPConfig func() string
@@ -554,10 +558,21 @@ func (m *Manager) create(abs, sessionID, resumeID string, ref ModelRef, permissi
 	return m.createWith(abs, sessionID, resumeID, ref, permissionMode, mode, false)
 }
 
+// runBeforeCreate 调用会话启动前钩子；钩子失败/panic 都不能挡住会话创建。
+func (m *Manager) runBeforeCreate(cwd string) {
+	fn := m.beforeCreate
+	if fn == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	fn(cwd)
+}
+
 // createWith 是 create 的完整形态：fork=true 时把 resumeID 的历史复制到 sessionID
 // （--resume 旧 --fork-session --session-id 新），并允许两者同时出现。
 func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, permissionMode, mode string, fork bool) (Info, error) {
 	mode = NormalizeMode(mode)
+	m.runBeforeCreate(abs)
 	m.reapIdle()
 	m.pruneClosed()
 
@@ -744,7 +759,7 @@ func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, perm
 	if m.extraPathDirs != nil {
 		env = process.PrependPath(env, m.extraPathDirs()...)
 	}
-	// 任务清单：优先用内置增强 MCP 的 alwaysLoad `todo_write`（CLI 内置的 Tasks API
+	// 任务清单：优先用内置增强 MCP 的 `todo_write`（CLI 内置的 Tasks API
 	// 是延迟加载的，模型只看到裸名字、几乎不会主动用；那一套已被 sessionToolRules
 	// 放进 deny，避免两套清单并存）。codexui MCP 不可用时才回退 CLI 内置任务工具：
 	// `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` 只开能力、不改行为，旧版本不认识它会忽略。

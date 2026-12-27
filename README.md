@@ -26,7 +26,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
                          ▼
                     codex-shim  ──Unix WebSocket──▶  codex app-server（默认共享 daemon）
                          │                           ├─ Thread / Turn / Item
-                         │                           └─ MCP servers（.claude.json 翻译而来）
+                         │                           └─ MCP servers（Codex config.toml 原生配置）
                          └─ 追加 claude 格式转录到 $CODEXUI_CLAUDE_HOME/.claude/projects/
 ```
 
@@ -46,9 +46,14 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   本轮转录行上标 `codex_turn_id`，分叉到某条回复时据此带 `thread/fork` 的 `lastTurnId`
   只保留到那一轮（找不到映射时退回整条 fork）。
 - **转录**：shim 按 claude jsonl 格式追加记录，侧栏列表、刷新回放、分叉/删除、用量统计继续工作。
-- **MCP**：用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 的 `mcpServers` 合并后翻成
-  Codex 的 `-c mcp_servers.<name>` 配置（同名项目级优先）；
-  `--allowedTools` 里的 `mcp__<server>__<tool>` 翻成 Codex 的 `approval_mode="approve"`。
+- **MCP**：配置真源是 Codex 原生 TOML——用户级 `$CODEXUI_CODEX_HOME/config.toml` 与
+  项目级 `<cwd>/.codex/config.toml` 里的 `[mcp_servers.<name>]`。用户级由 Codex 直接读取；
+  项目级即使工作区未信任也由 shim 作为 thread 级覆盖注入（同名项目级优先，且不自动信任工作区）。
+  旧 Claude 配置（`.claude.json` / `<cwd>/.mcp.json` / `mcp-disabled.json`）首次访问或会话启动前
+  一次性导入，旧文件保留、Codex 已有同名配置优先；旧 `sse` 归一为 `http`，旧 `alwaysLoad` 丢弃。
+  停用使用 Codex 原生 `enabled = false`。`--allowedTools` 里的
+  `mcp__<server>__<tool>` 只叠加 `approval_mode="approve"` 覆盖；保存/删除/启停后调用
+  `config/mcpServer/reload`，用户级变更可热重载。
 - **模型 / 提供商**：沿用「模型」页的提供商配置（base URL、密钥、模型、上下文窗口）与逐对话
   选择：shim 用 `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `ANTHROPIC_*KEY` 生成 Codex 的
   `-c model_providers.ui.*` 覆盖（`wire_api` 逐提供商可选 `responses` / `chat`，未设置时默认
@@ -60,8 +65,10 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   「设置 → 通用 → 默认权限」都可选这两轴。
 - **协议映射**：除文本 / 思考 / 命令 / 文件改动 / MCP 工具外，还映射了模型提问
   （`item/tool/requestUserInput` → 提问卡片）、额外权限申请、旧版审批协议、原生 webSearch
-  与 plan 条目、标准 MCP `form` 表单（含布尔/数字/枚举/多选）与 `url` 授权（可点链接 +
-  允许/拒绝）；`/compact` 转 `thread/compact/start`、`/goal` 转 `thread/goal/*` 并把
+  与 plan 条目、标准 MCP `form` 表单（含布尔/数字/枚举/多选）、`openai/form` / `openaiForm`
+  （可转换时走结构化表单，否则回落原始 JSON 表单卡片）、`url` 授权（可点链接 +
+  允许/拒绝）；`openai/userVerification` 无对应界面，明确自动拒绝并提示。`/compact` 转
+  `thread/compact/start`、`/goal` 转 `thread/goal/*` 并把
   `thread/goal/updated` 折成目标状态横条（complete / blocked / paused / usageLimited /
   budgetLimited），`/context` 用 Codex 的 tokenUsage 在本地生成摘要；`/usage` 输出会话 token
   统计，并在官方账号接口可用时补充当前对话费用与额度（见下）；同一提供商内
@@ -90,7 +97,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 | 权限档位（Claude 的 default/acceptEdits/dontAsk/bypassPermissions/workspaceEdit/readOnly） | 改为 Codex 两轴 `codex:<approval>:<sandbox>`，旧值自动映射展示 |
 | 插件市场（`claude plugin`） | 改为 Codex 原生 `plugin/*` / `marketplace/*` 管理；旧 Claude 实现已移除 |
 | 技能中心 | 保留，目录改为 `$CODEXUI_CODEX_HOME/skills` 与 `<cwd>/.codex/skills` |
-| MCP 管理（用户级 `.claude.json`） | 保留配置格式，会话启动时翻成 Codex `mcp_servers.*` |
+| MCP 管理（Claude JSON 配置） | 改用 Codex 原生 `config.toml` / `.codex/config.toml`；旧配置一次性导入，停用写 `enabled = false` |
 | `CLAUDE.md` | 由 Codex 自己读 `AGENTS.md`（本仓库根目录有 `AGENTS.md`） |
 | 定时任务 / BOT / 脚本表单 | 保留；会话模式下拉已移除 |
 | 右侧栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动 / 浏览器） | 继承自 ccweb，已用 Codex 会话做浏览器回归 |
@@ -172,18 +179,23 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   不会让命令报错。内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；
   音频与其它二进制一样作为普通文件附件走路径引用，Codex 没有原生音频输入块）。
 - 插件市场首版只管理用户级（`CODEX_HOME`）市场与插件，不含 `plugin/share` 分享、应用 OAuth 授权引导和项目级工作区市场；安装、启停、卸载或市场变更后需重开对话生效。
-- 标准 MCP `form` 与 `url` elicitation 已映射；`openai/form` / `openaiForm` 仍自动拒绝并提示。MCP OAuth
-  采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），
-  已添加的 http/sse MCP 服务在「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），
-  授权 → 连接 → 登出已用本地 mock OAuth MCP 服务走通真实 CLI 流程；官方连接器同样走
-  `codex mcp login/logout` 子进程；MCP 页面仍以 Claude 配置形状管理用户级 / 项目级配置。
+- 标准 MCP `form`、`openai/form` / `openaiForm` 与 `url` elicitation 已映射：可转换的
+  `openai/form` 走结构化表单，超出能力时回落原始 JSON 表单卡片（`McpForm`）；
+  `openai/userVerification` 明确自动拒绝并提示。MCP 配置读写 Codex 原生 `config.toml` /
+  `.codex/config.toml`，暴露 Codex 原生高级字段（`env_vars` / `cwd` / `bearer_token_env_var` /
+  `env_http_headers` / `enabled_tools` / `disabled_tools` / 超时）与手动 OAuth 客户端配置
+  （`oauth.client_id` / `client_secret` / `callback_url`、`oauth_resource`），`client_secret`
+  与请求头 / env / URL query 一样在接口中掩码。MCP OAuth 采用「打开授权页 → 复制 127.0.0.1
+  回调链接粘贴回面板」流程（Codex 只监听本机 loopback），已添加的 http MCP 服务在
+  「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），授权 → 连接 → 登出已用本地
+  mock OAuth MCP 服务走通真实 CLI 流程；官方连接器同样走 `codex mcp login/logout` 子进程。
 - 侧栏列表仍来自 shim 写的 claude 格式转录：Codex 侧的重命名 / 归档已单向同步过去，
   但外部 Codex CLI 创建的 Thread 不会自动导入侧栏；分叉已映射到 `thread/fork`，按回复分叉会
   用 `codex_turn_id` 定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口为 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部署更新走 WS 事件 `codex.runtime.update`（旧客户端同时收到兼容事件 `claude.update`）。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
-- 全量前端测试（`make test-frontend`，321 个文件约 10–12 分钟）：最近一次全量 4447/4447 通过；改动后仍需定期全量回归。
+- 全量前端测试（`make test-frontend`，322 个文件约 9–12 分钟）：最近一次全量 4460/4460 通过；改动后仍需定期全量回归。
 - 会话 app-server 默认使用共享 daemon（主进程托管一个 `--listen unix://` 进程，见
   [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）；实测空载约 86–88 MB、8 线程约 132–141 MB，
   对比每会话 8 进程 RSS 总和约 1018–1027 MB。可在「设置 → 通用 → 会话 app-server」切回每会话作为

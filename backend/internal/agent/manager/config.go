@@ -225,7 +225,7 @@ var taskToolNames = []string{"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 // 避免「整份快照」与「增量任务」两套清单同时被模型使用。
 var builtinTaskToolNames = []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
 
-// mcpTodoWriteTool 是内置增强 MCP（`codexui`）为任务清单提供的 alwaysLoad 工具。
+// mcpTodoWriteTool 是内置增强 MCP（`codexui`）为任务清单提供的工具。
 // 只在网关侧 codexui 服务真的处于启用状态时才会出现在 allow 里。
 const mcpTodoWriteTool = "mcp__codexui__todo_write"
 
@@ -322,13 +322,17 @@ func (m *Manager) SetAddDirs(fn func() []string) {
 // 为什么由装配层给、而不是 manager 自己拼：内联的那份要与用户级配置里那条服务
 // 逐字段一致（command / args / env 跟当前可执行文件与设置路径，见
 // gateway.EnsureSearchMCP），而且**用户停用搜索时不该给**——那么聊天模式就是
-// 零工具的纯对话。判定收在 `gateway.SessionToolRules` 同一套口径里（停用暂存
+// 零工具的纯对话。判定收在 `gateway.SessionToolRules` 同一套口径里（enabled=false
 // 不算数）。
 //
 // 每次建会话现调：设置页改完、停用/启用之后，下一次新建就生效（与 SetToolRules
 // 同一理由，都只在装配阶段调用一次）。
 // SetPrepareFork 注册分叉前的准备钩子（Codex 实现用来写 fork 映射；Claude 时代不需要）。
 func (m *Manager) SetPrepareFork(fn func(oldID, newID string, atSeq int) error) { m.prepareFork = fn }
+
+// SetBeforeCreate 注册会话真正 spawn 前的工作区钩子（创建 / 恢复 / StartFresh 共用）。
+// 装配层用它触发项目级 MCP 旧配置的一次性迁移；钩子内部处理错误，不阻塞建会话。
+func (m *Manager) SetBeforeCreate(fn func(cwd string)) { m.beforeCreate = fn }
 
 func (m *Manager) SetChatMCPConfig(fn func() string) {
 	m.chatMCPConfig = fn

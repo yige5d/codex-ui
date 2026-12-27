@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { formatArgs, formatPairs, parseArgs, parsePairs, summarize, validateDraft } from "./mcpForm";
+import {
+  formatArgs,
+  formatList,
+  formatOptionalNumber,
+  formatPairs,
+  isEnvName,
+  parseArgs,
+  parseEnvHeaderPairs,
+  parseList,
+  parseOptionalNumber,
+  parsePairs,
+  summarize,
+  validateDraft,
+} from "./mcpForm";
 import type { McpServer } from "../transport/types";
 
 describe("parseArgs / formatArgs", () => {
@@ -16,6 +29,56 @@ describe("parseArgs / formatArgs", () => {
     const args = ["-y", "server", "--flag"];
     expect(parseArgs(formatArgs(args))).toEqual(args);
     expect(formatArgs(undefined)).toBe("");
+  });
+});
+
+describe("parseList / formatList", () => {
+  it("一行一项，空行忽略，回填稳定", () => {
+    expect(parseList("search\n\n fetch \n")).toEqual(["search", "fetch"]);
+    expect(formatList(["search", "fetch"])).toBe("search\nfetch");
+    expect(formatList(undefined)).toBe("");
+    expect(parseList(formatList(["a", "b"]))).toEqual(["a", "b"]);
+  });
+});
+
+describe("parseOptionalNumber / formatOptionalNumber", () => {
+  it("留空表示不设置，合法数字解析成 number", () => {
+    expect(parseOptionalNumber("  ")).toEqual({ invalid: false });
+    expect(parseOptionalNumber("30")).toEqual({ value: 30, invalid: false });
+    expect(parseOptionalNumber("1.5")).toEqual({ value: 1.5, invalid: false });
+    expect(formatOptionalNumber(undefined)).toBe("");
+    expect(formatOptionalNumber(30)).toBe("30");
+  });
+
+  it("非数字或非正数算非法", () => {
+    expect(parseOptionalNumber("abc").invalid).toBe(true);
+    expect(parseOptionalNumber("0").invalid).toBe(true);
+    expect(parseOptionalNumber("-5").invalid).toBe(true);
+    expect(parseOptionalNumber("Infinity").invalid).toBe(true);
+  });
+});
+
+describe("parseEnvHeaderPairs", () => {
+  it("解析 HEADER=ENV_VAR，键按头名规则、值必须是环境变量名", () => {
+    const { pairs, invalid } = parseEnvHeaderPairs("X-API-Key=API_KEY\nX-Other=OTHER_VAR");
+    expect(pairs).toEqual({ "X-API-Key": "API_KEY", "X-Other": "OTHER_VAR" });
+    expect(invalid).toEqual([]);
+  });
+
+  it("键名非法、值不是环境变量名或缺等号的行单独报出来", () => {
+    const { pairs, invalid } = parseEnvHeaderPairs("Good-Key=GOOD\nBad Name=OK\nX-Key=not-a-var\nnoeq");
+    expect(pairs).toEqual({ "Good-Key": "GOOD" });
+    expect(invalid).toEqual(["Bad Name=OK", "X-Key=not-a-var", "noeq"]);
+  });
+});
+
+describe("isEnvName", () => {
+  it("只认合法环境变量名", () => {
+    expect(isEnvName("GITHUB_TOKEN")).toBe(true);
+    expect(isEnvName("_X1")).toBe(true);
+    expect(isEnvName("1X")).toBe(false);
+    expect(isEnvName("A-B")).toBe(false);
+    expect(isEnvName("")).toBe(false);
   });
 });
 
@@ -91,7 +154,7 @@ describe("validateDraft", () => {
   it("stdio 必须给命令，远程必须是 http(s)", () => {
     expect(validateDraft({ name: "x", type: "stdio", command: " ", url: "" })).toBe("command");
     expect(validateDraft({ name: "x", type: "http", command: "", url: "" })).toBe("url");
-    expect(validateDraft({ name: "x", type: "sse", command: "", url: "ftp://x" })).toBe("url");
-    expect(validateDraft({ name: "x", type: "sse", command: "", url: "https://x" })).toBe("");
+    expect(validateDraft({ name: "x", type: "http", command: "", url: "ftp://x" })).toBe("url");
+    expect(validateDraft({ name: "x", type: "http", command: "", url: "https://x" })).toBe("");
   });
 });

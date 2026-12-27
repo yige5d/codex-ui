@@ -14,7 +14,7 @@ import (
 )
 
 // 内置搜索：把 DeepSeek 的 Search / Fetch API 通过「本二进制的一个 MCP 子命令」
-// （`codexui mcp-web`）接到 claude 上。
+// （`codexui mcp-web`）接到 Codex 上。
 //
 // 为什么不是 Claude Code 的 plugin：plugin 要走 marketplace 与 `claude plugin`
 // 安装，本项目没有那条链路；MCP 反而是它已经管起来的东西。
@@ -30,9 +30,9 @@ import (
 // 手工注册按钮和一个 `search_enabled` 布尔，于是同一份配置有三个入口：MCP 页能删、
 // 面板能注册、开关还能单独关——任意组合都能造出「服务在、密钥在、工具却拒绝执行」
 // 这种只能翻代码才解释得清的状态。要临时关掉不丢密钥，用 MCP 页的「停用」（那是
-// MCP 的通用语义，把整条服务摘进暂存），不要在这里再造一个开关。
+// MCP 的通用语义：写 enabled = false），不要在这里再造一个开关。
 
-// mcpSearchServer 是写进 claude 的 mcpServers 的键名。
+// mcpSearchServer 是写进 Codex mcp_servers 的键名。
 const mcpSearchServer = "codexui-web"
 
 // SearchMCPServer 是对外暴露的服务名：装配层要靠它判断「内置搜索是否已注册」。
@@ -73,11 +73,11 @@ type searchStatus struct {
 	// 不影响 DeepSeek——界面上要写清这一点，否则用户会以为填了密钥之后选地区还能
 	// 改变结果。
 	BingMarket string `json:"search_bing_market"`
-	// Attached 表示用户级配置里**真的有**这条服务（claude 能连上）。
+	// Attached 表示用户级配置里**真的有**这条服务（Codex 能连上）。
 	// 界面不用它说「已注册」——注册由后端维护，用户改不了也不该关心；
 	// 只有 Disabled 这个「用户亲手停用过」的状态要回给界面（那是他能改的）。
 	Attached bool `json:"attached"`
-	// Disabled 表示这条服务被「停用」摘进了本应用的暂存（不在 claude 的配置里）。
+	// Disabled 表示这条服务配置里写着 enabled = false。
 	// 它和 Attached 互斥，界面据此说「已停用（去用户级列表里启用）」。
 	Disabled bool `json:"disabled"`
 	// ServerName / Command 供界面显示「注册成了什么、用的哪个二进制」。
@@ -120,10 +120,8 @@ func (s *Server) searchStatus() searchStatus {
 		if srv.Name != mcpSearchServer {
 			continue
 		}
-		// `List` 会把「停用暂存」里的条目一起列出来（界面要能看到并重新启用），
-		// 但那一条已经不在 claude 的配置里、会话根本连不上——停用的服务算「已注册」
-		// 的话，面板上就会写「已注册，要关就点停用」，而它其实早就关了。
-		// 两者互斥：同一时刻只可能是其中一种（配置里已有的同名条目会盖掉暂存那条）。
+		// 列表里包含 enabled=false 的停用项（界面要能看到并重新启用），但停用的
+		// 服务会话连不上——算「已注册」的话面板会写「已注册，要关就点停用」而它早就关了。
 		if srv.Disabled {
 			out.Disabled = true
 		} else {
@@ -163,13 +161,14 @@ func (s *Server) handleSaveSearch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// 换密钥 / 改基地址后立刻同步一次：服务本身永远在，但**条目的内容**（env、
-	// alwaysLoad）要与当前配置对齐，否则老条目会带着旧 env 继续跑。
+	// 换密钥 / 改基地址后立刻同步一次：服务本身永远在，但**条目的内容**（env）
+	// 要与当前配置对齐，否则老条目会带着旧 env 继续跑。
 	if err := s.EnsureSearchMCP(); err != nil {
 		// 配置已经落盘了，这里必须说清楚是哪一步失败，不能让人以为保存没生效。
 		writeErr(w, "配置已保存，但同步 MCP 注册失败: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.reloadMCPServers()
 	writeJSON(w, s.searchStatus())
 }
 
@@ -248,16 +247,16 @@ func searchPreview(results []search.Result) []map[string]string {
 // 都对齐一次。
 //
 // **这条服务永远注册**：它不再依赖密钥——没配密钥时 `mcp-web` 会走免费引擎
-// （DuckDuckGo / Bing）兜底。想关掉就用 MCP 页的「停用」（录入暂存，重启后保持），
-// 那也是唯一会把它摘出配置的入口。
+// （DuckDuckGo / Bing）兜底。想关掉就用 MCP 页的「停用」（写 enabled = false，重启后保持），
+// 那也是唯一会把它停用的入口。
 //
 // 曾经这里是「有密钥才写配置、没密钥就删」——免费兜底之后那个条件必须去掉：
 // 留着的话没配密钥的用户永远连不上这条服务，免费引擎也就永远用不到。
 // 代价是「一条没有密钥也能用的联网工具」这件事必须由 instructions 说清
 // （见 cmd/codexui/mcpweb.go 的 webInstructions），否则模型不知道降级档的证据等级。
 //
-// 判定「要不要写」不看配置里有没有，而是逐字段比对——老版本注册的条目没有
-// alwaysLoad，只有比对才会被这次启动顺手修好，而不是永远留一颗「重新注册」按钮。
+// 判定「要不要写」不看配置里有没有，而是逐字段比对，避免配置没变时重写
+// config.toml（那是 Codex 自己的状态文件）。
 func (s *Server) EnsureSearchMCP() error {
 	if s.d.Mcp == nil {
 		return nil
@@ -278,17 +277,15 @@ func (s *Server) EnsureSearchMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-web"},
 		Env:     env,
-		// 必须常驻工具表：默认的延迟加载只把工具名发给模型、不带描述，
-		// 模型不会意识到这个 MCP 服务是「联网搜索」，只能靠用户在 CLAUDE.md 里硬写。
-		AlwaysLoad: true,
 	}
-	// Find 会连「停用暂存」一起看：停用中的条目不等于不存在，Save 会改暂存副本、
-	// 不会把它顺手启用（这是「停用」能在重启后保持的原因）。
+	// Find 也会返回 enabled=false 的停用项：内容相同时直接跳过；内容变了也只
+	// 更新字段并保留停用状态，不把它顺手启用。
 	if cur2, err := s.d.Mcp.Find("", mcp.ScopeUser, mcpSearchServer); err == nil {
 		if cur2.Type == want.Type && cur2.Command == want.Command &&
-			sameStrings(cur2.Args, want.Args) && sameEnv(cur2.Env, want.Env) && cur2.AlwaysLoad {
+			sameStrings(cur2.Args, want.Args) && sameEnv(cur2.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur2.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

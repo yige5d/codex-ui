@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MCP_CONNECTORS, buildConnectorServer, connectorGroups, connectorOf, connectorSecretOf } from "./mcpConnectors";
 
 describe("连接器目录", () => {
-  it("服务名唯一且符合 claude 的命名规则", () => {
+  it("服务名唯一且符合服务命名规则", () => {
     const names = MCP_CONNECTORS.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
     for (const n of names) expect(n).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
@@ -47,7 +47,8 @@ describe("buildConnectorServer", () => {
     const s = buildConnectorServer(connectorOf("feishu")!, "");
     expect(s.headers?.["X-Lark-MCP-Allowed-Tools"]).toBeTruthy();
     expect(s.headers).not.toHaveProperty("X-Lark-MCP-TAT");
-    expect(s.always_load).toBe(true);
+    // Codex 原生配置没有 always_load 字段，连接器也不该带出来。
+    expect(s).not.toHaveProperty("always_load");
   });
 });
 

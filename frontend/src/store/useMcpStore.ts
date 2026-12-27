@@ -3,8 +3,8 @@
 // 与 useSkillsStore 同样的理由单独开一个 store：它只在设置弹窗里用，
 // 数据跟着弹窗生命周期走；组件不直接 fetch。
 //
-// 语义提醒（界面上也要说）：改完配置不会热加载，MCP server 是 claude 会话
-// 启动时连接的，要重开会话才生效。
+// 语义提醒（界面上也要说）：保存后会写 config.toml 并通知 app-server 重载；
+// 用户级通常立即生效，项目级或当前会话未更新时仍需重开会话。
 import { create } from "zustand";
 import { apiFetch } from "../lib/runtime";
 import { errText } from "../lib/errors";

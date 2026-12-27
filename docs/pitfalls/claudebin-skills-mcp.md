@@ -98,46 +98,68 @@
 
 ## MCP 管理（`internal/mcp`）
 
-- **真源是两份文件**：用户级 `$CODEXUI_CLAUDE_HOME/.claude.json` 的 `mcpServers`
-  （注意是 claude 子进程的 HOME，不是宿主机 `~/.claude.json`），项目级
-  `<工作区>/.mcp.json` 的同名字段。`claude mcp add` 是交互式命令，本项目没有终端给它。
-- **`.claude.json` 只碰 `mcpServers`**：它是 claude 自己的状态文件（projects / 计数器 /
-  迁移标记），用 `map[string]json.RawMessage` 读写，其他键保留原始字节；换成
-  `map[string]any` 会把数字改成浮点、把未知结构重排。
-- **写入要逐层拒绝符号链接**（从 claude HOME 或工作区起算），并原子替换（同目录临时
-  文件 + rename）：工作区里一个 `.mcp.json -> /某处` 就能把写操作带到工作区外；写到一半
-  被 claude 读到就是「配置损坏」。
+- **真源是 Codex 原生 TOML**：用户级 `$CODEXUI_CODEX_HOME/config.toml`、项目级
+  `<工作区>/.codex/config.toml` 里的 `[mcp_servers.<name>]`。Codex app-server 与 CLI
+  都原生读取这两份配置，shim 不再读取 `.claude.json` / `.mcp.json` 作为运行配置。
+- **旧 Claude 配置只做一次性导入**：用户级读 `<ClaudeHome>/.claude.json` 的
+  `mcpServers` 与旧 `CODEXUI_DATA_DIR/mcp-disabled.json`，项目级读 `<cwd>/.mcp.json` 与旧
+  暂存里归属该工作区的条目。迁移状态写 `CODEXUI_DATA_DIR/mcp-migration.json`（用户级一次、
+  按工作区各一次）；**旧文件不删除**，Codex 配置里已有同名条目时**以 Codex 配置为准**，
+  删掉迁移后的条目不会再次自动导入。旧 `sse` 归一为 `http`（Codex 只有 stdio 与
+  streamable HTTP），旧 `alwaysLoad` 不是 Codex 字段，直接丢弃。项目级迁移是惰性的：首次
+  打开该工作区的 MCP 页或首次建/恢复会话前由 `Manager.SetBeforeCreate` 触发；**只有旧
+  `.mcp.json` 真有可导入条目时才创建 `.codex/config.toml`**，看一眼列表不会凭空造目录。
+- **只改写 `mcp_servers` 区间**：`internal/mcp/toml.go` 自己解析/拼写 TOML（零依赖），
+  保留 `model_providers` / `plugins` / 注释等无关字节，只删掉原 `mcp_servers` 区间再把新块
+  追加到末尾；支持点分键、嵌套表、内联表、数组与未知字段（未知字段存进 `Server.Extra`，
+  编辑其它字段时不丢）。顶层内联 `mcp_servers = {...}` 明确返回 `ErrUnsupportedInlineMCP`，
+  不做半吊子重写。字段名严格对齐 Codex：`command` / `args` / `env` / `env_vars` / `cwd` /
+  `url` / `bearer_token_env_var` / `http_headers` / `env_http_headers` / `enabled` /
+  `enabled_tools` / `disabled_tools` / `startup_timeout_sec` / `tool_timeout_sec` /
+  `oauth` / `oauth_resource`。
+- **写入要逐层拒绝符号链接**（从 CodexHome 或工作区起算），并原子替换（同目录临时
+  文件 + rename + fsync）：工作区里一个 `.codex -> /某处` 就能把写操作带到工作区外；
+  写到一半被 Codex 读到就是「配置损坏」。用户级文件固定 `0600`；项目级是仓库文件，
+  `KeepPerm` 沿用现有权限（默认 `0644`）。读取侧同样逐层拒绝符号链接，且 `List` 不会
+  因为「看一眼」创建项目 `.codex` 目录。
+- **「读整份配置 → 改 → 写回」必须串行**（`Manager.mu`）：两个标签页同时增删会互相覆盖，
+  表现为「删了一条，另一条还在」。
 - **项目级作用域按工作区选，不跟「当前对话在哪」**：设置页「项目级」旁边有一个工作区
   下拉（`McpSettings` 的 `target`），「添加/编辑」弹窗里也有一个（同一个状态），
   默认取活动对话所属的工作区，用户改过就不再被上层 `cwd` 覆盖；那个工作区被移除时回落
-  默认值。多工作区下「把这条服务加到另一个目录的 `.mcp.json`」是常态，靠活动对话隐式
-  决定目标只会让人反复切对话。**编辑已有条目时工作区下拉锁定**（换目录等于搬走一条现成
-  配置，界面没有这个语义，要换就删了重加）。后端没变：`GET/POST/DELETE /api/mcp`
-  仍然按传入的 `cwd` 工作，网关照旧过 `authorizedCwd`。
-- **停用 = 把整条配置摘到本应用自己的暂存文件**（`CODEXUI_DATA_DIR/mcp-disabled.json`），
-  启用再原样写回。不用 claude 的 `disabledMcpjsonServers`：那个只对项目级生效，用户级
-  没有官方开关，两种作用域要同一套语义。代价是停用期间外部工具看不到这条配置。
-- **暂存条目必须记归属工作区**（`stashEntry.Cwd`，用户级为空；匹配按 `scope+cwd+name`）：
-  只记 `scope+name` 时，A 里停用的服务会出现在 B 的列表里，在 B 点「启用」就把 A 的命令
-  写进了 `B/.mcp.json`，A 那条再也回不来；两个工作区各停用一份同名服务时还会互相覆盖。
-  旧版本写的条目没有 `cwd`，读的时候按「处处匹配」处理（否则升级后凭空消失），
-  下一次编辑/启用把它绑到一个具体工作区。
+  默认值。多工作区下「把这条服务加到另一个目录的 `.codex/config.toml`」是常态，靠活动对话
+  隐式决定目标只会让人反复切对话。**编辑已有条目时工作区下拉锁定**（换目录等于搬走一条
+  现成配置，界面没有这个语义，要换就删了重加）。`GET/POST/DELETE /api/mcp` 仍然按传入的
+  `cwd` 工作，网关照旧过 `authorizedCwd`。
+- **项目配置不自动信任工作区**：Codex 在未信任工作区会忽略 `<cwd>/.codex/config.toml`
+  这一层（`config/read` 仍能看见该层与 `disabledReason`，但会话不加载）。codexui **不替用户
+  改信任状态**；shim 在启动/恢复 thread 时用 `mcp.ReadProjectServers(cwd)` 读项目配置，
+  把其中的 `mcp_servers` 作为 thread 级配置覆盖注入（项目条目按服务名覆盖用户级同名条目，
+  含 `enabled=false`）。外部直接用 Codex CLI 时仍按 Codex 自己的信任规则走。用户级配置由
+  Codex 自己读 `$CODEXUI_CODEX_HOME/config.toml`，shim 不再重发用户级服务本体。
+- **停用写原生 `enabled = false`**：不再把整条配置搬去应用私有暂存文件；`List` 仍返回停用项
+  并带 `Disabled=true`（界面靠它重新启用），`SetEnabled` 启用时删除 `enabled` 键。内置服务
+  的 `Ensure*MCP` 更新内容时必须保留 `cur.Disabled`，不能顺手把用户停用的服务重新启用。
 - **探测只认已保存的服务名**（scope+name），绝不接受请求里带命令进来——那等于给接口
   开了「免审批执行任意命令」。stdio 走一次 `initialize` JSON-RPC；http POST 一帧
-  initialize；sse 只看握手。探测是面板自己的出站请求，必须接 `netproxy`（`SetProxySource`）。
+  initialize。探测要按 Codex 原生字段工作：stdio 使用 `cwd`、继承环境并叠加 `env_vars`
+  与 `env`；http 从 `env_http_headers` / `bearer_token_env_var` 读当前进程环境填头，显式
+  `http_headers` 最后覆盖；出站请求必须接 `netproxy`（`SetProxySource`）。
 - **探测失败要说真原因**：stdio 服务在 `initialize` 之前就退出时（命令不存在、缺依赖），
   原因只在 stderr 里——不要把它糊成「JSON 解析失败」；http 回 200 但不是 JSON-RPC
   （地址填成了普通网页）也必须算失败，否则用户以为配好了，直到会话里工具全不可用。
-- **「读整份配置 → 改 → 写回」必须串行**（`Manager.mu`）：两个标签页同时增删会互相覆盖，
-  表现为「删了一条，另一条还在」。
-- **改完不会热加载**：MCP server 在会话启动时连接，界面与文档都要说「重开会话才生效」。
+- **保存 / 删除 / 启停后热重载**：网关异步调用共享 app-server 的
+  `config/mcpServer/reload`（失败只记日志，不影响本次写盘成功）。实测已打开的共享 thread
+  能立刻看到新保存的用户级服务；项目级配置是 thread 启动时注入的覆盖，已有会话看不到新
+  项目条目时要重开会话。界面文案不要把「所有改动都必须重开会话」写成绝对事实。
 - **内置服务只留探测与启停**（codexui 自己那条 `codexui`）：`EnsureCodexuiMCP` 每次启动
-  都会把它写回 `.claude.json`，所以「编辑 / 删除」必然是假的——改完下次启动被覆盖、删掉下次
-  启动又原样长回来，中间那段时间只是让模型白丢那几个工具。`GET /api/mcp` 给它打 `builtin`
-  标记（网关算，`internal/mcp` 不认识「哪些名字是内置的」），前端据此不给编辑/删除按钮，
-  `POST /api/mcp` 与 `DELETE /api/mcp` 也都回 409。想临时关掉用「停用」（写进暂存文件，
-  重启后保持）。内置搜索同样在 `builtinUserMcpServers` 里，但它的日常开关不是这里——
-  填没填搜索密钥就决定了它注不注册（见坑库 [search-browser-oauth](./search-browser-oauth.md)）。
+  都会把它写回用户级 `config.toml`，所以「编辑 / 删除」必然是假的——改完下次启动被覆盖、
+  删掉下次启动又原样长回来，中间那段时间只是让模型白丢那几个工具。`GET /api/mcp` 给它打
+  `builtin` 标记（网关算，`internal/mcp` 不认识「哪些名字是内置的」），前端据此不给编辑/删除
+  按钮，`POST /api/mcp` 与 `DELETE /api/mcp` 也都回 409。想临时关掉用「停用」（写
+  `enabled=false`，重启后保持）。内置搜索同样在 `builtinUserMcpServers` 里，但它的日常
+  开关不是这里——填没填搜索密钥只决定主路/免费兜底，服务永远注册（见坑库
+  [search-browser-oauth](./search-browser-oauth.md)）。
 - **内置服务的摘要不显示可执行文件路径**：`codexui-web` / `codexui-browser` / `codexui`
   的 `command` 是 `Ensure*MCP` 里的 `selfPath()`（本应用自己的绝对路径），摆到设置页上
   等于把安装位置写进界面——用户改不了、看了也没用，截图/录屏/远程求助时却是泄漏。
@@ -151,6 +173,19 @@
   web/schedule——而同一份转录的 `prompt_snapshot.tools` 里三个服务的工具都在）。
   工具 `description` 只说单个工具怎么用，跨工具的约定（「别只在正文里答应提醒」
   「搜索不可用时用浏览器兜底」）只能写在这里。三条内置服务都写了，新增服务时别漏。
+- **凭据掩码与还原**：`http_headers`、`env`、URL query 里的敏感参数（`urlSecretKeys`）与
+  `oauth.client_secret` 都必须在列表与保存回包里掩成 `redacted`；保存时值仍为掩码就沿用
+  旧真值，空串/删除表示清掉。掩码必须是 URL 安全的纯字母（它也会进 query）。任何接口都不
+  得回传明文密钥。
+- **手动 OAuth 客户端配置**：Codex 原生支持 `[mcp_servers.<name>.oauth]` 的 `client_id` /
+  `client_secret` / `callback_url` 与 `oauth_resource`，界面在「高级」折叠区暴露，保存后
+  由 Codex 的 OAuth 流程使用；`client_secret` 与其它密钥同一套掩码语义。OAuth 授权本身仍
+  走 `codex mcp login --no-browser` 子进程（见坑库 search-browser-oauth）。
+- **MCP elicitation**：标准 `form` 与 `url` 已映射；`openai/form` / `openaiForm` 先尝试
+  转成结构化 `AskUserQuestion` 表单，schema 超出能力（嵌套对象等）时回落 `McpForm` 原始
+  JSON 表单卡片，回包为 `{action:"accept", content:{...}}`；`openai/userVerification` 没有
+  对应界面，明确回 decline 并在对话里提示。app-server `initialize` 的 capabilities 必须带
+  `mcpServerOpenaiFormElicitation: true` 与 `extensions["openai/form"]`，否则 Codex 不会发
+  `openai/form` 请求。
 - 服务名会成为工具前缀 `mcp__<名字>__<工具>`，所以名字只允许 `[A-Za-z0-9._-]`；工具卡片
   仍然靠 `GenericCard` 兜底渲染，不要为某个 server 写专用卡片。
-

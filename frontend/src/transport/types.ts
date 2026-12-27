@@ -183,9 +183,22 @@ export interface CommandInfo {
   builtin?: boolean;
 }
 
-/** MCP server 的作用域 / 传输类型（与后端 internal/mcp 保持一致）。 */
+/**
+ * MCP server 的作用域 / 传输类型（与后端 internal/mcp 保持一致）。
+ *
+ * 配置真源是 Codex 原生 TOML：用户级 `<CodexHome>/config.toml`，项目级
+ * `<cwd>/.codex/config.toml`。Codex 只支持 stdio 与 streamable HTTP 两种传输。
+ */
 export type McpScope = "user" | "project";
-export type McpType = "stdio" | "sse" | "http";
+export type McpType = "stdio" | "http";
+
+/** Codex 原生 `[mcp_servers.<name>.oauth]` 配置。 */
+export interface McpOAuthConfig {
+  client_id?: string;
+  /** 列表接口回掩码值（`redacted`）；原样回传 = 沿用旧值，空串 = 删除。 */
+  client_secret?: string;
+  callback_url?: string;
+}
 
 export interface McpServer {
   name: string;
@@ -196,15 +209,25 @@ export interface McpServer {
   url?: string;
   env?: Record<string, string>;
   headers?: Record<string, string>;
-  /**
-   * 工具常驻工具表（claude 配置里的 alwaysLoad）。
-   *
-   * 不设时 claude 会把 MCP 工具延迟到 ToolSearch 后面：模型只看到
-   * `mcp__<名>__<工具>` 这串名字、看不到描述，于是「有这个工具」这件事
-   * 只能靠提示词记着。搜索类、需要模型主动想到的服务都该打开它。
-   */
-  always_load?: boolean;
-  /** true = 已从 claude 的配置里摘出来，存在本应用的暂存文件里。 */
+  /** 需要从宿主环境透传进 stdio 进程的环境变量名列表。 */
+  env_vars?: string[];
+  /** stdio 服务的工作目录。 */
+  cwd?: string;
+  /** 从哪个环境变量读取远程服务的 Bearer token。 */
+  bearer_token_env_var?: string;
+  /** 请求头名 → 环境变量名（值填环境变量名，不是明文）。 */
+  env_http_headers?: Record<string, string>;
+  /** 只启用这些工具（空/缺省表示不限制）。 */
+  enabled_tools?: string[];
+  /** 禁用这些工具。 */
+  disabled_tools?: string[];
+  startup_timeout_sec?: number;
+  tool_timeout_sec?: number;
+  /** 远程服务 OAuth 客户端配置。 */
+  oauth?: McpOAuthConfig;
+  /** OAuth 资源指示器（RFC 8707）。 */
+  oauth_resource?: string;
+  /** true = 配置里 `enabled = false`（Codex 原生停用）。 */
   disabled: boolean;
   /** 这条配置实际写在哪个文件（排错用）。 */
   config_path: string;
@@ -212,7 +235,7 @@ export interface McpServer {
    * true = 由 codexui 自己注册并维护（`codexui` / `codexui-browser` / `codexui-web`）。
    *
    * 后端每次启动都会把它写回配置，所以界面不给「删除」按钮（接口也会拒绝）；
-   * 想暂时关掉用「停用」，那个状态是留在本应用暂存文件里的，重启后保持。
+   * 想暂时关掉用「停用」（`enabled = false`），重启后保持。
    */
   builtin?: boolean;
 }
@@ -280,7 +303,7 @@ export interface SearchStatus {
    */
   attached: boolean;
   /**
-   * 这条服务被「停用」摘进了本应用的暂存（不在 claude 的配置里，会话连不上）。
+   * 这条服务在 config.toml 里被标记为 enabled=false（会话连不上）。
    *
    * 与 `attached` 互斥：`mcp` 列表里两者都会出现，只按「列表里有这一条」判会把它算成
    * 已注册。这个是**要显示**的：它是用户亲手做的、也能一键恢复的状态。

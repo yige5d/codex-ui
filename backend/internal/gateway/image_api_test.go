@@ -49,9 +49,6 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 	if got.Type != mcp.TypeStdio || len(got.Args) != 1 || got.Args[0] != "mcp-image" {
 		t.Fatalf("配置不对: %+v", got)
 	}
-	if !got.AlwaysLoad {
-		t.Fatal("内置生图必须 alwaysLoad")
-	}
 	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)
 	}
@@ -59,7 +56,7 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 		t.Fatal("内置生图应算内置服务")
 	}
 
-	// 用户亲手在 MCP 页停用后，再同步不能把它重新启用（暂存状态要保住）。
+	// 用户亲手在 MCP 页停用后，再同步不能把它重新启用（enabled=false 要保住）。
 	if err := srv.d.Mcp.SetEnabled("", mcp.ScopeUser, ImageMCPServer, false); err != nil {
 		t.Fatalf("停用: %v", err)
 	}
@@ -71,7 +68,7 @@ func TestEnsureImageMCPConditionalRegistration(t *testing.T) {
 		t.Fatalf("停用状态应保持: err=%v got=%+v", err, got)
 	}
 
-	// 清掉生图模型 = 停用并移除（配置与暂存都不留）。
+	// 清掉生图模型 = 从配置里移除。
 	if _, err := srv.d.Settings.Apply(settings.Patch{ImageGen: &settings.ImageGen{}}); err != nil {
 		t.Fatalf("清除生图模型: %v", err)
 	}

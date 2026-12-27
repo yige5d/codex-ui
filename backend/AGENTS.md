@@ -62,7 +62,7 @@ internal/officepreview 右侧栏 Office 预览：把 Word / 演示文档用上�
                      引擎缺席时回 ErrNoEngine，网关答 503、前端退回内置解析器
                      （见坑库 [office-preview.md](../docs/pitfalls/office-preview.md)）
 internal/skills      技能管理：SKILL.md 的列出/读写/删除（个人 + 项目，synced 只读）
-internal/mcp         MCP 配置：用户级 .claude.json / 项目级 .mcp.json 的读写、停用暂存、连通性探测
+internal/mcp         MCP 配置：Codex 原生 config.toml / .codex/config.toml 的读写、旧 Claude 配置一次性导入、连通性探测
 internal/search      DeepSeek Search / Fetch API 客户端 + 免费兜底引擎（DuckDuckGo / Bing HTML
                      SERP，见 free.go；一次 HTTP，不花模型回合）
 internal/fetch       网页直连抓取：HTTP GET + 拒绝内网的 SSRF 围栏（含 DNS rebinding 防护）
@@ -210,7 +210,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   **不要再手写一遍 tmp+rename**——这个包存在的原因就是那十来份实现各自漏了不同的步骤
   （只有 authz 做了目录 fsync、mcp 漏了文件 fsync、schedule 用 0755 建目录），
   而没有一处注释说得清那是取舍还是遗漏。两个例外是显式声明、不是默认：
-  `KeepPerm`（沿用目标文件现有权限，用于仓库文件 `.mcp.json`）与
+  `KeepPerm`（沿用目标文件现有权限，用于仓库文件 `.codex/config.toml`）与
   `BestEffort`（跳过 fsync，只给可再生的缓存用）。
 - `Public()` 是唯一对外视图：密钥只给 `*_set` 与脱敏串，**任何响应都不得回传明文**。
 - **对外 JSON 里的切片字段永远不能是 nil**：`append([]string(nil), 空...)` 返回 nil，
@@ -582,8 +582,12 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   界面上的对话级验证走 `/verify`（指定单个模型发一次 `max_tokens: 1`，见模型页的 ✓）。
 - 技能路由：`GET /api/skills`、`GET/PUT/DELETE /api/skills/doc`（写入见坑库 [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)）。
 - MCP 路由：`GET /api/mcp`、`POST /api/mcp`、`DELETE /api/mcp`、`POST /api/mcp/enabled`、
-  `POST /api/mcp/probe`。项目级操作先过 `authorizedCwd`；探测只接受已保存的服务名
-  （不许把命令塞进请求体，否则等于免审批执行任意命令）。细节见坑库 [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)。
+  `POST /api/mcp/probe`。配置真源是 Codex 原生 `$CODEXUI_CODEX_HOME/config.toml` 与
+  `<cwd>/.codex/config.toml`（旧 Claude 配置只在首次访问 / 会话启动前一次性导入，旧文件保留）。
+  停用写 `enabled = false`；保存/删除/启停后异步调用 `config/mcpServer/reload`。项目级操作先过
+  `authorizedCwd`；探测只接受已保存的服务名（不许把命令塞进请求体，否则等于免审批执行任意命令）。
+  列表/保存回包掩码 headers、env、URL query 与 `oauth.client_secret`。细节见坑库
+  [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)。
 - 内置浏览器运行时路由：`GET /api/browser`、`POST /api/browser/install|cancel|prune`、
   `DELETE /api/browser`。安装是后台任务（接口立即返回，进度靠轮询 status，和 Codex 运行时
   版本下载同一形态）；`Deps.Browser` 为 nil 时 503。`prune` 只删升级后留下的**旧版本**运行时，

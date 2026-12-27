@@ -83,8 +83,8 @@
   「立即执行」在 goroutine 里跑并**立即返回**：投递要起会话、写 stdin，不能挂在 HTTP 请求上。
 - **模型入口是 MCP**（`codexui mcp-codexui`，服务名 `codexui`，工具 `schedule_create` /
   `schedule_list` / `schedule_edit` + `present_files`），不是 plugin。启动时
-  `EnsureCodexuiMCP` 幂等注册到用户级 `mcpServers`（配置没变就不写 `.claude.json`），
-  带 `alwaysLoad`（延迟加载只发裸名字，模型认不出这是「建提醒」），并在
+  `EnsureCodexuiMCP` 幂等注册到用户级 `config.toml` 的 `[mcp_servers.codexui]`
+  （配置没变就不写文件，更新内容时保留 `enabled=false` 停用状态），并在
   `SessionToolRules` 里放行这几个工具——否则每建一条弹一次审批，模型很快就学会不碰它。
   工作区默认取子进程 cwd（会话就在用户的工作区里）。
 - **服务名从 `codexui-schedule` 收敛成 `codexui`**（它现在还带交付文件声明，往后还会有别的

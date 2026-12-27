@@ -137,7 +137,7 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
     }
     if (needsAuth) return t("需要授权", "Needs authorization");
     if (failed) return t("连接失败", "Connection failed");
-    if (saved) return t("已添加 · 重开会话后连接", "Added · connects when a session starts");
+    if (saved) return t("已添加 · 等待连接", "Added · waiting for connection");
     return t("未添加", "Not added");
   };
 
@@ -148,7 +148,8 @@ export function ConnectorRow({ connector }: { connector: McpConnector }) {
       return;
     }
     const draft = buildConnectorServer(connector, secret);
-    const ok = await save({ ...draft, scope: "user", disabled: false, config_path: "" });
+    // 已停用的连接器重新编辑/保存时保留 enabled=false，不能顺手把它启用。
+    const ok = await save({ ...draft, scope: "user", disabled: saved?.disabled ?? false, config_path: "" });
     if (!ok) {
       win?.close();
       return;
@@ -483,8 +484,8 @@ export function ConnectorSettings() {
         <div className="space-y-2">
           <p className="text-[11px] leading-relaxed text-muted">
             {t(
-              "厂商官方维护的远程 MCP 服务，装上就能在对话里直接使用。连接器一律写到用户级配置，换工作区不用重配；改完要重开会话才生效。",
-              "Vendor-maintained remote MCP servers, usable in conversations once added. Connectors are written to user scope, so they survive workspace switches. Reopen a conversation to apply.",
+              "厂商官方维护的远程 MCP 服务，装上就能在对话里直接使用。连接器一律写到用户级配置，换工作区不用重配；保存后会自动重载，当前会话未更新时重开会话。",
+              "Vendor-maintained remote MCP servers, usable in conversations once added. Connectors are written to user scope, so they survive workspace switches. Config reloads after saving; reopen the conversation if the current session still does not see them.",
             )}
           </p>
           {!activeId && (

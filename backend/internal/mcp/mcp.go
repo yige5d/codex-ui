@@ -1,20 +1,18 @@
-// Package mcp 管理 claude 的 MCP server 配置。
+// Package mcp 管理 Codex 原生 MCP server 配置（config.toml 的 [mcp_servers.<name>]）。
 //
-// 为什么改文件而不是调 CLI：claude 读的就是这两份配置——
-//   - 用户级：$HOME/.claude.json 的 mcpServers（本项目里 HOME 是 CODEXUI_CLAUDE_HOME）
-//   - 项目级：<工作区>/.mcp.json 的 mcpServers（跟随仓库，可入库共享）
+// 真源只有两份 Codex 配置：
+//   - 用户级：$CODEX_HOME/config.toml（本项目里由 CODEXUI_CODEX_HOME 决定）
+//   - 项目级：<工作区>/.codex/config.toml（跟随仓库，可入库共享）
 //
-// 而 `claude mcp add` 是交互式 CLI，本应用把 claude 当常驻子进程跑，没有终端给它。
-// 文件既是唯一真源，也不用为「改配置」重启整个应用；改完由用户重开会话生效
-// （MCP server 是会话启动时连接的，不会热加载）。
-//
-// 本包只碰这两份文件与自己的停用暂存文件，不认识 HTTP，也不判断目录是否授权
-// （由网关校验 cwd）。
+// Codex 0.180 的 app-server 与 CLI 都原生读取 config.toml；本包只做面向界面的
+// 读写、校验与探测，不碰网络。旧的 Claude 配置（<ClaudeHome>/.claude.json、
+// <cwd>/.mcp.json 与本应用自己的 mcp-disabled.json）在首次访问时一次性导入，
+// 旧文件不删除；导入记录写在 <DataDir>/mcp-migration.json，删掉迁移后的条目
+// 不会再次自动导入。
 
 package mcp
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,13 +28,14 @@ import (
 
 // 作用域。与界面的「用户级 / 项目级」一一对应。
 const (
-	// ScopeUser 是 $HOME/.claude.json 里的 mcpServers，对所有项目生效。
+	// ScopeUser 是 $CODEX_HOME/config.toml 里的 mcp_servers，对所有项目生效。
 	ScopeUser = "user"
-	// ScopeProject 是 <cwd>/.mcp.json 里的 mcpServers，只对该工作区生效。
+	// ScopeProject 是 <cwd>/.codex/config.toml 里的 mcp_servers，只对该工作区生效。
 	ScopeProject = "project"
 )
 
-// 传输类型。只写 command 而不写 type 时按 stdio 处理，与 claude 自己的默认一致。
+// 传输类型。Codex 只支持 stdio 与 streamable HTTP；旧配置里的 sse 在读取/校验时
+// 归一到 http。
 const (
 	TypeStdio = "stdio"
 	TypeSSE   = "sse"
@@ -46,11 +45,11 @@ const (
 var (
 	// ErrInvalidName 表示 server 名不合法（它会成为配置里的 key 与工具名前缀）。
 	ErrInvalidName = errors.New("非法的 MCP 服务名")
-	// ErrInvalidSpec 表示配置内容不完整（stdio 缺 command、远程缺 url）。
+	// ErrInvalidSpec 表示配置内容不完整或字段非法。
 	ErrInvalidSpec = errors.New("MCP 配置不完整")
 	// ErrNotFound 表示该作用域下没有这个 server。
 	ErrNotFound = errors.New("MCP 服务不存在")
-	// ErrDisabled 表示服务处于停用状态（已经摘出 claude 的配置）。
+	// ErrDisabled 表示服务处于停用状态（配置里 enabled = false）。
 	ErrDisabled = errors.New("MCP 服务已停用")
 	// ErrSymlink 表示目标文件或工作区内的某一层上级是符号链接。
 	ErrSymlink = errors.New("配置路径经过符号链接，拒绝读写")
@@ -58,39 +57,47 @@ var (
 	ErrBadScope = errors.New("未知的作用域")
 )
 
-// maxConfig 是配置文件大小上限。.claude.json 几十 KB 很正常，但别读进来一个 GB。
+// maxConfig 是配置文件大小上限。别读进来一个 GB。
 const maxConfig = 8 << 20
 
-// serversKey 是两份配置文件里存放 MCP server 的键名（claude 的约定）。
-const serversKey = "mcpServers"
+// OAuthConfig 是 Codex 原生 `[mcp_servers.<name>.oauth]` 客户端配置。
+type OAuthConfig struct {
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty"`
+	CallbackURL  string `json:"callback_url,omitempty"`
+}
 
 // Server 是界面上的一条 MCP 服务。
 //
-// Name/Scope/Type/Command/Args/URL/Env/Headers 对应配置文件里的字段；
-// Disabled/ConfigPath 只是展示信息，不写回文件。
-//
-// AlwaysLoad 对应 claude 配置里的 alwaysLoad：这条服务的工具**不进入延迟加载**，
-// 带着完整描述直接进工具表（等价于 API 的 defer_loading: false）。不写时 claude
-// 默认会把 MCP 工具藏到 ToolSearch 后面——模型只看到 `mcp__<名>__<工具>` 这串名字，
-// 看不到描述，于是「有个搜索工具」这件事只能靠提示词硬记（实测 2.1.325 的请求体里
-// 延迟名单是一行一个裸名字，连 builtin 的 WebSearch 也在里面）。
+// 字段名与 Codex config.toml 的 mcp_servers 表一致（API JSON 用 snake_case）。
+// Disabled/ConfigPath/Builtin 是展示信息，不直接写回配置文件。
 type Server struct {
-	Name       string            `json:"name"`
-	Scope      string            `json:"scope"`
-	Type       string            `json:"type"`
-	Command    string            `json:"command,omitempty"`
-	Args       []string          `json:"args,omitempty"`
-	URL        string            `json:"url,omitempty"`
-	Env        map[string]string `json:"env,omitempty"`
-	Headers    map[string]string `json:"headers,omitempty"`
-	AlwaysLoad bool              `json:"always_load,omitempty"`
-	Disabled   bool              `json:"disabled"`
-	ConfigPath string            `json:"config_path"`
-	// Builtin 表示这条服务由 codexui 自己注册、由启动流程维护（目前只有自动化任务的
-	// codexui）。它不是配置文件里的字段，也不由本包判定：网关列出结果时打标，
-	// 界面据此不给「删除」按钮，DELETE 接口也拒绝——删了下次启动照样被写回，
-	// 中间那段时间只是白丢掉工具。
+	Name              string            `json:"name"`
+	Scope             string            `json:"scope"`
+	Type              string            `json:"type"`
+	Command           string            `json:"command,omitempty"`
+	Args              []string          `json:"args,omitempty"`
+	URL               string            `json:"url,omitempty"`
+	Env               map[string]string `json:"env,omitempty"`
+	Headers           map[string]string `json:"headers,omitempty"`
+	EnvVars           []string          `json:"env_vars,omitempty"`
+	Cwd               string            `json:"cwd,omitempty"`
+	BearerTokenEnvVar string            `json:"bearer_token_env_var,omitempty"`
+	EnvHTTPHeaders    map[string]string `json:"env_http_headers,omitempty"`
+	EnabledTools      []string          `json:"enabled_tools,omitempty"`
+	DisabledTools     []string          `json:"disabled_tools,omitempty"`
+	StartupTimeoutSec *int              `json:"startup_timeout_sec,omitempty"`
+	ToolTimeoutSec    *int              `json:"tool_timeout_sec,omitempty"`
+	OAuth             *OAuthConfig      `json:"oauth,omitempty"`
+	OAuthResource     string            `json:"oauth_resource,omitempty"`
+	Disabled          bool              `json:"disabled"`
+	ConfigPath        string            `json:"config_path"`
+	// Builtin 表示这条服务由 codexui 自己注册、由启动流程维护。它不是配置文件里的
+	// 字段，也不由本包判定：网关列出结果时打标，界面据此不给「删除」按钮。
 	Builtin bool `json:"builtin,omitempty"`
+	// Extra 保留配置表里本包不认识的字段（例如手写的 tools / experimental），
+	// 编辑其它字段时不丢。不参与 JSON 输出。
+	Extra map[string]any `json:"-"`
 }
 
 // Payload 是 GET /api/mcp 的返回。
@@ -114,27 +121,38 @@ type ProbeResult struct {
 	Protocol      string `json:"protocol,omitempty"`
 }
 
-// Manager 指向用户级配置与停用暂存文件；项目级配置按 cwd 现算。
+// Manager 指向 Codex 用户级配置、迁移状态与旧 Claude 配置文件。
 type Manager struct {
 	userConfig string
-	disabled   string
-	// mu 串行化「读整份配置 → 改 → 写回」这一个动作。三个写入入口都是这个形状，
-	// 两个并发请求（两个标签页、连点两下）会各自读到同一份旧内容、后写的覆盖先写的，
-	// 表现为「删了一条，另一条还在」。读取不加锁：写是原子 rename，不会读到半份。
+	// migrationFile 记录一次性迁移是否已完成（用户级 + 按工作区）。
+	migrationFile string
+	// legacyClaudeConfig / legacyDisabled 只在迁移时读取，旧文件不删除。
+	legacyClaudeConfig string
+	legacyDisabled     string
+	// mu 串行化「读整份配置 → 改 → 写回」与迁移状态写入。
 	mu sync.Mutex
 }
 
-// New 构造管理器。userConfig 通常是 <CODEXUI_CLAUDE_HOME>/.claude.json；
-// disabledFile 是本应用自己的停用暂存（放在数据目录，不污染 claude 的配置）。
-func New(userConfig, disabledFile string) *Manager {
-	return &Manager{userConfig: userConfig, disabled: disabledFile}
+// New 构造管理器。
+//
+// userConfig 是 <CodexHome>/config.toml；migrationFile 是应用状态文件
+// （<DataDir>/mcp-migration.json）；legacyClaudeConfig 是旧
+// <ClaudeHome>/.claude.json；legacyDisabled 是旧 <DataDir>/mcp-disabled.json
+//（只读一次用于迁移）。
+func New(userConfig, migrationFile, legacyClaudeConfig, legacyDisabled string) *Manager {
+	return &Manager{
+		userConfig:         userConfig,
+		migrationFile:      migrationFile,
+		legacyClaudeConfig: legacyClaudeConfig,
+		legacyDisabled:     legacyDisabled,
+	}
 }
 
 // UserPath 返回用户级配置文件路径，供界面显示。
 func (m *Manager) UserPath() string { return m.userConfig }
 
-// projectPath 返回工作区里的 .mcp.json。
-func projectPath(cwd string) string { return filepath.Join(cwd, ".mcp.json") }
+// projectPath 返回工作区里的 Codex 项目配置。
+func projectPath(cwd string) string { return filepath.Join(cwd, ".codex", "config.toml") }
 
 // configFor 解析作用域 → 配置文件路径。
 func (m *Manager) configFor(scope, cwd string) (string, error) {
@@ -151,9 +169,7 @@ func (m *Manager) configFor(scope, cwd string) (string, error) {
 	}
 }
 
-// baseFor 返回「可以信任的起点」：用户级是本应用自己建的 claude HOME，
-// 项目级是被授权的工作区。只从这一层往下拒绝符号链接——工作区本身可能是软链
-// （授权就是这么授权的），把它也算进去会把正常工作区误杀。
+// baseFor 返回「可以信任的起点」：用户级是 CodexHome，项目级是被授权的工作区。
 func (m *Manager) baseFor(scope, cwd string) (string, error) {
 	switch scope {
 	case ScopeUser:
@@ -165,8 +181,7 @@ func (m *Manager) baseFor(scope, cwd string) (string, error) {
 	}
 }
 
-// nameRE 限制服务名：它会成为配置里的 key 与工具名前缀（mcp__<name>__<tool>），
-// 空格、斜杠、控制字符都会让 claude 侧的名字解析出问题。
+// nameRE 限制服务名：它会成为配置里的 key 与工具名前缀（mcp__<name>__<tool>）。
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // ValidName 报告服务名是否可以写进配置。
@@ -175,13 +190,19 @@ func ValidName(name string) bool { return nameRE.MatchString(name) }
 // envKeyRE 限制环境变量名：写进子进程环境时等号与空白会被拆错。
 var envKeyRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// Normalize 校验并补全一条配置：类型缺省按 stdio，stdio 必须有 command、
-// 远程必须有 http(s) URL，env 的键必须能写进子进程环境。
+// headerKeyRE 是 HTTP field-name（RFC 7230 token 字符集）。
+var headerKeyRE = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_` + "`" + `|~-]+$`)
+
+// Normalize 校验并补全一条配置。旧 sse 归一成 http；标准输入输出必须有 command、
+// 远程必须有 http(s) URL；高级字段（环境变量名、头名、超时、OAuth 回调）在这里校验。
 func Normalize(s Server) (Server, error) {
 	if !ValidName(s.Name) {
 		return Server{}, ErrInvalidName
 	}
 	s.Type = strings.ToLower(strings.TrimSpace(s.Type))
+	if s.Type == TypeSSE {
+		s.Type = TypeHTTP
+	}
 	if s.Type == "" {
 		s.Type = TypeStdio
 	}
@@ -194,7 +215,7 @@ func Normalize(s Server) (Server, error) {
 		s.URL = ""
 		s.Headers = nil
 		s.Args = cleanList(s.Args)
-	case TypeSSE, TypeHTTP:
+	case TypeHTTP:
 		s.URL = strings.TrimSpace(s.URL)
 		if !strings.HasPrefix(s.URL, "http://") && !strings.HasPrefix(s.URL, "https://") {
 			return Server{}, fmt.Errorf("%w: %s 需要 http(s) 地址", ErrInvalidSpec, s.Type)
@@ -205,15 +226,77 @@ func Normalize(s Server) (Server, error) {
 	default:
 		return Server{}, fmt.Errorf("%w: 未知类型 %q", ErrInvalidSpec, s.Type)
 	}
+	s.Cwd = strings.TrimSpace(s.Cwd)
+	s.BearerTokenEnvVar = strings.TrimSpace(s.BearerTokenEnvVar)
+	s.OAuthResource = strings.TrimSpace(s.OAuthResource)
+	s.EnvVars = cleanList(s.EnvVars)
+	s.EnabledTools = cleanList(s.EnabledTools)
+	s.DisabledTools = cleanList(s.DisabledTools)
 	for k := range s.Env {
 		if !envKeyRE.MatchString(k) {
 			return Server{}, fmt.Errorf("%w: 非法环境变量名 %q", ErrInvalidSpec, k)
 		}
 	}
+	for _, name := range s.EnvVars {
+		if !envKeyRE.MatchString(name) {
+			return Server{}, fmt.Errorf("%w: 非法环境变量名 %q", ErrInvalidSpec, name)
+		}
+	}
+	if s.BearerTokenEnvVar != "" && !envKeyRE.MatchString(s.BearerTokenEnvVar) {
+		return Server{}, fmt.Errorf("%w: 非法环境变量名 %q", ErrInvalidSpec, s.BearerTokenEnvVar)
+	}
+	for k := range s.Headers {
+		if !headerKeyRE.MatchString(k) {
+			return Server{}, fmt.Errorf("%w: 非法请求头名 %q", ErrInvalidSpec, k)
+		}
+	}
+	for k, v := range s.EnvHTTPHeaders {
+		if !headerKeyRE.MatchString(k) {
+			return Server{}, fmt.Errorf("%w: 非法请求头名 %q", ErrInvalidSpec, k)
+		}
+		if !envKeyRE.MatchString(v) {
+			return Server{}, fmt.Errorf("%w: 非法环境变量名 %q", ErrInvalidSpec, v)
+		}
+	}
+	for _, spec := range []struct {
+		name string
+		ptr  *int
+	}{
+		{"startup_timeout_sec", s.StartupTimeoutSec},
+		{"tool_timeout_sec", s.ToolTimeoutSec},
+	} {
+		if spec.ptr != nil {
+			if *spec.ptr < 0 {
+				return Server{}, fmt.Errorf("%w: %s 不能为负数", ErrInvalidSpec, spec.name)
+			}
+			v := *spec.ptr
+			if spec.name == "startup_timeout_sec" {
+				s.StartupTimeoutSec = &v
+			} else {
+				s.ToolTimeoutSec = &v
+			}
+		}
+	}
+	if s.OAuth != nil {
+		o := &OAuthConfig{
+			ClientID:     strings.TrimSpace(s.OAuth.ClientID),
+			ClientSecret: strings.TrimSpace(s.OAuth.ClientSecret),
+			CallbackURL:  strings.TrimSpace(s.OAuth.CallbackURL),
+		}
+		if o.CallbackURL != "" &&
+			!strings.HasPrefix(o.CallbackURL, "http://") && !strings.HasPrefix(o.CallbackURL, "https://") {
+			return Server{}, fmt.Errorf("%w: oauth.callback_url 需要 http(s) 地址", ErrInvalidSpec)
+		}
+		if o.ClientID == "" && o.ClientSecret == "" && o.CallbackURL == "" {
+			s.OAuth = nil
+		} else {
+			s.OAuth = o
+		}
+	}
 	return s, nil
 }
 
-// cleanList 去掉参数里的首尾空白与空项；顺序保持原样。
+// cleanList 去掉字符串列表里的首尾空白与空项；顺序保持原样。
 func cleanList(in []string) []string {
 	out := make([]string, 0, len(in))
 	for _, v := range in {
@@ -227,19 +310,13 @@ func cleanList(in []string) []string {
 	return out
 }
 
-// Spec 返回这条服务按 claude 配置格式序列化后的 JSON（不含 Name——那是 key）。
-//
-// 给「把一份配置整段内联给 `--mcp-config`」用（聊天模式只连内置搜索那一条，
-// 见 manager 的 ChatMCPConfig）：与写盘走同一个 marshalSpec，两处不会漂移。
+// Spec 返回这条服务的 JSON 形式（聊天模式内联 `--mcp-config` 用）。
 func (s Server) Spec() (json.RawMessage, error) {
 	return s.marshalSpec()
 }
 
-// InlineConfig 把 user 级配置里指定的几条服务编成 `--mcp-config` 要的内联 JSON：
-// `{"mcpServers":{...}}`。找不到的服务直接忽略（调用方已按「配置里真有才给」过滤）。
-//
-// 只认用户级（`ScopeUser`）——项目级 `.mcp.json` 是工作区里的文件，内联它等于
-// 把别人仓库里的命令带进所有会话。
+// InlineConfig 把 user 级配置里指定的几条服务编成内联 JSON：
+// `{"mcpServers":{...}}`。只认用户级，找不到的服务忽略。
 func InlineConfig(servers []Server, names ...string) (string, error) {
 	want := make(map[string]bool, len(names))
 	for _, n := range names {
@@ -266,8 +343,7 @@ func InlineConfig(servers []Server, names ...string) (string, error) {
 	return string(b), nil
 }
 
-// marshalSpec 按 claude 认得的形状序列化：stdio 不写 type（那是默认值），
-// 远程才写 type。多写一个 "type":"stdio" 也能被接受，但和人手写的配置就不像了。
+// marshalSpec 按聊天模式/旧内联 JSON 认得的形状序列化。
 func (s Server) marshalSpec() (json.RawMessage, error) {
 	out := map[string]any{}
 	if s.Type != "" && s.Type != TypeStdio {
@@ -288,108 +364,40 @@ func (s Server) marshalSpec() (json.RawMessage, error) {
 	if len(s.Headers) > 0 {
 		out["headers"] = s.Headers
 	}
-	// 只在为 true 时写：false 是 claude 的默认语义，写进配置反而会让人以为
-	// 它比人手写的那份多点什么。配置键是 camelCase（claude 侧的名字）。
-	if s.AlwaysLoad {
-		out["alwaysLoad"] = true
+	if len(s.EnvVars) > 0 {
+		out["env_vars"] = s.EnvVars
+	}
+	if s.Cwd != "" {
+		out["cwd"] = s.Cwd
+	}
+	if s.BearerTokenEnvVar != "" {
+		out["bearer_token_env_var"] = s.BearerTokenEnvVar
+	}
+	if len(s.EnvHTTPHeaders) > 0 {
+		out["env_http_headers"] = s.EnvHTTPHeaders
+	}
+	if len(s.EnabledTools) > 0 {
+		out["enabled_tools"] = s.EnabledTools
+	}
+	if len(s.DisabledTools) > 0 {
+		out["disabled_tools"] = s.DisabledTools
+	}
+	if s.StartupTimeoutSec != nil {
+		out["startup_timeout_sec"] = *s.StartupTimeoutSec
+	}
+	if s.ToolTimeoutSec != nil {
+		out["tool_timeout_sec"] = *s.ToolTimeoutSec
+	}
+	if s.OAuth != nil {
+		out["oauth"] = s.OAuth
+	}
+	if s.OAuthResource != "" {
+		out["oauth_resource"] = s.OAuthResource
 	}
 	return json.Marshal(out)
 }
 
-// parseSpec 把配置里的原始 JSON 读成 Server（不含 Name/Scope）。
-func parseSpec(name, scope, path string, raw json.RawMessage) Server {
-	var spec struct {
-		Type       string            `json:"type"`
-		Transport  string            `json:"transport"`
-		Command    string            `json:"command"`
-		Args       []string          `json:"args"`
-		URL        string            `json:"url"`
-		Env        map[string]string `json:"env"`
-		Headers    map[string]string `json:"headers"`
-		AlwaysLoad bool              `json:"alwaysLoad"`
-	}
-	_ = json.Unmarshal(raw, &spec)
-	typ := strings.ToLower(strings.TrimSpace(spec.Type))
-	if typ == "" {
-		// 早期配置用 transport 字段，claude 两种都认。
-		typ = strings.ToLower(strings.TrimSpace(spec.Transport))
-	}
-	if typ == "" {
-		if spec.URL != "" {
-			typ = TypeHTTP
-		} else {
-			typ = TypeStdio
-		}
-	}
-	return Server{
-		Name:       name,
-		Scope:      scope,
-		Type:       typ,
-		Command:    spec.Command,
-		Args:       spec.Args,
-		URL:        spec.URL,
-		Env:        spec.Env,
-		Headers:    spec.Headers,
-		AlwaysLoad: spec.AlwaysLoad,
-		ConfigPath: path,
-	}
-}
-
-// readTop 读取整个 JSON 对象的顶层键值，**保留原始字节**。
-//
-// 关键点：.claude.json 里还有 projects / 计数 / 迁移标记，我们只碰 mcpServers。
-// 用 map[string]json.RawMessage 而不是 map[string]any，避免数字被 float64 改写、
-// 未知结构被重新排版——那等于把 claude 自己的状态文件改成另一份东西。
-//
-// base 是这份配置**应该**待着的目录（用户级是 claude HOME，项目级是工作区）：
-// 读取前走一遍 ensureWritable 的软链检查。写入侧早就挡住了 `.mcp.json -> /某处`，
-// **读取侧原来没有**——工作区里一个指向工作区外的 `.mcp.json` 软链，就能把别人项目
-// 的配置（连同 env / headers 里的密钥）显示在 MCP 面板上。
-func readTop(path, base string) (map[string]json.RawMessage, error) {
-	if err := ensureWritable(base, path); err != nil {
-		return nil, err
-	}
-	top := map[string]json.RawMessage{}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return top, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("mcp: 读取配置: %w", err)
-	}
-	if len(b) > maxConfig {
-		return nil, fmt.Errorf("mcp: %s 超过 %d 字节，拒绝读取", path, maxConfig)
-	}
-	if len(bytes.TrimSpace(b)) == 0 {
-		return top, nil
-	}
-	if err := json.Unmarshal(b, &top); err != nil {
-		return nil, fmt.Errorf("mcp: %s 不是合法的 JSON: %w", path, err)
-	}
-	return top, nil
-}
-
-// serversOf 从顶层对象里取出 mcpServers，缺失时返回空表。
-func serversOf(top map[string]json.RawMessage) (map[string]json.RawMessage, error) {
-	servers := map[string]json.RawMessage{}
-	raw, ok := top[serversKey]
-	if !ok {
-		return servers, nil
-	}
-	if trimmed := bytes.TrimSpace(raw); len(trimmed) == 0 || string(trimmed) == "null" {
-		return servers, nil
-	}
-	if err := json.Unmarshal(raw, &servers); err != nil {
-		return nil, fmt.Errorf("mcp: %s 不是合法对象: %w", serversKey, err)
-	}
-	return servers, nil
-}
-
 // ensureWritable 从 base 起逐层拒绝符号链接，并保证目标父目录存在。
-//
-// 只 Lstat 叶子不够：临时文件建在父目录里、rename 覆盖的也是父目录里的名字，
-// 中间任何一层软链都会把写操作带到受管目录之外（工作区里一个
-// `.claude.json -> /某处` 或 `.mcp.json -> /某处` 就够）。
 func ensureWritable(base, target string) error {
 	if base == "" {
 		base = filepath.Dir(target)
@@ -402,16 +410,13 @@ func ensureWritable(base, target string) error {
 	if rel == "." {
 		return nil
 	}
-	// 顺序很重要：**先走软链检查、再建目录**。反过来的话，工作区里一个
-	// `sub -> /某处` 会在我们「检查并拒绝」之前就先被 MkdirAll 跟随，把目录
-	// 建到受管范围外面——写入虽然被拒，副作用已经发生了。
+	// 顺序很重要：**先走软链检查、再建目录**，避免在拒绝之前跟随软链在受管范围外建目录。
 	cur := filepath.Clean(base)
 	missing := false
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		cur = filepath.Join(cur, part)
 		fi, err := os.Lstat(cur)
 		if errors.Is(err, os.ErrNotExist) {
-			// 这一层还没建：后面的层必然也没有，MkdirAll 不会再跟随任何软链。
 			missing = true
 			break
 		}
@@ -430,26 +435,42 @@ func ensureWritable(base, target string) error {
 	return nil
 }
 
-// writeJSONFile 原子写回一个 JSON 文件。
-//
-// claude 会在新建会话时随时读这份配置，写到一半被读到就是「配置损坏」——
-// rename 保证不会读到半截，fsync 保证掉电后新内容还在，两者都由 atomicfile 做。
-//
-// defaultMode 只在目标文件**不存在**时生效：配置文件可能是仓库文件
-// （项目级 .mcp.json）或用户特意 chmod 过的，沿用现有权限比覆盖它更合适。
-func writeJSONFile(path string, v any, defaultMode os.FileMode) error {
-	if err := atomicfile.WriteJSON(path, v, atomicfile.Options{
-		KeepPerm: true,
-		Perm:     defaultMode,
-		Prefix:   ".mcp-",
-	}); err != nil {
-		return fmt.Errorf("mcp: %w", err)
+// ensureReadable 与 ensureWritable 同样逐层拒绝符号链接，但不创建任何目录。
+// 读取项目配置时要避免「看一眼列表就把 .codex 建出来」。
+func ensureReadable(base, target string) error {
+	if base == "" {
+		base = filepath.Dir(target)
+	}
+	clean := filepath.Clean(target)
+	rel, err := filepath.Rel(filepath.Clean(base), clean)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%w: 目标不在受管目录内", ErrSymlink)
+	}
+	if rel == "." {
+		return nil
+	}
+	cur := filepath.Clean(base)
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("mcp: 检查路径: %w", err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return ErrSymlink
+		}
+	}
+	if fi, err := os.Lstat(clean); err == nil && !fi.Mode().IsRegular() {
+		return fmt.Errorf("mcp: %s 不是普通文件", clean)
 	}
 	return nil
 }
 
-// writeConfig 把「顶层对象」整体写回某个配置文件。
-func (m *Manager) writeConfig(scope, cwd string, top map[string]json.RawMessage) error {
+// writeTOMLDoc 把文档里的 mcp_servers 写回文件，只替换 mcp_servers 区间。
+func (m *Manager) writeTOMLDoc(scope, cwd string, doc *tomlMCPDoc) error {
 	path, err := m.configFor(scope, cwd)
 	if err != nil {
 		return err
@@ -461,16 +482,25 @@ func (m *Manager) writeConfig(scope, cwd string, top map[string]json.RawMessage)
 	if err := ensureWritable(base, path); err != nil {
 		return err
 	}
-	// 项目级配置是仓库文件（可能入库），权限跟着普通文件；用户级是 claude 的
-	// 状态文件，只有本人可读。
-	mode := os.FileMode(0o644)
+	// 用户级配置里常有密钥，固定 0600；项目级是仓库文件（可能入库），沿用现有权限
+	// 或 0644。
+	opts := atomicfile.Options{Prefix: ".mcp-"}
 	if scope == ScopeUser {
-		mode = 0o600
+		opts.Perm = 0o600
+	} else {
+		opts.KeepPerm = true
+		opts.Perm = 0o644
 	}
-	return writeJSONFile(path, top, mode)
+	out := spliceMCPBlock(doc.content, doc.spans, doc.servers)
+	if err := atomicfile.Write(path, out, opts); err != nil {
+		return fmt.Errorf("mcp: %w", err)
+	}
+	doc.content = out
+	doc.spans = nil
+	return nil
 }
 
-// readScope 读出某个作用域下所有 server（按名字排序）。
+// readScope 读出某个作用域下所有 server（含停用的，通过 Server.Disabled 标记）。
 func (m *Manager) readScope(scope, cwd string) (map[string]Server, error) {
 	path, err := m.configFor(scope, cwd)
 	if err != nil {
@@ -480,23 +510,23 @@ func (m *Manager) readScope(scope, cwd string) (map[string]Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	top, err := readTop(path, base)
+	doc, err := loadTOMLDoc(path, base)
 	if err != nil {
 		return nil, err
 	}
-	raws, err := serversOf(top)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]Server, len(raws))
-	for name, raw := range raws {
-		out[name] = parseSpec(name, scope, path, raw)
+	out := make(map[string]Server, len(doc.servers))
+	for name, entry := range doc.servers {
+		srv, err := parseTOMLServer(name, scope, path, entry)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = srv
 	}
 	return out, nil
 }
 
-// update 在指定作用域里改写 mcpServers（mutate 拿到当前表，就地修改）。
-func (m *Manager) update(scope, cwd string, mutate func(map[string]json.RawMessage) error) error {
+// update 在指定作用域里改写 mcp_servers（调用方持锁；mutate 拿到当前通用 map）。
+func (m *Manager) update(scope, cwd string, mutate func(map[string]map[string]any) error) error {
 	path, err := m.configFor(scope, cwd)
 	if err != nil {
 		return err
@@ -505,81 +535,41 @@ func (m *Manager) update(scope, cwd string, mutate func(map[string]json.RawMessa
 	if err != nil {
 		return err
 	}
-	top, err := readTop(path, base)
+	doc, err := loadTOMLDoc(path, base)
 	if err != nil {
 		return err
 	}
-	raws, err := serversOf(top)
-	if err != nil {
+	if err := mutate(doc.servers); err != nil {
 		return err
 	}
-	if err := mutate(raws); err != nil {
-		return err
-	}
-	encoded, err := json.Marshal(raws)
-	if err != nil {
-		return fmt.Errorf("mcp: 序列化 mcpServers: %w", err)
-	}
-	top[serversKey] = encoded
-	return m.writeConfig(scope, cwd, top)
+	return m.writeTOMLDoc(scope, cwd, doc)
 }
 
-// List 列出用户级与项目级的服务，并把「已停用」的补回来（标记 Disabled）。
+// List 列出用户级与项目级的服务（含 enabled=false 的停用项）。
 func (m *Manager) List(cwd string) (Payload, error) {
 	out := Payload{User: []Server{}, Project: []Server{}, UserPath: m.userConfig}
+	if err := m.ensureUserMigrated(); err != nil {
+		return out, err
+	}
+	if cwd != "" {
+		if err := m.EnsureProject(cwd); err != nil {
+			return out, err
+		}
+	}
 	user, err := m.readScope(ScopeUser, "")
 	if err != nil {
 		return out, err
 	}
 	out.User = sortedServers(user)
-	project := map[string]Server{}
 	if cwd != "" {
 		out.ProjectRoot = cwd
 		out.ProjectPath = projectPath(cwd)
-		project, err = m.readScope(ScopeProject, cwd)
+		project, err := m.readScope(ScopeProject, cwd)
 		if err != nil {
 			return out, err
 		}
 		out.Project = sortedServers(project)
 	}
-	// 停用的服务不在配置里，界面仍然要能看到并「启用」它们。
-	stash, err := m.readStash()
-	if err != nil {
-		return out, err
-	}
-	for _, e := range stash.Servers {
-		if !ValidName(e.Name) {
-			continue
-		}
-		srv := parseSpec(e.Name, e.Scope, "", e.Spec)
-		srv.Disabled = true
-		switch e.Scope {
-		case ScopeUser:
-			// 配置里已经有同名时以配置为准：唯一会同时存在两处的场景是「启用」
-			// 写配置成功、清暂存失败，那时列表里出现两条同名只会让人更糊涂。
-			if _, ok := user[e.Name]; ok {
-				continue
-			}
-			srv.ConfigPath = m.userConfig
-			out.User = append(out.User, srv)
-		case ScopeProject:
-			if cwd == "" {
-				continue
-			}
-			// 停用暂存按工作区记账：A 里摘出来的那条不该在 B 的列表里冒出来，
-			// 否则在 B 点「启用」会把 A 的命令写进 B 的 .mcp.json。
-			if !stashBelongs(e, cwd) {
-				continue
-			}
-			if _, ok := project[e.Name]; ok {
-				continue
-			}
-			srv.ConfigPath = projectPath(cwd)
-			out.Project = append(out.Project, srv)
-		}
-	}
-	sortServers(out.User)
-	sortServers(out.Project)
 	return out, nil
 }
 
@@ -588,6 +578,18 @@ func (m *Manager) Find(cwd, scope, name string) (Server, error) {
 	if !ValidName(name) {
 		return Server{}, ErrInvalidName
 	}
+	switch scope {
+	case ScopeUser:
+		if err := m.ensureUserMigrated(); err != nil {
+			return Server{}, err
+		}
+	case ScopeProject:
+		if err := m.EnsureProject(cwd); err != nil {
+			return Server{}, err
+		}
+	default:
+		return Server{}, fmt.Errorf("%w: %q", ErrBadScope, scope)
+	}
 	servers, err := m.readScope(scope, cwd)
 	if err != nil {
 		return Server{}, err
@@ -595,19 +597,11 @@ func (m *Manager) Find(cwd, scope, name string) (Server, error) {
 	if srv, ok := servers[name]; ok {
 		return srv, nil
 	}
-	stash, err := m.readStash()
-	if err != nil {
-		return Server{}, err
-	}
-	if i := m.findStash(stash, scope, cwd, name); i >= 0 {
-		srv := parseSpec(name, scope, "", stash.Servers[i].Spec)
-		srv.Disabled = true
-		return srv, nil
-	}
 	return Server{}, ErrNotFound
 }
 
-// Save 新增或覆盖一条服务。停用中的服务只改暂存内容，不会被顺手启用。
+// Save 新增或覆盖一条服务。停用状态按输入里的 Disabled 写 enabled=false 或清除；
+// 已有表里不认识的字段会保留。
 func (m *Manager) Save(cwd string, in Server) (Server, error) {
 	srv, err := Normalize(in)
 	if err != nil {
@@ -620,242 +614,418 @@ func (m *Manager) Save(cwd string, in Server) (Server, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	spec, err := srv.marshalSpec()
-	if err != nil {
-		return Server{}, fmt.Errorf("mcp: 序列化配置: %w", err)
-	}
-
-	stash, err := m.readStash()
-	if err != nil {
-		return Server{}, err
-	}
-	if i := m.findStash(stash, srv.Scope, cwd, srv.Name); i >= 0 {
-		// 停用中的服务：改的是暂存副本，用户点「启用」时才回到配置里。
-		stash.Servers[i].Spec = spec
-		// 旧版本写下的暂存条目没有 cwd，这次编辑就把它绑到当前工作区。
-		if srv.Scope == ScopeProject {
-			stash.Servers[i].Cwd = cwd
-		}
-		if err := m.writeStash(stash); err != nil {
+	if srv.Scope == ScopeUser {
+		if err := m.ensureUserMigratedLocked(); err != nil {
 			return Server{}, err
 		}
-		saved := srv
-		saved.Disabled = true
-		return saved, nil
-	}
-
-	if err := m.update(srv.Scope, cwd, func(raws map[string]json.RawMessage) error {
-		raws[srv.Name] = spec
-		return nil
-	}); err != nil {
-		return Server{}, err
+	} else {
+		if err := m.ensureProjectMigratedLocked(cwd); err != nil {
+			return Server{}, err
+		}
 	}
 	path, err := m.configFor(srv.Scope, cwd)
-	if err == nil {
-		srv.ConfigPath = path
+	if err != nil {
+		return Server{}, err
 	}
+	base, err := m.baseFor(srv.Scope, cwd)
+	if err != nil {
+		return Server{}, err
+	}
+	doc, err := loadTOMLDoc(path, base)
+	if err != nil {
+		return Server{}, err
+	}
+	doc.servers[srv.Name] = applyServerToMap(doc.servers[srv.Name], srv)
+	if err := m.writeTOMLDoc(srv.Scope, cwd, doc); err != nil {
+		return Server{}, err
+	}
+	srv.ConfigPath = path
 	return srv, nil
 }
 
-// Delete 从配置里删掉一条服务；停用暂存里的同名条目一并删掉。
+// Delete 从配置里删掉一条服务。
 func (m *Manager) Delete(cwd, scope, name string) error {
 	if !ValidName(name) {
 		return ErrInvalidName
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	servers, err := m.readScope(scope, cwd)
+	if scope == ScopeUser {
+		if err := m.ensureUserMigratedLocked(); err != nil {
+			return err
+		}
+	} else if scope == ScopeProject {
+		if err := m.ensureProjectMigratedLocked(cwd); err != nil {
+			return err
+		}
+	} else {
+		return fmt.Errorf("%w: %q", ErrBadScope, scope)
+	}
+	path, err := m.configFor(scope, cwd)
 	if err != nil {
 		return err
 	}
-	_, inConfig := servers[name]
-	stash, err := m.readStash()
+	base, err := m.baseFor(scope, cwd)
 	if err != nil {
 		return err
 	}
-	idx := m.findStash(stash, scope, cwd, name)
-	if !inConfig && idx < 0 {
+	doc, err := loadTOMLDoc(path, base)
+	if err != nil {
+		return err
+	}
+	if _, ok := doc.servers[name]; !ok {
 		return ErrNotFound
 	}
-	if inConfig {
-		if err := m.update(scope, cwd, func(raws map[string]json.RawMessage) error {
-			delete(raws, name)
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	if idx >= 0 {
-		stash.Servers = append(stash.Servers[:idx], stash.Servers[idx+1:]...)
-		if err := m.writeStash(stash); err != nil {
-			return err
-		}
-	}
-	return nil
+	delete(doc.servers, name)
+	return m.writeTOMLDoc(scope, cwd, doc)
 }
 
-// SetEnabled 停用 / 启用一条服务。
-//
-// 停用 = 把整条配置从 claude 的配置里摘出来、存进本应用自己的暂存文件；启用 = 原样写回。
-// 为什么不用 claude 的 disabledMcpjsonServers：那个只对项目级 .mcp.json 生效，
-// 用户级没有对应的官方开关，两种作用域用同一个语义才不会一半能停一半不能。
-// 代价：停用期间外部工具（`claude mcp list`）看不到这条配置，界面上会明说。
+// SetEnabled 停用 / 启用一条服务（Codex 原生 enabled 字段）。
 func (m *Manager) SetEnabled(cwd, scope, name string, enabled bool) error {
 	if !ValidName(name) {
 		return ErrInvalidName
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	stash, err := m.readStash()
-	if err != nil {
-		return err
-	}
-	if enabled {
-		idx := m.findStash(stash, scope, cwd, name)
-		if idx < 0 {
-			return ErrNotFound
-		}
-		entry := stash.Servers[idx]
-		if err := m.update(scope, cwd, func(raws map[string]json.RawMessage) error {
-			raws[name] = entry.Spec
-			return nil
-		}); err != nil {
+	if scope == ScopeUser {
+		if err := m.ensureUserMigratedLocked(); err != nil {
 			return err
 		}
-		stash.Servers = append(stash.Servers[:idx], stash.Servers[idx+1:]...)
-		return m.writeStash(stash)
+	} else if scope == ScopeProject {
+		if err := m.ensureProjectMigratedLocked(cwd); err != nil {
+			return err
+		}
+	} else {
+		return fmt.Errorf("%w: %q", ErrBadScope, scope)
 	}
-
-	servers, err := m.readScope(scope, cwd)
+	path, err := m.configFor(scope, cwd)
 	if err != nil {
 		return err
 	}
-	srv, ok := servers[name]
+	base, err := m.baseFor(scope, cwd)
+	if err != nil {
+		return err
+	}
+	doc, err := loadTOMLDoc(path, base)
+	if err != nil {
+		return err
+	}
+	entry, ok := doc.servers[name]
 	if !ok {
 		return ErrNotFound
 	}
-	spec, err := srv.marshalSpec()
-	if err != nil {
-		return fmt.Errorf("mcp: 序列化配置: %w", err)
-	}
-	if err := m.update(scope, cwd, func(raws map[string]json.RawMessage) error {
-		delete(raws, name)
-		return nil
-	}); err != nil {
-		return err
-	}
-	return m.upsertStash(stash, stashEntry{Scope: scope, Cwd: stashCwd(scope, cwd), Name: name, Spec: spec})
-}
-
-// ---- 停用暂存 ----
-
-// stashEntry 是「停用期间被摘出 claude 配置」的一条服务。
-//
-// Cwd 是项目级条目的归属工作区，用户级为空。早期版本只有 scope+name，
-// 多工作区下会串味：在 A 停用的条目出现在 B 的列表里，在 B 点「启用」
-// 就把 A 的命令写进了 B/.mcp.json，而 A 的那条再也回不来。
-type stashEntry struct {
-	Scope string `json:"scope"`
-	// Cwd 只对项目级有意义；旧条目没有这个字段，按「处处匹配」读（见 stashBelongs）。
-	Cwd  string          `json:"cwd,omitempty"`
-	Name string          `json:"name"`
-	Spec json.RawMessage `json:"spec"`
-}
-
-// stashCwd 给项目级条目记归属工作区；用户级对所有项目生效，没有归属。
-func stashCwd(scope, cwd string) string {
-	if scope == ScopeProject {
-		return cwd
-	}
-	return ""
-}
-
-// stashBelongs 报告一条暂存条目是否属于这个工作区。
-//
-// 旧版本写的项目级条目没有 Cwd：升级后不能让它们凭空从界面上消失，
-// 所以仍然按旧行为在任意工作区列出；下一次编辑/启用会把它绑到一个具体工作区。
-func stashBelongs(e stashEntry, cwd string) bool {
-	return e.Scope != ScopeProject || e.Cwd == "" || e.Cwd == cwd
-}
-
-type stashFile struct {
-	Servers []stashEntry `json:"servers"`
-}
-
-func (m *Manager) readStash() (stashFile, error) {
-	var out stashFile
-	if m.disabled == "" {
-		return out, nil
-	}
-	b, err := os.ReadFile(m.disabled)
-	if errors.Is(err, os.ErrNotExist) {
-		return out, nil
-	}
-	if err != nil {
-		return out, fmt.Errorf("mcp: 读取停用暂存: %w", err)
-	}
-	if len(bytes.TrimSpace(b)) == 0 {
-		return out, nil
-	}
-	if err := json.Unmarshal(b, &out); err != nil {
-		// 暂存文件坏了不能让整个设置页打不开：丢弃内容，下次写入时重建。
-		return stashFile{}, nil
-	}
-	return out, nil
-}
-
-func (m *Manager) writeStash(s stashFile) error {
-	if m.disabled == "" {
-		return errors.New("mcp: 未配置停用暂存文件")
-	}
-	sort.Slice(s.Servers, func(i, j int) bool {
-		a, b := s.Servers[i], s.Servers[j]
-		if a.Scope != b.Scope {
-			return a.Scope < b.Scope
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		// 同名服务可以在多个工作区各停用一份，cwd 是第三排序键（也是去重边界）。
-		return a.Cwd < b.Cwd
-	})
-	if s.Servers == nil {
-		s.Servers = []stashEntry{}
-	}
-	// 暂存文件是本应用自己的数据文件：同样逐层拒绝软链、原子替换。
-	if err := ensureWritable(filepath.Dir(m.disabled), m.disabled); err != nil {
-		return err
-	}
-	return writeJSONFile(m.disabled, s, 0o600)
-}
-
-func (m *Manager) upsertStash(s stashFile, e stashEntry) error {
-	if i := m.findStash(s, e.Scope, e.Cwd, e.Name); i >= 0 {
-		s.Servers[i] = e
+	if enabled {
+		delete(entry, "enabled")
 	} else {
-		s.Servers = append(s.Servers, e)
+		entry["enabled"] = false
 	}
-	return m.writeStash(s)
+	doc.servers[name] = entry
+	return m.writeTOMLDoc(scope, cwd, doc)
 }
 
-// findStash 找一条同作用域同名的暂存条目。
+// EnsureProject 触发某个工作区的一次性项目级旧配置导入。
 //
-// 项目级优先精确命中当前工作区的那条，其次才是旧版本留下、没有归属的条目
-// （两个工作区各停用一份同名服务是正常场景，挑错就等于删了别人那条）。
-func (m *Manager) findStash(s stashFile, scope, cwd, name string) int {
-	legacy := -1
-	for i, e := range s.Servers {
-		if e.Scope != scope || e.Name != name {
+// 除了 MCP 面板访问，装配层还会在会话创建/恢复前调用它：用户可能从来不打开
+// MCP 设置页，但工作区里已有的 .mcp.json 仍应在首次会话前迁进
+// .codex/config.toml。失败对调用方是非致命的。
+func (m *Manager) EnsureProject(cwd string) error {
+	if strings.TrimSpace(cwd) == "" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.ensureProjectMigratedLocked(cwd)
+}
+
+// ---- 旧 Claude 配置一次性迁移 ----
+
+type migrationState struct {
+	User     bool            `json:"user_imported"`
+	Projects map[string]bool `json:"projects,omitempty"`
+}
+
+func (m *Manager) readMigrationState() (migrationState, error) {
+	var st migrationState
+	if m.migrationFile == "" {
+		return st, nil
+	}
+	b, err := os.ReadFile(m.migrationFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	}
+	if err != nil {
+		return st, fmt.Errorf("mcp: 读取迁移状态: %w", err)
+	}
+	if len(strings.TrimSpace(string(b))) == 0 {
+		return st, nil
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		// 状态文件坏了不能让设置页打不开；当作没迁移过，原有 Codex 条目仍优先。
+		return migrationState{}, nil
+	}
+	if st.Projects == nil {
+		st.Projects = map[string]bool{}
+	}
+	return st, nil
+}
+
+func (m *Manager) writeMigrationState(st migrationState) error {
+	if m.migrationFile == "" {
+		return nil
+	}
+	if err := ensureWritable(filepath.Dir(m.migrationFile), m.migrationFile); err != nil {
+		return err
+	}
+	if err := atomicfile.WriteJSON(m.migrationFile, st, atomicfile.Options{
+		Perm:   0o600,
+		Prefix: ".mcp-",
+	}); err != nil {
+		return fmt.Errorf("mcp: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) ensureUserMigrated() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.ensureUserMigratedLocked()
+}
+
+func (m *Manager) ensureUserMigratedLocked() error {
+	if m.userConfig == "" {
+		return nil
+	}
+	st, err := m.readMigrationState()
+	if err != nil {
+		return err
+	}
+	if st.User {
+		return nil
+	}
+	candidates := map[string]Server{}
+	if m.legacyClaudeConfig != "" {
+		for name, raw := range readLegacyClaudeServers(m.legacyClaudeConfig, filepath.Dir(m.legacyClaudeConfig)) {
+			if !ValidName(name) {
+				continue
+			}
+			srv, err := parseLegacyServer(name, ScopeUser, "", raw)
+			if err != nil {
+				continue
+			}
+			candidates[name] = srv
+		}
+	}
+	for _, e := range m.readLegacyStash() {
+		if e.Scope != ScopeUser || !ValidName(e.Name) {
 			continue
 		}
-		if scope != ScopeProject || e.Cwd == cwd {
-			return i
+		if _, exists := candidates[e.Name]; exists {
+			continue
 		}
-		if e.Cwd == "" && legacy < 0 {
-			legacy = i
+		srv, err := parseLegacyServer(e.Name, ScopeUser, "", e.Spec)
+		if err != nil {
+			continue
+		}
+		srv.Disabled = true
+		candidates[e.Name] = srv
+	}
+	imported, err := m.importCandidates(ScopeUser, "", candidates)
+	if err != nil {
+		return err
+	}
+	_ = imported
+	st.User = true
+	return m.writeMigrationState(st)
+}
+
+func (m *Manager) ensureProjectMigratedLocked(cwd string) error {
+	if strings.TrimSpace(cwd) == "" {
+		return nil
+	}
+	key := filepath.Clean(cwd)
+	st, err := m.readMigrationState()
+	if err != nil {
+		return err
+	}
+	if st.Projects[key] {
+		return nil
+	}
+	candidates := map[string]Server{}
+	for name, raw := range readLegacyClaudeServers(filepath.Join(cwd, ".mcp.json"), cwd) {
+		if !ValidName(name) {
+			continue
+		}
+		srv, err := parseLegacyServer(name, ScopeProject, "", raw)
+		if err != nil {
+			continue
+		}
+		candidates[name] = srv
+	}
+	for _, e := range m.readLegacyStash() {
+		if e.Scope != ScopeProject || !ValidName(e.Name) {
+			continue
+		}
+		if e.Cwd != "" && filepath.Clean(e.Cwd) != key {
+			continue
+		}
+		if _, exists := candidates[e.Name]; exists {
+			continue
+		}
+		srv, err := parseLegacyServer(e.Name, ScopeProject, "", e.Spec)
+		if err != nil {
+			continue
+		}
+		srv.Disabled = true
+		candidates[e.Name] = srv
+	}
+	if _, err := m.importCandidates(ScopeProject, cwd, candidates); err != nil {
+		return err
+	}
+	if st.Projects == nil {
+		st.Projects = map[string]bool{}
+	}
+	st.Projects[key] = true
+	return m.writeMigrationState(st)
+}
+
+// importCandidates 把旧配置条目写进 Codex 配置；Codex 里已有的同名条目优先。
+func (m *Manager) importCandidates(scope, cwd string, candidates map[string]Server) (int, error) {
+	if len(candidates) == 0 {
+		return 0, nil
+	}
+	path, err := m.configFor(scope, cwd)
+	if err != nil {
+		return 0, err
+	}
+	base, err := m.baseFor(scope, cwd)
+	if err != nil {
+		return 0, err
+	}
+	doc, err := loadTOMLDoc(path, base)
+	if err != nil {
+		return 0, err
+	}
+	names := make([]string, 0, len(candidates))
+	for name := range candidates {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	imported := 0
+	for _, name := range names {
+		if _, exists := doc.servers[name]; exists {
+			continue
+		}
+		srv := candidates[name]
+		doc.servers[name] = applyServerToMap(nil, srv)
+		imported++
+	}
+	if imported == 0 {
+		return 0, nil
+	}
+	if err := m.writeTOMLDoc(scope, cwd, doc); err != nil {
+		return 0, err
+	}
+	return imported, nil
+}
+
+// readLegacyClaudeServers 读取旧 Claude JSON 的 mcpServers；缺失/损坏/软链都按空处理
+//（迁移是尽力而为，不能因为旧文件坏掉把 MCP 页面整个打不开）。
+func readLegacyClaudeServers(path, base string) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	if path == "" {
+		return out
+	}
+	if err := ensureReadable(base, path); err != nil {
+		return out
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > maxConfig || len(strings.TrimSpace(string(b))) == 0 {
+		return out
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(b, &top); err != nil {
+		return out
+	}
+	raw, ok := top["mcpServers"]
+	if !ok {
+		return out
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return map[string]json.RawMessage{}
+	}
+	return out
+}
+
+func parseLegacyServer(name, scope, path string, raw json.RawMessage) (Server, error) {
+	var spec struct {
+		Type      string            `json:"type"`
+		Transport string            `json:"transport"`
+		Command   string            `json:"command"`
+		Args      []string          `json:"args"`
+		URL       string            `json:"url"`
+		Env       map[string]string `json:"env"`
+		Headers   map[string]string `json:"headers"`
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return Server{}, fmt.Errorf("mcp: 解析旧配置: %w", err)
+	}
+	typ := strings.ToLower(strings.TrimSpace(spec.Type))
+	if typ == "" {
+		typ = strings.ToLower(strings.TrimSpace(spec.Transport))
+	}
+	if typ == "" {
+		if spec.URL != "" {
+			typ = TypeHTTP
+		} else {
+			typ = TypeStdio
 		}
 	}
-	return legacy
+	if typ == TypeSSE {
+		typ = TypeHTTP
+	}
+	srv, err := Normalize(Server{
+		Name:       name,
+		Scope:      scope,
+		Type:       typ,
+		Command:    spec.Command,
+		Args:       spec.Args,
+		URL:        spec.URL,
+		Env:        spec.Env,
+		Headers:    spec.Headers,
+		ConfigPath: path,
+	})
+	if err != nil {
+		return Server{}, err
+	}
+	return srv, nil
+}
+
+// 旧的停用暂存结构只保留读取用途。
+type legacyStashEntry struct {
+	Scope string          `json:"scope"`
+	Cwd   string          `json:"cwd,omitempty"`
+	Name  string          `json:"name"`
+	Spec  json.RawMessage `json:"spec"`
+}
+
+type legacyStashFile struct {
+	Servers []legacyStashEntry `json:"servers"`
+}
+
+// readLegacyStash 读取旧 mcp-disabled.json（只读；迁移后不再写入或删除它）。
+func (m *Manager) readLegacyStash() []legacyStashEntry {
+	if m.legacyDisabled == "" {
+		return nil
+	}
+	b, err := os.ReadFile(m.legacyDisabled)
+	if err != nil || len(b) > maxConfig || len(strings.TrimSpace(string(b))) == 0 {
+		return nil
+	}
+	var sf legacyStashFile
+	if err := json.Unmarshal(b, &sf); err != nil {
+		return nil
+	}
+	return sf.Servers
 }
 
 // sortedServers 把 map 转成按名字排序的切片。

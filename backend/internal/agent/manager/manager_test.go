@@ -1,9 +1,11 @@
 package manager
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -582,5 +584,44 @@ func TestSessionToolRulesTimelineDropsTaskTools(t *testing.T) {
 	}
 	if taskToolsBlocked([]string{"WebSearch"}) {
 		t.Fatal("只有 WebSearch 时不应视为任务工具被禁用")
+	}
+}
+
+// SetBeforeCreate 要在 Create / Resume / StartFresh 真正 spawn 之前被调用，
+// 且钩子失败或 panic 都不能挡住会话创建流程（这里在 resolve 失败处停下）。
+func TestBeforeCreateHookCalledOnCreateResumeStartFresh(t *testing.T) {
+	ws := t.TempDir()
+	m := &Manager{
+		creating: map[string]*pendingCreate{},
+		resolve:  func() (string, error) { return "", errors.New("no codex bin") },
+	}
+	var got []string
+	m.SetBeforeCreate(func(cwd string) { got = append(got, cwd) })
+	if _, err := m.CreateWithModel(ws, ModelRef{}, "", ModeStandard); err == nil {
+		t.Fatal("resolve 失败应返回错误")
+	}
+	id, err := newUUID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ResumeWithModel(id, ws, ModelRef{}, "", ModeStandard); err == nil {
+		t.Fatal("resolve 失败应返回错误")
+	}
+	if _, err := m.StartFreshWithModel(id, ws, ModelRef{}, "", ModeStandard); err == nil {
+		t.Fatal("resolve 失败应返回错误")
+	}
+	if len(got) != 3 {
+		t.Fatalf("钩子调用次数 = %d，期望 3: %v", len(got), got)
+	}
+	for _, cwd := range got {
+		if cwd != ws {
+			t.Fatalf("钩子 cwd = %q，期望 %q", cwd, ws)
+		}
+	}
+
+	// 钩子 panic 不致命：仍应走到 resolve 并返回其错误。
+	m.SetBeforeCreate(func(string) { panic("boom") })
+	if _, err := m.CreateWithModel(ws, ModelRef{}, "", ModeStandard); err == nil || !strings.Contains(err.Error(), "no codex bin") {
+		t.Fatalf("钩子 panic 不应挡住创建流程: %v", err)
 	}
 }

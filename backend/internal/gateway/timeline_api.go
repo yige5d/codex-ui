@@ -23,7 +23,7 @@ import (
 	"codexui/backend/internal/timeline"
 )
 
-// TimelineMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
+// TimelineMCPServer 是写进 Codex mcp_servers 的键名（也是工具名前缀）。
 const TimelineMCPServer = "codexui-timeline"
 
 var timelineAllowedTools = []string{
@@ -54,8 +54,8 @@ func TimelineToolRules() (allow, deny []string) {
 
 // EnsureTimelineMCP 按当前设置同步时间线 MCP 服务（幂等）。
 //
-// 关闭时把用户级配置与停用暂存里的条目一起摘掉；开启时写入 `codexui mcp-timeline`。
-// 与其它内置服务同一语义：用户在 MCP 页「停用」时保持停用，不被这里重新启用。
+// 关闭时把用户级配置里的条目摘掉；开启时写入 `codexui mcp-timeline`。
+// 与其它内置服务同一语义：用户在 MCP 页「停用」时保持 enabled=false，不被这里重新启用。
 func (s *Server) EnsureTimelineMCP() error {
 	if s.d.Mcp == nil || s.d.Settings == nil {
 		return nil
@@ -86,14 +86,13 @@ func (s *Server) EnsureTimelineMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-timeline"},
 		Env:     env,
-		// 延迟加载只把裸名字发给模型，它认不出 timeline_tasks 是任务树工具。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, TimelineMCPServer); err == nil {
 		if cur.Type == want.Type && cur.Command == want.Command &&
-			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) && cur.AlwaysLoad {
+			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

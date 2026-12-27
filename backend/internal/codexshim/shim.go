@@ -33,6 +33,7 @@ import (
 
 	"codexui/backend/internal/codex"
 	"codexui/backend/internal/codexpolicy"
+	"codexui/backend/internal/mcp"
 )
 
 const helpText = `Usage: codexui --input-format stream-json --output-format stream-json [options]
@@ -190,7 +191,8 @@ type shim struct {
 type pendingPerm struct {
 	codexID json.RawMessage
 	// kind 取值：""（命令/文件审批）、"mcp"（MCP 工具审批 elicitation）、
-	// "mcp_form"（MCP 标准 form elicitation → AskUserQuestion 卡片）、
+	// "mcp_form"（MCP 标准 form / 可转换的 openai/form → AskUserQuestion 卡片）、
+	// "mcp_raw_form"（任意 schema 的 openai/form → 原始 JSON 表单卡片）、
 	// "ask"（模型提问 requestUserInput）、"permissions"（额外权限申请）、
 	// "legacy_exec" / "legacy_patch"（旧版 ReviewDecision 审批）。
 	// 回包形状随 kind 不同而不同（见 handleControlResponse）。
@@ -2743,8 +2745,10 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 // onMCPElicitation 处理 Codex 的 MCP elicitation：
 //   - `_meta.codex_approval_kind == "mcp_tool_call"` → MCP 工具审批卡片（can_use_tool）；
 //   - `mode == "form"` 且 requestedSchema 是合法对象表单 → AskUserQuestion 表单卡片；
+//   - `mode == "openai/form"` / `"openaiForm"` → 先尝试结构化表单，schema 超出能力时
+//     回落到原始 JSON 表单卡片（`McpForm`，任意 schema 都可填写对象）；
 //   - `mode == "url"` → 授权审批卡片（可点链接；允许/拒绝对应 accept/decline）；
-//   - `openai/form` / `openaiForm` / 其它 → 没有对应界面，明确拒绝并提示用户。
+//   - `openai/userVerification` / 其它 → 没有对应界面，明确拒绝并提示用户。
 func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 	var p struct {
 		ServerName      string          `json:"serverName"`
@@ -2789,6 +2793,29 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 			"AskUserQuestion", "提问", p.Message, map[string]any{"questions": questions}, "mcp-form-"+p.ServerName)
 		return
 	}
+	if p.Mode == "openai/form" || p.Mode == "openaiForm" {
+		// 优先复用标准表单解析；schema 超出当前能力（嵌套对象、复杂 JSON Schema）
+		// 时回落到原始 JSON 表单，而不是直接拒绝。
+		if questions, formMeta, err := mcpFormToQuestions(p.RequestedSchema); err == nil {
+			requestID := "codex-perm-" + newUUID()
+			s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp_form", formMeta: formMeta},
+				"AskUserQuestion", "提问", p.Message, map[string]any{"questions": questions}, "mcp-form-"+p.ServerName)
+			return
+		}
+		var schema any
+		if len(bytes.TrimSpace(p.RequestedSchema)) > 0 && string(bytes.TrimSpace(p.RequestedSchema)) != "null" {
+			_ = json.Unmarshal(p.RequestedSchema, &schema)
+		}
+		requestID := "codex-perm-" + newUUID()
+		input := map[string]any{
+			"server":  p.ServerName,
+			"message": p.Message,
+			"schema":  schema,
+		}
+		s.emitApproval(requestID, pendingPerm{codexID: cloneRaw(id), kind: "mcp_raw_form"},
+			"McpForm", "MCP 表单", p.Message, input, "mcp-form-"+p.ServerName)
+		return
+	}
 	if p.Mode == "url" {
 		// URL 模式：MCP 服务让用户在浏览器完成外部授权/确认，再回来按「允许」告诉
 		// 服务已完成。只放行 http(s) 链接，避免 javascript: 之类被渲染成可点链接。
@@ -2804,8 +2831,8 @@ func (s *shim) onMCPElicitation(id json.RawMessage, params json.RawMessage) {
 	}
 	notice := fmt.Sprintf("MCP 服务 %s 的 %s 模式交互请求当前不支持，已自动拒绝", p.ServerName, p.Mode)
 	switch p.Mode {
-	case "openai/form", "openaiForm":
-		notice = fmt.Sprintf("MCP 服务 %s 的 %s 表单当前不支持，已自动拒绝", p.ServerName, p.Mode)
+	case "openai/userVerification":
+		notice = fmt.Sprintf("MCP 服务 %s 的原生用户验证请求当前不支持，已自动拒绝", p.ServerName)
 	default:
 		if strings.TrimSpace(p.Mode) == "" {
 			notice = fmt.Sprintf("MCP 服务 %s 的未识别交互请求已自动拒绝", p.ServerName)
@@ -3502,6 +3529,29 @@ func mcpFormContentFromAnswers(meta map[string]formFieldMeta, updatedInput json.
 	return content, nil
 }
 
+// mcpRawFormContent 把原始 JSON 表单卡片的回包还原成 MCP elicitation 的
+// content（必须是一个 JSON 对象）。updatedInput 形状为 `{content: {...}}`。
+func mcpRawFormContent(updatedInput json.RawMessage) (map[string]any, error) {
+	if len(bytes.TrimSpace(updatedInput)) == 0 {
+		return nil, errors.New("缺少 updatedInput")
+	}
+	var payload struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(updatedInput, &payload); err != nil {
+		return nil, fmt.Errorf("解析 updatedInput 失败: %v", err)
+	}
+	trimmed := bytes.TrimSpace(payload.Content)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil, errors.New("缺少 content 对象")
+	}
+	var content map[string]any
+	if err := json.Unmarshal(trimmed, &content); err != nil || content == nil {
+		return nil, errors.New("content 必须是 JSON 对象")
+	}
+	return content, nil
+}
+
 // answerValues 把 claude AskUserQuestion 的单个答案（字符串或数组）折成 Codex
 // ToolRequestUserInputAnswer.answers 的字符串数组。
 func answerValues(raw json.RawMessage) []string {
@@ -3612,7 +3662,7 @@ func (s *shim) handleControlResponse(line string) {
 	forSession := isAllowSessionReply(resp.UpdatedPermissions)
 	// Codex 的审批回包不支持替换输入。「编辑后运行」改了内容就拒绝并明确告知，
 	// 绝不能把原命令照旧执行——那会让用户以为跑的是改过的那条。
-	if allow && perm.kind != "ask" && perm.kind != "mcp_form" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
+	if allow && perm.kind != "ask" && perm.kind != "mcp_form" && perm.kind != "mcp_raw_form" && len(resp.UpdatedInput) > 0 && !sameJSON(resp.UpdatedInput, perm.originalInput) {
 		allow = false
 		s.emit(map[string]any{
 			"type": "system", "subtype": "error",
@@ -3648,6 +3698,21 @@ func (s *shim) handleControlResponse(line string) {
 			s.emit(map[string]any{
 				"type": "system", "subtype": "error",
 				"content": "MCP 表单答案无法转换，已自动拒绝：" + err.Error(),
+			})
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			break
+		}
+		_ = s.respondClient(perm.codexID, map[string]any{"action": "accept", "content": content})
+	case "mcp_raw_form":
+		if !allow {
+			_ = s.respondClient(perm.codexID, map[string]any{"action": "decline", "content": nil})
+			break
+		}
+		content, err := mcpRawFormContent(resp.UpdatedInput)
+		if err != nil {
+			s.emit(map[string]any{
+				"type": "system", "subtype": "error",
+				"content": "MCP 表单内容无效，已自动拒绝：" + err.Error(),
 			})
 			_ = s.respondClient(perm.codexID, map[string]any{"action": "decline", "content": nil})
 			break
@@ -3690,7 +3755,7 @@ func (s *shim) cancelPendingApprovals() {
 			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel"})
 		case "ask":
 			_ = s.respondClient(perm.codexID, map[string]any{"answers": map[string]any{}})
-		case "mcp_form":
+		case "mcp_form", "mcp_raw_form":
 			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel", "content": nil})
 		case "mcp_url":
 			_ = s.respondClient(perm.codexID, map[string]any{"action": "cancel", "content": nil})
@@ -4013,38 +4078,42 @@ func (s *shim) applyUIProvider() ([]string, bool) {
 	return args, true
 }
 
-// applyMCPConfig 把用户级 `.claude.json` 里的 mcpServers 翻成 Codex 的
-// `mcp_servers.<name>` 配置覆盖。网关维护的内置服务（codexui / codexui-web /
-// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
-type mcpServerSpec struct {
-	Command string            `json:"command"`
-	Args    []string          `json:"args"`
-	Env     map[string]string `json:"env"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
+// projectMCPServers 读取当前工作区 `<cwd>/.codex/config.toml` 里的 mcp_servers。
+//
+// 用户级配置由 Codex 自己从 $CODEX_HOME/config.toml 读取（共享 app-server 与
+// 每会话 app-server 都是），shim 不再重复读 .claude.json；项目级配置在会话
+// 未信任时 Codex 可能不读，所以由 shim 作为 thread 级覆盖注入（项目条目按服务名
+// 覆盖用户级同名条目）。解析复用 internal/mcp 的 TOML 读取器（含软链拒绝）。
+func (s *shim) projectMCPServers() map[string]mcp.Server {
+	if s.opt.cwd == "" {
+		return nil
+	}
+	servers, err := mcp.ReadProjectServers(s.opt.cwd)
+	if err != nil {
+		return nil
+	}
+	return servers
 }
 
-// readMCPServers 读取一份 `{mcpServers:{...}}` 配置。项目级 `.mcp.json` 是工作区
-// 里的文件：软链/非普通文件直接拒绝（与 internal/mcp 的读取侧同一条边界，避免
-// 工作区里一个指向外面的软链把密钥读进子进程），并限制文件大小。
-func readMCPServers(path string, rejectNonRegular bool) map[string]mcpServerSpec {
-	if rejectNonRegular {
-		st, err := os.Lstat(path)
-		if err != nil || !st.Mode().IsRegular() || st.Size() > 8<<20 {
-			return nil
-		}
+// parseAllowedMCPRule 把 ccweb 的 `mcp__<server>__<tool>` / `mcp__<server>__*`
+// 拆成服务名与工具名；非法名字直接忽略。
+func parseAllowedMCPRule(rule string) (server, tool string, ok bool) {
+	if !strings.HasPrefix(rule, "mcp__") {
+		return "", "", false
 	}
-	b, err := os.ReadFile(path)
-	if err != nil || len(b) > 8<<20 {
-		return nil
+	rest := strings.TrimPrefix(rule, "mcp__")
+	idx := strings.Index(rest, "__")
+	if idx <= 0 || idx+2 >= len(rest) {
+		return "", "", false
 	}
-	var cfg struct {
-		MCPServers map[string]mcpServerSpec `json:"mcpServers"`
+	server, tool = rest[:idx], rest[idx+2:]
+	if !validMCPName(server) {
+		return "", "", false
 	}
-	if json.Unmarshal(b, &cfg) != nil {
-		return nil
+	if tool != "*" && !validMCPName(tool) {
+		return "", "", false
 	}
-	return cfg.MCPServers
+	return server, tool, true
 }
 
 // threadConfig 构造共享模式下的 thread 级配置覆盖（provider/密钥、上下文窗口、
@@ -4083,79 +4152,33 @@ func (s *shim) threadConfig() map[string]any {
 	return cfg
 }
 
-func (s *shim) mergedMCPServers() map[string]mcpServerSpec {
-	servers := map[string]mcpServerSpec{}
-	if home := os.Getenv("HOME"); home != "" {
-		for name, srv := range readMCPServers(filepath.Join(home, ".claude.json"), false) {
-			servers[name] = srv
-		}
-	}
-	if s.opt.cwd != "" {
-		for name, srv := range readMCPServers(filepath.Join(s.opt.cwd, ".mcp.json"), true) {
-			servers[name] = srv
-		}
-	}
-	return servers
-}
-
 func (s *shim) mcpServersConfig() map[string]any {
-	servers := s.mergedMCPServers()
-	if len(servers) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(servers))
-	for name := range servers {
+	project := s.projectMCPServers()
+	out := map[string]any{}
+	names := make([]string, 0, len(project))
+	for name := range project {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	out := map[string]any{}
 	for _, name := range names {
 		if !validMCPName(name) {
 			continue
 		}
-		srv := servers[name]
-		entry := map[string]any{}
-		if srv.Command != "" {
-			entry["command"] = srv.Command
-			if len(srv.Args) > 0 {
-				entry["args"] = append([]string(nil), srv.Args...)
-			}
-			if len(srv.Env) > 0 {
-				entry["env"] = cloneStringMap(srv.Env)
-			}
-			entry["startup_timeout_sec"] = 20
-		} else if srv.URL != "" {
-			entry["url"] = srv.URL
-			if len(srv.Headers) > 0 {
-				entry["http_headers"] = cloneStringMap(srv.Headers)
-			}
-		} else {
-			continue
-		}
-		out[name] = entry
+		out[name] = project[name].CodexFields()
 	}
+	// 预放行工具只传审批模式覆盖，不重发用户级服务本体（用户配置由 Codex 自己读）。
 	for _, rule := range s.opt.allowedTools {
-		if !strings.HasPrefix(rule, "mcp__") {
-			continue
-		}
-		rest := strings.TrimPrefix(rule, "mcp__")
-		idx := strings.Index(rest, "__")
-		if idx <= 0 || idx+2 >= len(rest) {
-			continue
-		}
-		server, tool := rest[:idx], rest[idx+2:]
-		if !validMCPName(server) {
-			continue
-		}
-		entry, ok := out[server].(map[string]any)
+		server, tool, ok := parseAllowedMCPRule(rule)
 		if !ok {
 			continue
 		}
+		entry, _ := out[server].(map[string]any)
+		if entry == nil {
+			entry = map[string]any{}
+			out[server] = entry
+		}
 		if tool == "*" {
 			entry["default_tools_approval_mode"] = "approve"
-			continue
-		}
-		if !validMCPName(tool) {
 			continue
 		}
 		tools, _ := entry["tools"].(map[string]any)
@@ -4163,7 +4186,12 @@ func (s *shim) mcpServersConfig() map[string]any {
 			tools = map[string]any{}
 			entry["tools"] = tools
 		}
-		tools[tool] = map[string]any{"approval_mode": "approve"}
+		toolEntry, _ := tools[tool].(map[string]any)
+		if toolEntry == nil {
+			toolEntry = map[string]any{}
+			tools[tool] = toolEntry
+		}
+		toolEntry["approval_mode"] = "approve"
 	}
 	if len(out) == 0 {
 		return nil
@@ -4171,80 +4199,67 @@ func (s *shim) mcpServersConfig() map[string]any {
 	return out
 }
 
-func cloneStringMap(in map[string]string) map[string]string {
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
-}
-
-// applyMCPConfig 把用户级 `.claude.json` 与项目级 `<cwd>/.mcp.json` 里的 mcpServers
-// 合并后翻成 Codex 的 `mcp_servers.<name>` 配置覆盖（同名时项目级覆盖用户级，与
-// Claude 的作用域优先级一致）。网关维护的内置服务（codexui / codexui-web /
-// codexui-browser / codexui-office …）与用户自己加的服务都在这一份里。
+// applyMCPConfig 把项目级 `<cwd>/.codex/config.toml` 的 mcp_servers 翻成 Codex 的
+// `-c mcp_servers.<name>.*` 配置覆盖；用户级配置由 Codex 自己读 $CODEX_HOME/config.toml。
+// allowedTools 只追加审批模式覆盖（不重发用户级服务本体）。
 func (s *shim) applyMCPConfig() []string {
-	servers := s.mergedMCPServers()
-	if len(servers) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(servers))
-	for name := range servers {
+	project := s.projectMCPServers()
+	var args []string
+	names := make([]string, 0, len(project))
+	for name := range project {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	var args []string
 	for _, name := range names {
 		if !validMCPName(name) {
 			continue
 		}
-		srv := servers[name]
-		prefix := "mcp_servers." + name + "."
-		if srv.Command != "" {
-			args = append(args, "-c", prefix+"command="+tomlString(srv.Command))
-			argList := make([]string, 0, len(srv.Args))
-			for _, a := range srv.Args {
-				argList = append(argList, tomlString(a))
-			}
-			args = append(args, "-c", prefix+"args=["+strings.Join(argList, ",")+"]")
-			if len(srv.Env) > 0 {
-				args = append(args, "-c", prefix+"env="+tomlTable(srv.Env))
-			}
-			// 内置服务启动很快；给 20s 余量，避免默认值下 NAS 冷启动误判失败。
-			args = append(args, "-c", prefix+"startup_timeout_sec=20")
-			continue
+		fields := project[name].CodexFields()
+		keys := make([]string, 0, len(fields))
+		for k := range fields {
+			keys = append(keys, k)
 		}
-		if srv.URL != "" {
-			args = append(args, "-c", prefix+"url="+tomlString(srv.URL))
-			if len(srv.Headers) > 0 {
-				args = append(args, "-c", prefix+"http_headers="+tomlTable(srv.Headers))
-			}
+		sort.Strings(keys)
+		prefix := "mcp_servers." + name
+		for _, key := range keys {
+			args = appendMCPFieldArgs(args, prefix, key, fields[key], false)
 		}
 	}
 	// 预放行工具：把 ccweb 的 `mcp__<server>__<tool>` / `mcp__<server>__*` 规则
 	// 翻成 Codex 的 MCP 工具审批模式 `approve`（否则每次内置搜索/浏览器/提醒都弹卡）。
 	for _, rule := range s.opt.allowedTools {
-		if !strings.HasPrefix(rule, "mcp__") {
-			continue
-		}
-		rest := strings.TrimPrefix(rule, "mcp__")
-		idx := strings.Index(rest, "__")
-		if idx <= 0 || idx+2 >= len(rest) {
-			continue
-		}
-		server, tool := rest[:idx], rest[idx+2:]
-		if !validMCPName(server) {
+		server, tool, ok := parseAllowedMCPRule(rule)
+		if !ok {
 			continue
 		}
 		if tool == "*" {
 			args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.default_tools_approval_mode=%q", server, "approve"))
 			continue
 		}
-		if validMCPName(tool) {
-			args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.tools.%s.approval_mode=%q", server, tool, "approve"))
-		}
+		args = append(args, "-c", fmt.Sprintf("mcp_servers.%s.tools.%s.approval_mode=%q", server, tool, "approve"))
 	}
 	return args
+}
+
+// appendMCPFieldArgs 把字段编码成 `-c <prefix>.<key>=<toml>`；tools 下的嵌套表
+// 拍平成点分路径，避免同一工具既被内联表定义又被点分覆盖。
+func appendMCPFieldArgs(args []string, prefix, key string, v any, flatten bool) []string {
+	full := prefix + "." + key
+	if m, ok := v.(map[string]any); ok && (flatten || key == "tools") {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if !validMCPName(k) {
+				continue
+			}
+			args = appendMCPFieldArgs(args, full, k, m[k], true)
+		}
+		return args
+	}
+	return append(args, "-c", full+"="+mcp.FormatTOMLValue(v))
 }
 
 // validMCPName 只放行能直接作为 TOML bare key 用的名字，其余跳过（-c 的点分路径
@@ -4260,25 +4275,4 @@ func validMCPName(name string) bool {
 		return false
 	}
 	return true
-}
-
-func tomlString(s string) string {
-	b, err := json.Marshal(s)
-	if err != nil {
-		return `""`
-	}
-	return string(b)
-}
-
-func tomlTable(m map[string]string) string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, k+"="+tomlString(m[k]))
-	}
-	return "{" + strings.Join(parts, ",") + "}"
 }

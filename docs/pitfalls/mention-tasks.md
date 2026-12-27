@@ -108,7 +108,7 @@
   工具名单里一个都没有，加 `=1` 才出现）。
 - **时间线关闭时由 `codexui` MCP 的 `todo_write` 接管任务清单**：CLI 内置 Task 工具是
   deferred 的（见下节实测），模型基本不会主动用，所以 `cmd/codexui/mcpcodexui.go` 在
-  `codexui` 这个 alwaysLoad 服务里提供了一个 `todo_write`（整份快照，入参形状与
+  `codexui` 这个 MCP 服务里提供了一个 `todo_write`（整份快照，入参形状与
   `TodoWrite` 相同：`todos: [{content, status, activeForm}]`）。`manager.sessionToolRules`
   是唯一判定入口：时间线未接管且 `mcp__codexui__todo_write` 在 allow 里时，把它保留在
   allow、把 CLI 内置 `TodoWrite`/`Task*` 放进 `--disallowedTools`，并让 manager 注入
@@ -198,7 +198,7 @@
   `CODEWORD_MARKER_ZZZ99` 标记在请求体里搜到 3 次），是模型判断「这点事直接做更快」。
 - **唯一有效的是用户明说**。要求「用任务清单来做」，三个模型都立刻
   `ToolSearch → TaskCreate`，15 条任务全部建成。
-- **只改提示词绕不过上面这条**；现在改走 `codexui` MCP 的 alwaysLoad `todo_write`
+- **只改提示词绕不过上面这条**；现在改走 `codexui` MCP 的 `todo_write`
   （见本节开头），schema 一开始就在上下文里、不经过 defer。是否真的会让模型主动使用
   仍要看实测——旧的内置 Task 工具与 `--append-system-prompt` 都失败过。
 - **全量 `--tools` 的代价**（顺带实测，供参考）：无工具 3,509 tok、只有 Bash 5,193、

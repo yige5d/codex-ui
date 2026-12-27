@@ -87,7 +87,19 @@ func (m *Manager) Probe(cwd, scope, name string) (ProbeResult, error) {
 func probeStdio(ctx context.Context, srv Server) ProbeResult {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, srv.Command, srv.Args...)
-	cmd.Env = envpath.Ensure(append(os.Environ(), envPairs(srv.Env)...))
+	if srv.Cwd != "" {
+		cmd.Dir = srv.Cwd
+	}
+	// 与 Codex 的 stdio MCP 环境语义一致：继承当前进程环境，`env_vars` 透传
+	// 指定变量，显式 `env` 最后写入（同名时覆盖）。
+	env := append([]string(nil), os.Environ()...)
+	for _, name := range srv.EnvVars {
+		if v, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+v)
+		}
+	}
+	env = append(env, envPairs(srv.Env)...)
+	cmd.Env = envpath.Ensure(env)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return ProbeResult{Error: err.Error()}
@@ -378,6 +390,19 @@ func probeRemote(ctx context.Context, srv Server) ProbeResult {
 		return ProbeResult{Error: scrubProbeText(err.Error(), srv.URL)}
 	}
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	// Codex 原生远程 MCP 鉴权字段：`env_http_headers` 从当前进程环境取值填头，
+	// `bearer_token_env_var` 取环境变量作为 Bearer token；显式 `http_headers` 最后
+	// 写入，同名时以用户手填的值为准。
+	for k, envName := range srv.EnvHTTPHeaders {
+		if v, ok := os.LookupEnv(envName); ok && v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	if srv.BearerTokenEnvVar != "" {
+		if v, ok := os.LookupEnv(srv.BearerTokenEnvVar); ok && v != "" {
+			req.Header.Set("Authorization", "Bearer "+v)
+		}
+	}
 	for k, v := range srv.Headers {
 		req.Header.Set(k, v)
 	}

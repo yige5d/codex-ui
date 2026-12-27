@@ -2,7 +2,7 @@
 //
 // 为什么是一份**静态**目录而不是从网上拉：
 //   - 这些端点是厂商的产品承诺，不随我们的版本漂移；从远端拉一份列表等于给
-//     「点一下就把某个地址写进 claude 配置」开一个远程可改的入口。
+//     「点一下就把某个地址写进 Codex 配置」开一个远程可改的入口。
 //   - 每一条都实测过（2026-12，claude 2.1.333）。没实测过的宁可不收 —— 摆一个
 //     点了必然失败的按钮，比没有这个按钮更糟。
 //
@@ -25,7 +25,7 @@ export type McpConnectorAuth =
   | { kind: "oauth" }
   | {
       kind: "header";
-      /** 需要用户填的那个头（写进 claude 配置的 headers）。 */
+      /** 需要用户填的那个头（写进 Codex 配置的 http_headers）。 */
       header: string;
       /** 这个值去哪拿（界面上照原文给出入口）。 */
       where: { zh: string; en: string };
@@ -41,7 +41,7 @@ export type McpConnectorAuth =
     };
 
 export interface McpConnector {
-  /** claude 配置里的服务名，也会成为工具前缀 `mcp__<name>__<tool>`。 */
+  /** Codex 配置里的服务名，也会成为工具前缀 `mcp__<name>__<tool>`。 */
   name: string;
   title: string;
   /** 一句话说明它在对话里能做什么。 */
@@ -49,13 +49,6 @@ export interface McpConnector {
   /** 接入地址；`{token}` 会被替换，`{queryKey}` 形态另行拼接。 */
   url: string;
   auth: McpConnectorAuth;
-  /**
-   * 工具是否常驻工具表（claude 的 alwaysLoad）。
-   *
-   * 「模型得自己想到去用它」的服务要开：默认的延迟加载只把裸工具名放进
-   * system-reminder，模型看不见描述，往往意识不到有这个能力。
-   */
-  alwaysLoad?: boolean;
   /**
    * 「一个厂商多个服务」的，按需给分组标题。
    * 同一个厂商的多个 MCP 各自是独立服务，不能合成一条。
@@ -142,7 +135,6 @@ export const MCP_CONNECTORS: McpConnector[] = [
         en: "Create a Feishu app with docs permissions, then exchange its app_id/app_secret for a tenant_access_token (valid 2 hours). This app does not store those keys — paste the exchanged token here.",
       },
     },
-    alwaysLoad: true,
   },
 
 ];
@@ -188,13 +180,12 @@ export function connectorOf(name: string): McpConnector | undefined {
 export function buildConnectorServer(
   c: McpConnector,
   secret: string,
-): { name: string; type: "http"; url: string; headers?: Record<string, string>; always_load?: true } {
-  const out: { name: string; type: "http"; url: string; headers?: Record<string, string>; always_load?: true } = {
+): { name: string; type: "http"; url: string; headers?: Record<string, string> } {
+  const out: { name: string; type: "http"; url: string; headers?: Record<string, string> } = {
     name: c.name,
     type: "http",
     url: c.url,
   };
-  if (c.alwaysLoad) out.always_load = true;
   const s = secret.trim();
   if (c.auth.kind === "header") {
     const headers: Record<string, string> = { ...(c.auth.extra ?? {}) };

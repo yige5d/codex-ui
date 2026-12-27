@@ -834,10 +834,13 @@
   新建表单里也能直接选作用域与目标工作区，不跟活动对话）；claude.ai 同步来的只读。
   改完 claude 会在当前会话内热加载，不要提示用户重启。这一页是满高 flex，
   **底部按钮行必须留 `pb` + 安全区**，否则「创建/取消」会贴着弹窗下沿。
-- 「MCP」页读写 claude 的两份配置文件（`store/useMcpStore.ts`）：用户级 `.claude.json`
-  与项目级 `.mcp.json`，可增删改、停用/启用、探测连通性。**必须提示「重开会话才生效」**
-  （MCP server 在会话启动时连接），停用项要标出来并说明「配置已摘到本应用暂存」。
-  表单转换在 `lib/mcpForm.ts`（参数一行一个、环境变量 KEY=VALUE），不要塞进组件。
+- 「MCP」页读写 Codex 原生 TOML 配置（`store/useMcpStore.ts`）：用户级
+  `$CODEXUI_CODEX_HOME/config.toml` 与项目级 `<工作区>/.codex/config.toml` 的
+  `[mcp_servers.<name>]`，可增删改、停用/启用、探测连通性。保存后会调用
+  `config/mcpServer/reload`，界面要提示「用户级通常自动重载；项目级或当前会话未更新时
+  重开会话」，停用项要标出来并说明「配置里标记为 `enabled = false`」。表单转换在
+  `lib/mcpForm.ts`（参数一行一个、环境变量 KEY=VALUE、高级字段与 OAuth 客户端配置），
+  原始 JSON 表单卡片在 `components/permission/McpFormPanel.tsx`，不要塞进组件。
   「MCP」页顶部还有**内置搜索**（`SearchSettings` + `useSearchStore`）：基地址/密钥/条数、
   测试连接。**这一块没有「注册 / 移除」按钮**：`codexui-web` 与另两条内置服务一样由后端维护
   （`EnsureSearchMCP`，保存配置即同步），这里只显示「已注册 / 未注册」与一句

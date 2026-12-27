@@ -17,6 +17,7 @@ import { TopBar } from "../layout/TopBar";
 import { DOCK_MIN } from "../right/RightSidebar";
 import { PermissionPanel } from "../permission/PermissionPanel";
 import { AskUserQuestionPanel } from "../permission/AskUserQuestionPanel";
+import { McpFormPanel } from "../permission/McpFormPanel";
 import type { CommandInfo, ModelSpec, PermissionPayload } from "../../transport/types";
 import { conversationTitle } from "../../lib/labels";
 import { foldReportedMode, resolvePermissionMode, sandboxModesUsable, newSessionPermissionMode, isCodexPolicyMode, normalizeCodexPolicyMode } from "../../lib/permissionModes";
@@ -1012,6 +1013,8 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
                       onToggleCollapsed={(v) => setCollapsedAsks((prev) => ({ ...prev, [p.request_id]: v }))}
                       onReply={(opts) => handleReply(p, opts)}
                     />
+                  ) : p.tool_name === "McpForm" ? (
+                    <McpFormPanel key={p.request_id} perm={p} onReply={(opts) => handleReply(p, opts)} />
                   ) : (
                     <PermissionPanel key={p.request_id} perm={p} onReply={(opts) => handleReply(p, opts)} />
                   ),

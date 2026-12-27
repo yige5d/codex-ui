@@ -17,7 +17,7 @@ import (
 	"codexui/backend/internal/terminal"
 )
 
-// TerminalMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
+// TerminalMCPServer 是写进 Codex mcp_servers 的键名（也是工具名前缀）。
 const TerminalMCPServer = "codexui-terminal"
 
 var terminalMCPTools = []string{
@@ -89,14 +89,13 @@ func (s *Server) EnsureTerminalMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-terminal"},
 		Env:     env,
-		// 延迟加载只把裸名字发给模型，它认不出 terminal_* 是终端工具。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, TerminalMCPServer); err == nil {
 		if cur.Type == want.Type && cur.Command == want.Command &&
-			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) && cur.AlwaysLoad {
+			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

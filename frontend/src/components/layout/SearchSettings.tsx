@@ -227,7 +227,7 @@ export function SearchSettings() {
             {!status.mcp_supported ? (
               <span>{t("这套部署没有启用 MCP 管理，无法注册到 Codex。", "MCP management is not enabled in this deployment.")}</span>
             ) : status.disabled ? (
-              // 用户在 MCP 页点过「停用」：配置已经摘进本应用的暂存，会话连不上。
+              // 用户在 MCP 页点过「停用」：配置里写着 enabled=false，会话连不上。
               // 这一行不能写「已就绪」——那会让「搜索为什么用不了」变成一个谜。
               <span className="text-warn">
                 {t(

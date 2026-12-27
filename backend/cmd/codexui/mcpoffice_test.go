@@ -29,7 +29,7 @@ func TestOfficeToolDefsMatchDispatch(t *testing.T) {
 			t.Fatalf("多出/写错了工具: %q", name)
 		}
 		desc, _ := d["description"].(string)
-		// 描述要写清「什么时候用它」。这条服务不是 alwaysLoad，模型全靠这段话
+		// 描述要写清「什么时候用它」。模型全靠这段话
 		// 判断该不该调——太短就等于没写。
 		if len(desc) < 60 {
 			t.Fatalf("%s 的描述太短，模型判断不了什么时候用它: %q", name, desc)

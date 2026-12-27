@@ -9,8 +9,8 @@ import "codexui/backend/internal/mcp"
 // 一条空规则，但**把内置的 WebSearch/WebFetch 禁掉却换不上任何搜索工具**会让模型彻底
 // 丧失联网能力——这正是这组规则必须「看见才加」的原因。
 //
-// `user` 是 `mcp.Manager.List` 的用户级列表，**里面含「停用暂存」的条目**（`Disabled`
-// 为 true，界面要能看到并重新启用）。停用的服务已经被摘出 claude 的配置，会话根本连不上，
+// `user` 是 `mcp.Manager.List` 的用户级列表，**里面含 `enabled = false` 的停用项**
+//（`Disabled` 为 true，界面要能看到并重新启用）。停用的服务会话连不上，
 // 所以这里必须把它们当成不存在：只看「列表里有这一条」的话，用户在 MCP 页停用内置搜索
 // 之后就变成「搜索没了、内置的也被挡了」——一条工具都不剩。
 //
@@ -19,7 +19,7 @@ import "codexui/backend/internal/mcp"
 // 所以这里必须按 `Disabled` 过滤，不能按密钥过滤。
 func SessionToolRules(user []mcp.Server) (allow, deny []string) {
 	for _, srv := range user {
-		// 只认用户级的那几条：项目级 `.mcp.json` 里可以有同名服务（命令完全不同），
+		// 只认用户级的那几条：项目级 `.codex/config.toml` 里可以有同名服务（命令完全不同），
 		// 放行它等于给一个我们不认识的进程开免审批。
 		if srv.Disabled || srv.Scope != mcp.ScopeUser {
 			continue

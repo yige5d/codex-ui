@@ -88,22 +88,32 @@ func (s *Server) applySettings(p settings.Patch) (settings.Public, error) {
 	}
 	// 生图模型（或提供商/模型列表）变了就同步内置生图 MCP 的注册状态：
 	// 选了模型才写进 claude 的配置，清掉就摘除。失败只记日志，不影响设置保存。
+	mcpChanged := false
 	if (p.ImageGen != nil || p.Providers != nil) && s.d.Mcp != nil {
 		if err := s.EnsureImageMCP(); err != nil {
 			s.log.Printf("同步内置生图 MCP 失败: %v", err)
+		} else {
+			mcpChanged = true
 		}
 	}
-	// 时间线开关变了就同步 MCP 注册状态：开启才写进 claude 配置，关闭就摘掉。
+	// 时间线开关变了就同步 MCP 注册状态：开启才写进 Codex 配置，关闭就摘掉。
 	if p.TimelineEnabled != nil && s.d.Mcp != nil {
 		if err := s.EnsureTimelineMCP(); err != nil {
 			s.log.Printf("同步内置时间线 MCP 失败: %v", err)
+		} else {
+			mcpChanged = true
 		}
 	}
-	// 持久终端开关变了就同步 MCP 注册状态：开启才写进 claude 配置，关闭就摘掉。
+	// 持久终端开关变了就同步 MCP 注册状态：开启才写进 Codex 配置，关闭就摘掉。
 	if p.TerminalEnabled != nil && s.d.Mcp != nil {
 		if err := s.EnsureTerminalMCP(); err != nil {
 			s.log.Printf("同步内置持久终端 MCP 失败: %v", err)
+		} else {
+			mcpChanged = true
 		}
+	}
+	if mcpChanged {
+		s.reloadMCPServers()
 	}
 	s.maskUninstalledForgeFlags(&pub)
 	pub.TimelineActive = s.timelineActive()

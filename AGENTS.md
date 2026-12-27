@@ -232,8 +232,12 @@ Makefile 已设好仓库内的 `GOCACHE` / `GOMODCACHE`（默认 `go env GOCACHE
 - [ ] 新增的提供商 / 预置是否真的是 **Anthropic 兼容端点**？别把「能拉到模型列表」
       当成「能对话」（见坑库 providers）；也不要重新引入任何形式的协议选择器。
 - [ ] 新增工具卡片是否注册进 `ToolCardHost`，且未删除兜底？
-- [ ] 碰了 MCP 的请求头 / 凭据？列表接口是否掩码（`maskMcpHeaders`）、保存时是否把掩码
-      还原成真值（`restoreMcpSecrets`）？密钥不能原样回给浏览器（见坑库 search-browser-oauth）。
+- [ ] 碰了 MCP 配置 / 凭据？真源是 Codex 原生 `config.toml`（用户级 `$CODEXUI_CODEX_HOME/config.toml`、
+      项目级 `<cwd>/.codex/config.toml`），旧 `.claude.json` / `.mcp.json` / `mcp-disabled.json`
+      只做一次性导入（见坑库 claudebin-skills-mcp）。列表接口是否掩码（`maskMcpHeaders`，含
+      `oauth.client_secret`）、保存时是否把掩码还原成真值（`restoreMcpSecrets`）？密钥不能原样
+      回给浏览器。项目级配置由 shim 作为 thread 覆盖注入，不要自动信任工作区，也不要改回读旧
+      `.mcp.json` 运行（见坑库 search-browser-oauth）。
 - [ ] 新增了官方连接器？`frontend/src/lib/mcpConnectors.ts` 与
       `backend/internal/gateway/connectors.go` 的名单是否同步？两侧对不上时表现是
       「装上了但每次调用都弹审批」，不会报错。

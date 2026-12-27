@@ -5,7 +5,7 @@
 // internal/officebin 托管下载。**唯一不同的是注册时机**：
 //
 //	浏览器/搜索/codexui 都是启动时无条件注册；
-//	Office 只在「运行时真的装好」之后才写进 claude 的 mcpServers。
+//	Office 只在「运行时真的装好」之后才写进 Codex 的 mcp_servers。
 //
 // 理由：运行时 260MB 且要装才可用。无条件注册的话，没装的用户每次新开会话都会
 // 多一个连不上的服务——MCP 握手失败是有超时的（实测约几百毫秒到几秒），
@@ -25,7 +25,7 @@ import (
 	"codexui/backend/internal/runtimebin"
 )
 
-// OfficeMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
+// OfficeMCPServer 是写进 Codex mcp_servers 的键名（也是工具名前缀）。
 const OfficeMCPServer = "codexui-office"
 
 // officeTools 是内置 Office 暴露给模型的工具（`codexui mcp-office`）。
@@ -52,7 +52,7 @@ func OfficeToolRules() []string { return officeTools }
 //
 // 三条规则：
 //   - 运行时**没装** → 从配置里删掉（不是「不写」：用户可能装过又删了运行时）；
-//   - 装好了 → 写入（配置没变就不动 .claude.json）；
+//   - 装好了 → 写入（配置没变就不动 config.toml）；
 //   - Mcp 管理器缺席 → 什么都不做。
 //
 // 这是「条件性存在」的服务；EnsureCodexuiMCP / EnsureBrowserMCP 是无条件注册。
@@ -89,14 +89,12 @@ func (s *Server) EnsureOfficeMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-office"},
 		Env:     env,
-		// 与另三条内置服务同一理由：延迟加载只把裸名字发给模型，
-		// 它认不出 `mcp__codexui-office__office_render` 是「把文档渲染成图片看看」。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, OfficeMCPServer); err == nil {
 		if cur.Command == want.Command && sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err
@@ -182,6 +180,7 @@ func (s *Server) handleOfficeRemove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "运行时已删除，但同步 MCP 配置失败: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.reloadMCPServers()
 	writeJSON(w, s.d.Office.Status())
 }
 

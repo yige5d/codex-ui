@@ -38,8 +38,13 @@ func mcpReq(t *testing.T, srv *Server, method, target, token, body string) *http
 func withMcp(t *testing.T, srv *Server) string {
 	t.Helper()
 	dir := t.TempDir()
-	user := filepath.Join(dir, "home", ".claude.json")
-	srv.d.Mcp = mcp.New(user, filepath.Join(dir, "mcp-disabled.json"))
+	user := filepath.Join(dir, "codex-home", "config.toml")
+	srv.d.Mcp = mcp.New(
+		user,
+		filepath.Join(dir, "mcp-migration.json"),
+		filepath.Join(dir, "claude-home", ".claude.json"),
+		filepath.Join(dir, "mcp-disabled.json"),
+	)
 	return user
 }
 
@@ -177,9 +182,6 @@ func TestEnsureSearchMCPRegistersWhenEnabled(t *testing.T) {
 	if found == nil {
 		t.Fatalf("没注册上: %+v", payload.User)
 	}
-	if !found.AlwaysLoad {
-		t.Fatal("内置搜索必须 alwaysLoad，否则模型看不到工具描述")
-	}
 	if found.Type != mcp.TypeStdio || found.Command == "" {
 		t.Fatalf("注册形态不对: %+v", found)
 	}
@@ -198,8 +200,7 @@ func TestEnsureSearchMCPRegistersWhenEnabled(t *testing.T) {
 	}
 }
 
-// 老版本注册的条目没有 alwaysLoad。以前靠界面那颗「重新注册」按钮补救，
-// 现在由 Ensure 逐字段比对顺手改掉——否则那颗按钮一删，这些部署永远修不回来。
+// 老版本注册的条目命令可能指向旧路径；Ensure 逐字段比对会把它修成当前二进制。
 func TestEnsureSearchMCPRepairsLegacyEntry(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	withMcp(t, srv)
@@ -223,9 +224,6 @@ func TestEnsureSearchMCPRepairsLegacyEntry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
-	if !cur.AlwaysLoad {
-		t.Fatal("ensure 应该把老条目的 alwaysLoad 补上")
-	}
 	if cur.Command == "/old/codexui" {
 		t.Fatal("ensure 应该把命令改成当前二进制的绝对路径")
 	}
@@ -243,12 +241,9 @@ func TestEnsureSearchMCPStaysRegisteredWithoutKey(t *testing.T) {
 	if err := srv.EnsureSearchMCP(); err != nil {
 		t.Fatalf("EnsureSearchMCP: %v", err)
 	}
-	srv2, err := srv.d.Mcp.Find("", mcp.ScopeUser, mcpSearchServer)
-	if err != nil {
-		t.Fatalf("没有密钥时这条服务也必须注册（免费引擎兜底）: %v", err)
-	}
-	if !srv2.AlwaysLoad {
-		t.Fatal("没有密钥时注册的条目也要 alwaysLoad，否则模型看不见工具描述")
+	got, err := srv.d.Mcp.Find("", mcp.ScopeUser, mcpSearchServer)
+	if err != nil || got.Disabled {
+		t.Fatalf("没有密钥时这条服务也必须注册（免费引擎兜底）: err=%v got=%+v", err, got)
 	}
 	// 清空密钥（本来就是空的，再清一次）之后仍然在。
 	clear := true
@@ -263,7 +258,7 @@ func TestEnsureSearchMCPStaysRegisteredWithoutKey(t *testing.T) {
 	}
 }
 
-// 配置一致时不要重写 .claude.json：那是 claude 自己的状态文件，
+// 配置一致时不要重写 config.toml：那是 Codex 自己的状态文件，
 // 每次启动都动一遍只会多一份写坏的风险。
 func TestEnsureSearchMCPLeavesFreshEntryAlone(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
@@ -287,7 +282,7 @@ func TestEnsureSearchMCPLeavesFreshEntryAlone(t *testing.T) {
 		t.Fatalf("读配置: %v", err)
 	}
 	if !bytes.Equal(before, after) {
-		t.Fatal("配置没变时不该重写 .claude.json")
+		t.Fatal("配置没变时不该重写 config.toml")
 	}
 }
 
@@ -413,9 +408,8 @@ func TestBuiltinScheduleMcpCannotBeEditedOrDeleted(t *testing.T) {
 
 // 在 MCP 页把 `codexui-web` 停用之后，搜索面板要说「已停用」而不是「没配」。
 //
-// `List` 会把停用暂存里的条目一起列出来（界面要能看到并重新启用），所以「列表里有这一条」
-// 不等于「claude 连得上」。判错的两个后果都很直接：界面写着「已就绪」，而它早就关了；
-// 会话工具规则还会照旧禁掉 WebSearch/WebFetch，模型一条联网工具都不剩。
+// `List` 会把 enabled=false 的停用项一起列出来（界面要能看到并重新启用），所以
+// 「列表里有这一条」不等于「Codex 连得上」。
 func TestSearchStatusDistinguishesDisabled(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	withMcp(t, srv)
@@ -446,7 +440,7 @@ func TestSearchStatusDistinguishesDisabled(t *testing.T) {
 		t.Fatalf("停用之后应 disabled 且不算 attached: %+v", st)
 	}
 
-	// 停用状态要能被会话规则看见：列表里仍有这一条，但它不在配置里。
+	// 停用状态要能被会话规则看见：列表里仍有这一条，但它是 enabled=false。
 	payload, err := srv.d.Mcp.List("")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -461,7 +455,7 @@ func TestSearchStatusDistinguishesDisabled(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("停用暂存里的服务仍要出现在列表里（界面靠它重新启用）: %+v", payload.User)
+		t.Fatalf("停用服务仍要出现在列表里（界面靠它重新启用）: %+v", payload.User)
 	}
 	if _, deny := SessionToolRules(payload.User); len(deny) != 0 {
 		t.Fatalf("停用之后不能继续禁内置搜索工具: %v", deny)

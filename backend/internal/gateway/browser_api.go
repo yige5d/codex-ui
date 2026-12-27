@@ -1,6 +1,6 @@
 // 内置浏览器：HTTP 接口 + 用户级 MCP 注册。
 //
-// 与内置搜索/自动化任务的分工一样：网关负责「把它注册进 claude 的 mcpServers」，
+// 与内置搜索/自动化任务的分工一样：网关负责「把它注册进 Codex 的 mcp_servers」，
 // 真正的工具在子命令 `codexui mcp-browser` 里，浏览器内核与 playwright 包由
 // internal/browserbin 托管下载（默认版本兜底，支持在线检查 / 更新，装到 CODEXUI_DATA_DIR 下）。
 package gateway
@@ -17,7 +17,7 @@ import (
 	"codexui/backend/internal/mcp"
 )
 
-// BrowserMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
+// BrowserMCPServer 是写进 Codex mcp_servers 的键名（也是工具名前缀）。
 const BrowserMCPServer = "codexui-browser"
 
 // browserTools 是内置浏览器暴露给模型的工具（`codexui mcp-browser`）。
@@ -64,14 +64,13 @@ func (s *Server) EnsureBrowserMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-browser"},
 		Env:     env,
-		// 与另两个内置服务同一理由：延迟加载只把裸名字发给模型，
-		// 它认不出 `mcp__codexui-browser__browser_open` 是「打开网页」。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, BrowserMCPServer); err == nil {
 		if cur.Command == want.Command && sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		// 用户在 MCP 页停用过：只更新内容，不把 enabled=false 顺手改回启用。
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

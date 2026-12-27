@@ -102,7 +102,7 @@ const groupHistoryHint = "\n\n" +
 // todoWriteHint 只在时间线未接管任务清单、且 codexui MCP 可用时追加。
 //
 // CLI 内置的 Tasks API 是延迟加载的（模型只看到裸名字），模型几乎不会主动用；
-// 这里由 alwaysLoad 的 codexui MCP 提供一个始终可见的 todo_write 替代它。
+// 这里由 codexui MCP 提供一个 todo_write 替代它。
 const todoWriteHint = "\n\n" +
 	"**任务清单（todo_write）**：处理需要 3 步以上、跨多个文件或需要跟踪进度的任务时，" +
 	"先用 todo_write 建立任务清单；开始做某一项时把对应项设为 in_progress（同一时间只留一项），" +
@@ -232,7 +232,7 @@ func handleCodexuiRPC(req rpcRequest) (rpcResponse, bool) {
 
 // codexuiToolDefs 返回这条服务的工具清单（自动化任务三个 + 交付文件一个）。
 //
-// 描述要写触发条件（这条服务是 alwaysLoad，描述原样进请求体）：模型需要知道
+// 描述要写触发条件（工具描述原样进请求体）：模型需要知道
 // 「用户说每天几点要做什么」就该调 schedule_create，而不是只在正文里答应。
 func codexuiToolDefs() []map[string]any {
 	ruleProps := map[string]any{
@@ -460,7 +460,7 @@ func codexuiToolDefs() []map[string]any {
 	return defs
 }
 
-// todoWriteToolDef 是替代 CLI 内置任务清单的 alwaysLoad 工具。
+// todoWriteToolDef 是替代 CLI 内置任务清单的工具。
 //
 // 它是整表快照（不是 TaskCreate/TaskUpdate 那种增量操作）：模型每次重写完整清单，
 // 前端 TaskPanel 直接复用现成的 TodoWrite 快照解析，无需服务端持久化或 TaskList。

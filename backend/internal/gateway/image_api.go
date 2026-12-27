@@ -2,12 +2,12 @@
 //
 // 真正的工具在子命令 `codexui mcp-image` 里（generate_image），复用「模型」页已添加
 // 提供商里的地址、密钥、认证方式与代理——不另填一套凭据。这里只负责一件事：
-// 设置里选了生图模型就把它注册成 claude 的用户级 MCP 服务，没选就摘掉。
+// 设置里选了生图模型就把它注册成 Codex 的用户级 MCP 服务，没选就摘掉。
 //
 // **默认停用**：与内置搜索 / 内置浏览器那种「启动即无条件注册」不同，这一条是
 // 「选了生图模型才存在」（同内置 Office 的「装好才注册」）。没选模型时每条会话都
 // 多一个用不了的生成工具，只会干扰模型；用户选了之后保存设置立刻注册，不用重启。
-// 注册后仍可在 MCP 页的用户级列表里临时「停用」（进停用暂存，重启后保持）。
+// 注册后仍可在 MCP 页的用户级列表里临时「停用」（写 enabled = false，重启后保持）。
 package gateway
 
 import (
@@ -17,7 +17,7 @@ import (
 	"codexui/backend/internal/mcp"
 )
 
-// ImageMCPServer 是写进 claude 的 mcpServers 的键名（也是工具名前缀）。
+// ImageMCPServer 是写进 Codex mcp_servers 的键名（也是工具名前缀）。
 const ImageMCPServer = "codexui-image"
 
 // imageTools 是内置生图暴露给模型的工具（`codexui mcp-image`）。
@@ -35,10 +35,9 @@ func ImageToolRules() []string { return imageTools }
 // EnsureImageMCP 按当前设置同步内置生图 MCP 服务（幂等）。
 //
 // 规则：
-//   - 没选生图模型（或引用的提供商/模型已被删）→ 从用户级配置与停用暂存里摘掉；
-//   - 选了 → 写入 `codexui mcp-image`（true 的 AlwaysLoad：否则模型只看到裸工具名）；
-//   - 用户已在 MCP 页「停用」时，Find 会看到暂存副本，Save 只改暂存内容、
-//     不会顺手启用（与 EnsureSearchMCP 同一语义）。
+//   - 没选生图模型（或引用的提供商/模型已被删）→ 从用户级配置里摘掉；
+//   - 选了 → 写入 `codexui mcp-image`；
+//   - 用户已在 MCP 页「停用」时，Save 保留 enabled = false（与 EnsureSearchMCP 同一语义）。
 func (s *Server) EnsureImageMCP() error {
 	if s.d.Mcp == nil || s.d.Settings == nil {
 		return nil
@@ -67,15 +66,13 @@ func (s *Server) EnsureImageMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-image"},
 		Env:     env,
-		// 与另四条内置服务同一理由：延迟加载只把裸名字发给模型，
-		// 它认不出 `mcp__codexui-image__generate_image` 是「生成图片」。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, ImageMCPServer); err == nil {
 		if cur.Type == want.Type && cur.Command == want.Command &&
-			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) && cur.AlwaysLoad {
+			sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

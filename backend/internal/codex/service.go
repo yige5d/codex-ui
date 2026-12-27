@@ -271,6 +271,15 @@ func (s *Service) Account(ctx context.Context) (json.RawMessage, error) {
 	return s.request(ctx, "account/read", map[string]any{"refreshToken": false})
 }
 
+// ReloadMCPServers 让常驻/共享 app-server 重新读取 config.toml 里的 MCP 配置。
+//
+// 面板保存/删除/启停 MCP 服务后调用；走既有 request 路径（懒启动共享 app-server）。
+// 调用方负责给 ctx 超时并决定失败是否只记日志。
+func (s *Service) ReloadMCPServers(ctx context.Context) error {
+	_, err := s.request(ctx, "config/mcpServer/reload", nil)
+	return err
+}
+
 // deviceLogin 是 account/login/start 的 chatgptDeviceCode 结果（wire 字段名）。
 type deviceLogin struct {
 	loginID         string

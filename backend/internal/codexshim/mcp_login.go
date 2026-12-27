@@ -208,7 +208,8 @@ func mcpLoginFailure(prefix string, err error, stderr string) string {
 	}
 }
 
-// mcpBaseArgs 是登录/登出子进程与 app-server 共用的配置覆盖。
+// mcpBaseArgs 是登录/登出子进程的配置覆盖：用户级 config.toml 由 CLI 自己读，
+// 这里只补项目级覆盖（applyMCPConfig）与工具审批模式覆盖。
 func (s *shim) mcpBaseArgs() []string {
 	args := []string{"-c", mcpCredentialStoreArg}
 	return append(args, s.applyMCPConfig()...)

@@ -107,11 +107,13 @@
 - **包必须有完整性校验**：npm 包的 `dist.integrity`（sha512）取自同源元数据，下载时逐字节
   校验，缺失或不符合直接失败（与 codexbin 同一条口径）。三个国内源都是第三方镜像，
   「能下载」不等于「可信」；没有校验就等于让 node 执行来路不明的代码。
-- **注册形态**：`mcpServers["codexui-browser"] = {command: <本二进制绝对路径>, args: ["mcp-browser"],
-  env: {CODEXUI_DATA_DIR, CODEXUI_BROWSER_DIR}}`，`alwaysLoad: true`。`EnsureBrowserMCP` 幂等
-  （配置没变就不动 `.claude.json`），服务在 MCP 页带内置标记、**不可编辑/删除**（启动流程
-  每次写回），只能停用。运行时没装也能注册：工具会回「去设置里安装」，比「工具不存在」
-  更容易让人知道下一步做什么。
+- **注册形态**：用户级 `$CODEXUI_CODEX_HOME/config.toml` 里的
+  `[mcp_servers.codexui-browser]`（`command` = 本二进制绝对路径，`args = ["mcp-browser"]`，
+  `env = {CODEXUI_DATA_DIR, CODEXUI_BROWSER_DIR}`）。Codex 没有 `alwaysLoad` 字段。
+  `EnsureBrowserMCP` 幂等（配置没变就不动 `config.toml`），更新内容时保留用户停用状态
+  （`enabled=false`）；服务在 MCP 页带内置标记、**不可编辑/删除**（启动流程每次写回），
+  只能停用。运行时没装也能注册：工具会回「去设置里安装」，比「工具不存在」更容易让人
+  知道下一步做什么。
 - **没有「选内核」这个参数**：只有一个内核时暴露它等于让模型猜。要加第二个内核时改三处：
   `Kernels` 加一行、工具描述与 `browserArgs` 加字段、`runner.mjs` 恢复「按 kind 选
   `lib.xxx`」与对应的启动参数分支（现在整份 runner 是单内核的直线代码）。

@@ -1,11 +1,13 @@
-// 「设置 → MCP」：claude 的 MCP server 配置管理。
+// 「设置 → MCP」：Codex 原生 MCP server 配置管理。
 //
-// 真源是两份文件（用户级 $HOME/.claude.json、项目级 <工作区>/.mcp.json），后端
-// 直接读写它们；这里只做表单与列表。
+// 真源是两份 Codex 原生 TOML（用户级 <CodexHome>/config.toml、项目级
+// <工作区>/.codex/config.toml），后端直接读写它们；这里只做表单与列表。路径由
+// 后端经 payload 的 user_path / project_path 给出，界面不硬编码。
 //
 // 三个必须让用户看见的事实：
-//   1. 改完不会热加载——MCP server 是 claude 会话启动时连接的，要重开会话；
-//   2. 停用是「把配置摘到本应用自己的暂存文件」，期间外部工具看不到这条配置；
+//   1. 保存后会写回 Codex 原生 config.toml 并通知共享 app-server 重载；用户级通常
+//      立即生效，项目级或当前会话未更新时仍需重开会话；
+//   2. 停用是写原生 `enabled = false`（配置仍留在原文件，接口用 disabled/setEnabled 表达）；
 //   3. 探测只针对已保存的服务，命令写错了（PATH 里没有 npx 之类）会在这里报出来。
 //
 // 这一页**自己渲染 `PageShell`**（与模型页同一套）：页头右侧是「添加」——它是这一页
@@ -23,8 +25,21 @@ import { useT } from "../../lib/i18n";
 import { useMcpStore } from "../../store/useMcpStore";
 import { useAppStore } from "../../store/useAppStore";
 import { initialTarget, workspaceOptions } from "../../lib/workspaceTarget";
-import type { McpScope, McpServer, McpType } from "../../transport/types";
-import { formatArgs, formatPairs, parseArgs, parsePairs, summarize, validateDraft } from "../../lib/mcpForm";
+import type { McpOAuthConfig, McpScope, McpServer, McpType } from "../../transport/types";
+import {
+  formatArgs,
+  formatList,
+  formatOptionalNumber,
+  formatPairs,
+  isEnvName,
+  parseArgs,
+  parseEnvHeaderPairs,
+  parseList,
+  parseOptionalNumber,
+  parsePairs,
+  summarize,
+  validateDraft,
+} from "../../lib/mcpForm";
 import { Button } from "../common/Button";
 import { Dialog } from "../common/Dialog";
 import { Select } from "../common/Select";
@@ -50,7 +65,21 @@ interface Draft {
   url: string;
   env: string;
   headers: string;
-  alwaysLoad: boolean;
+  /** 以下为 Codex 原生高级字段（对话框里的「高级」折叠区）。 */
+  cwd: string;
+  envVars: string;
+  bearerTokenEnvVar: string;
+  envHttpHeaders: string;
+  enabledTools: string;
+  disabledTools: string;
+  startupTimeoutSec: string;
+  toolTimeoutSec: string;
+  oauthClientId: string;
+  oauthClientSecret: string;
+  oauthCallbackUrl: string;
+  oauthResource: string;
+  /** 编辑已有项时原来是否存了 client_secret（清空 = 显式传空串删除）。 */
+  hadOauthSecret: boolean;
   /** true = 编辑已有项（名字与作用域锁定）。 */
   existing: boolean;
 }
@@ -64,7 +93,19 @@ const EMPTY_DRAFT: Draft = {
   url: "",
   env: "",
   headers: "",
-  alwaysLoad: false,
+  cwd: "",
+  envVars: "",
+  bearerTokenEnvVar: "",
+  envHttpHeaders: "",
+  enabledTools: "",
+  disabledTools: "",
+  startupTimeoutSec: "",
+  toolTimeoutSec: "",
+  oauthClientId: "",
+  oauthClientSecret: "",
+  oauthCallbackUrl: "",
+  oauthResource: "",
+  hadOauthSecret: false,
   existing: false,
 };
 
@@ -78,7 +119,19 @@ function draftOf(srv: McpServer): Draft {
     url: srv.url ?? "",
     env: formatPairs(srv.env),
     headers: formatPairs(srv.headers),
-    alwaysLoad: srv.always_load === true,
+    cwd: srv.cwd ?? "",
+    envVars: formatList(srv.env_vars),
+    bearerTokenEnvVar: srv.bearer_token_env_var ?? "",
+    envHttpHeaders: formatPairs(srv.env_http_headers),
+    enabledTools: formatList(srv.enabled_tools),
+    disabledTools: formatList(srv.disabled_tools),
+    startupTimeoutSec: formatOptionalNumber(srv.startup_timeout_sec),
+    toolTimeoutSec: formatOptionalNumber(srv.tool_timeout_sec),
+    oauthClientId: srv.oauth?.client_id ?? "",
+    oauthClientSecret: srv.oauth?.client_secret ?? "",
+    oauthCallbackUrl: srv.oauth?.callback_url ?? "",
+    oauthResource: srv.oauth_resource ?? "",
+    hadOauthSecret: Boolean(srv.oauth?.client_secret),
     existing: true,
   };
 }
@@ -125,12 +178,16 @@ export function McpSettings({
   const picked = useRef(false);
 
   // 页面顶部的下拉与「添加/编辑」弹窗里的是同一个选择：在弹窗里换工作区，
-  // 背景列表也跟着切过去，保存时写的就是用户眼前那个 .mcp.json。
+  // 背景列表也跟着切过去，保存时写的就是用户眼前那个工作区的 .codex/config.toml。
   const chooseTarget = (v: string) => {
     picked.current = true;
     setTarget(v);
   };
   const options = workspaceOptions(workspaces);
+
+  // 项目级配置路径：优先用后端 payload 给的实际路径，否则按 Codex 约定拼。
+  const projectConfigPath = (ws: string) =>
+    ws ? (data.project_root === ws && data.project_path ? data.project_path : `${ws}/.codex/config.toml`) : "";
 
   useEffect(() => {
     // 选过就尊重用户的选择；但那个工作区被移除后必须回到默认值，
@@ -149,7 +206,7 @@ export function McpSettings({
 
   const submit = async () => {
     if (!draft) return;
-    // 项目级配置写在 <工作区>/.mcp.json 里，没有工作区就没地方落盘：
+    // 项目级配置写在 <工作区>/.codex/config.toml 里，没有工作区就没地方落盘：
     // 与其让用户填完一整个表单再吃一个 400，不如现在说清楚。
     if (draft.scope === "project" && !target) {
       setError(t("先选一个工作区，才能添加项目级服务", "Pick a workspace first to add project-scope servers"));
@@ -175,16 +232,71 @@ export function McpSettings({
       setError(t(`这些行不是合法的 KEY=VALUE：${lines}`, `Not valid KEY=VALUE lines: ${lines}`));
       return;
     }
+    const envVars = parseList(draft.envVars);
+    const badEnvVars = envVars.filter((v) => !isEnvName(v));
+    if (badEnvVars.length > 0) {
+      setError(
+        t(
+          `这些不是合法的环境变量名：${badEnvVars.join("、")}`,
+          `Not valid environment variable names: ${badEnvVars.join(", ")}`,
+        ),
+      );
+      return;
+    }
+    const bearerTokenEnvVar = draft.bearerTokenEnvVar.trim();
+    if (bearerTokenEnvVar && !isEnvName(bearerTokenEnvVar)) {
+      setError(t("Bearer token 环境变量名不合法", "Invalid bearer token environment variable name"));
+      return;
+    }
+    const envHttpHeaders = parseEnvHeaderPairs(draft.envHttpHeaders);
+    if (envHttpHeaders.invalid.length > 0) {
+      setError(
+        t(
+          `这些行不是合法的 HEADER=ENV_VAR：${envHttpHeaders.invalid.join("、")}`,
+          `Not valid HEADER=ENV_VAR lines: ${envHttpHeaders.invalid.join(", ")}`,
+        ),
+      );
+      return;
+    }
+    const startupTimeout = parseOptionalNumber(draft.startupTimeoutSec);
+    const toolTimeout = parseOptionalNumber(draft.toolTimeoutSec);
+    if (startupTimeout.invalid || toolTimeout.invalid) {
+      setError(t("超时时间必须是正数（秒），留空表示不设置", "Timeouts must be positive numbers (seconds); leave blank to omit"));
+      return;
+    }
+    const enabledTools = parseList(draft.enabledTools);
+    const disabledTools = parseList(draft.disabledTools);
+    const oauth: McpOAuthConfig = {};
+    const clientId = draft.oauthClientId.trim();
+    const clientSecret = draft.oauthClientSecret.trim();
+    const callbackUrl = draft.oauthCallbackUrl.trim();
+    if (clientId) oauth.client_id = clientId;
+    if (clientSecret) oauth.client_secret = clientSecret;
+    else if (draft.hadOauthSecret) oauth.client_secret = "";
+    if (callbackUrl) oauth.callback_url = callbackUrl;
+    const oauthResource = draft.oauthResource.trim();
+    const existing = draft.existing
+      ? [...data.user, ...data.project].find((srv) => srv.scope === draft.scope && srv.name === draft.name.trim())
+      : undefined;
     const server: McpServer = {
       name: draft.name.trim(),
       scope: draft.scope,
       type: draft.type,
       config_path: "",
-      disabled: false,
-      ...(draft.alwaysLoad ? { always_load: true } : {}),
+      disabled: existing?.disabled ?? false,
       ...(draft.type === "stdio"
         ? { command: draft.command.trim(), args: parseArgs(draft.args), env: env.pairs }
         : { url: draft.url.trim(), headers: headers.pairs }),
+      ...(draft.cwd.trim() ? { cwd: draft.cwd.trim() } : {}),
+      ...(envVars.length > 0 ? { env_vars: envVars } : {}),
+      ...(bearerTokenEnvVar ? { bearer_token_env_var: bearerTokenEnvVar } : {}),
+      ...(Object.keys(envHttpHeaders.pairs).length > 0 ? { env_http_headers: envHttpHeaders.pairs } : {}),
+      ...(enabledTools.length > 0 ? { enabled_tools: enabledTools } : {}),
+      ...(disabledTools.length > 0 ? { disabled_tools: disabledTools } : {}),
+      ...(startupTimeout.value !== undefined ? { startup_timeout_sec: startupTimeout.value } : {}),
+      ...(toolTimeout.value !== undefined ? { tool_timeout_sec: toolTimeout.value } : {}),
+      ...(Object.keys(oauth).length > 0 ? { oauth } : {}),
+      ...(oauthResource ? { oauth_resource: oauthResource } : {}),
     };
     if (await save(server)) {
       setDraft(null);
@@ -252,7 +364,7 @@ export function McpSettings({
               </Button>
               {/* 内置服务（codexui 自己那条 `codexui`）只留探测与启停：配置由后端每次启动
                   写回，改完下次启动又变回去、删掉下次启动又长出来。想临时关掉用「停用」——
-                  那个状态留在本应用的暂存文件里，重启后保持。 */}
+                  那个状态是原生 enabled=false，重启后保持。 */}
               {!srv.builtin && (
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft(draftOf(srv))}>
                   {t("编辑", "Edit")}
@@ -272,14 +384,7 @@ export function McpSettings({
               )}
             </span>
           </div>
-          <div className="mt-1 min-w-0 truncate font-mono text-[11px] text-muted">
-            {summarize(srv)}
-            {srv.always_load && (
-              <span className="ml-1.5 rounded bg-panel-strong px-1 py-0.5 align-middle text-[10px] text-muted">
-                {t("常驻", "always load")}
-              </span>
-            )}
-          </div>
+          <div className="mt-1 min-w-0 truncate font-mono text-[11px] text-muted">{summarize(srv)}</div>
           {res && (
             <div className={`mt-1 flex items-start gap-1 text-[11px] ${res.ok ? "text-muted" : "text-danger"}`}>
               {!res.ok && <IconAlert size={12} className="mt-0.5 shrink-0" />}
@@ -295,7 +400,7 @@ export function McpSettings({
           )}
           {srv.disabled && (
             <div className="mt-1 text-[10.5px] text-faint">
-              {t("停用期间这条配置不在 Codex 的 MCP 配置里，启用后原样写回。", "While disabled the entry is removed from Codex's MCP config; enabling writes it back.")}
+              {t("停用项在配置里标记为 enabled = false，启用后恢复。", "Disabled entries are marked enabled = false in the config; enabling restores them.")}
             </div>
           )}
           {!srv.disabled && <McpServerAuth srv={srv} activeId={activeId} />}
@@ -441,6 +546,11 @@ export function McpSettings({
               <section className="mb-4">
                 <div className="mb-1.5">
                   <h3 className="text-[12px] font-medium text-ink">{t("用户级", "User scope")}</h3>
+                  {data.user_path && (
+                    <p className="truncate font-mono text-[10.5px] text-faint" title={data.user_path}>
+                      {data.user_path}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   {data.user.length > 0 ? rows(data.user) : <p className="text-[11.5px] text-faint">{t("还没有用户级服务。", "No user-scope servers yet.")}</p>}
@@ -451,13 +561,18 @@ export function McpSettings({
                 <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <h3 className="shrink-0 text-[12px] font-medium text-ink">{t("项目级", "Project scope")}</h3>
                   {/* 工作区在这里选，不跟着「当前对话在哪」：多工作区时经常要把一条
-                      服务加到别的目录的 .mcp.json 里。 */}
+                      服务加到别的目录的 .codex/config.toml 里。 */}
                   {options.length > 0 && (
                     <div className="w-[12rem] max-w-full min-w-0">
                       <Select ariaLabel={t("工作区", "Workspace")} value={target} onChange={chooseTarget} options={options} />
                     </div>
                   )}
                 </div>
+                {target && projectConfigPath(target) && (
+                  <p className="mb-1.5 truncate font-mono text-[10.5px] text-faint" title={projectConfigPath(target)}>
+                    {projectConfigPath(target)}
+                  </p>
+                )}
                 {target ? (
                   <div className="space-y-2">
                     {data.project.length > 0 ? rows(data.project) : <p className="text-[11.5px] text-faint">{t("这个工作区还没有项目级服务。", "No project-scope servers for this workspace.")}</p>}
@@ -524,32 +639,12 @@ export function McpSettings({
                   options={[
                     { value: "stdio", label: "stdio" },
                     { value: "http", label: "http" },
-                    { value: "sse", label: "sse" },
                   ]}
                 />
               </div>
             </div>
 
-            <label className="flex items-start gap-2 rounded-lg border border-line bg-canvas px-2.5 py-2">
-              <input
-                {...NO_AUTOFILL}
-                type="checkbox"
-                className="mt-0.5 accent-[var(--c-brand)]"
-                checked={draft.alwaysLoad}
-                onChange={(e) => setDraft({ ...draft, alwaysLoad: e.target.checked })}
-              />
-              <span className="min-w-0">
-                <span className="block text-[12px] text-ink">{t("工具常驻工具表", "Always load tools")}</span>
-                <span className="block text-[10.5px] leading-relaxed text-faint">
-                  {t(
-                    "不勾选时 Codex 会把工具延迟到 ToolSearch 后面：模型只看到工具名、看不到描述，往往意识不到该用它。让模型主动想起来用的服务（搜索、抓取）建议勾上。",
-                    "Unchecked, Codex defers the tools behind ToolSearch: the model sees only names, not descriptions, and often never reaches for them. Enable it for tools the model should think of on its own (search, fetch).",
-                  )}
-                </span>
-              </span>
-            </label>
-
-            {draft.scope === "project" && (
+            {draft.scope === "project" ? (
               <div>
                 <span className="mb-1 block text-[11.5px] text-muted">{t("工作区", "Workspace")}</span>
                 {options.length > 0 ? (
@@ -565,12 +660,18 @@ export function McpSettings({
                 ) : (
                   <p className="text-[11.5px] text-faint">{t("还没有授权目录。", "No workspaces yet.")}</p>
                 )}
-                <p className="mt-1 truncate font-mono text-[10.5px] text-faint" title={target ? `${target}/.mcp.json` : ""}>
+                <p className="mt-1 truncate font-mono text-[10.5px] text-faint" title={target ? projectConfigPath(target) : ""}>
                   {target
-                    ? t(`写入 ${target}/.mcp.json`, `Writes to ${target}/.mcp.json`)
+                    ? t(`写入 ${projectConfigPath(target)}`, `Writes to ${projectConfigPath(target)}`)
                     : t("先选一个工作区", "Pick a workspace first")}
                 </p>
               </div>
+            ) : (
+              <p className="truncate font-mono text-[10.5px] text-faint" title={data.user_path || ""}>
+                {data.user_path
+                  ? t(`写入 ${data.user_path}`, `Writes to ${data.user_path}`)
+                  : t("写入 ~/.codex/config.toml", "Writes to ~/.codex/config.toml")}
+              </p>
             )}
 
             {draft.type === "stdio" ? (
@@ -623,10 +724,142 @@ export function McpSettings({
               </>
             )}
 
+            <Collapsible title={t("高级", "Advanced")} tone="muted">
+              <div className="space-y-3">
+                <label className="block">
+                  <span className="mb-1 block text-[11.5px] text-muted">{t("工作目录（cwd）", "Working directory (cwd)")}</span>
+                  <input
+                    className={inputClass}
+                    value={draft.cwd}
+                    onChange={(e) => setDraft({ ...draft, cwd: e.target.value })}
+                    placeholder="/path/to/workdir"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11.5px] text-muted">{t("环境变量名（一行一个）", "Env vars (one per line)")}</span>
+                  <textarea
+                    {...NO_AUTOFILL}
+                    className={`${inputClass} h-16 resize-y font-mono`}
+                    value={draft.envVars}
+                    onChange={(e) => setDraft({ ...draft, envVars: e.target.value })}
+                    placeholder={"GITHUB_TOKEN\nHTTPS_PROXY"}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11.5px] text-muted">{t("Bearer Token 环境变量名", "Bearer token env var")}</span>
+                  <input
+                    className={`${inputClass} font-mono`}
+                    value={draft.bearerTokenEnvVar}
+                    onChange={(e) => setDraft({ ...draft, bearerTokenEnvVar: e.target.value })}
+                    placeholder="MCP_TOKEN"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11.5px] text-muted">
+                    {t("请求头环境变量（HEADER=ENV_VAR，一行一个）", "Header env vars (HEADER=ENV_VAR, one per line)")}
+                  </span>
+                  <textarea
+                    {...NO_AUTOFILL}
+                    className={`${inputClass} h-16 resize-y font-mono`}
+                    value={draft.envHttpHeaders}
+                    onChange={(e) => setDraft({ ...draft, envHttpHeaders: e.target.value })}
+                    placeholder="X-API-Key=API_KEY_ENV"
+                  />
+                </label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">{t("启用工具（一行一个）", "Enabled tools (one per line)")}</span>
+                    <textarea
+                      className={`${inputClass} h-16 resize-y font-mono`}
+                      value={draft.enabledTools}
+                      onChange={(e) => setDraft({ ...draft, enabledTools: e.target.value })}
+                      placeholder="search"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">{t("禁用工具（一行一个）", "Disabled tools (one per line)")}</span>
+                    <textarea
+                      className={`${inputClass} h-16 resize-y font-mono`}
+                      value={draft.disabledTools}
+                      onChange={(e) => setDraft({ ...draft, disabledTools: e.target.value })}
+                      placeholder="delete"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">{t("启动超时（秒）", "Startup timeout (sec)")}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      className={inputClass}
+                      value={draft.startupTimeoutSec}
+                      onChange={(e) => setDraft({ ...draft, startupTimeoutSec: e.target.value })}
+                      placeholder="30"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">{t("工具超时（秒）", "Tool timeout (sec)")}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      className={inputClass}
+                      value={draft.toolTimeoutSec}
+                      onChange={(e) => setDraft({ ...draft, toolTimeoutSec: e.target.value })}
+                      placeholder="60"
+                    />
+                  </label>
+                </div>
+                <div className="space-y-2 rounded-lg border border-line bg-panel/40 p-2.5">
+                  <span className="block text-[11.5px] font-medium text-muted">{t("OAuth", "OAuth")}</span>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">client_id</span>
+                    <input
+                      className={`${inputClass} font-mono`}
+                      value={draft.oauthClientId}
+                      onChange={(e) => setDraft({ ...draft, oauthClientId: e.target.value })}
+                      placeholder="client_id"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">client_secret</span>
+                    <input
+                      {...NO_AUTOFILL}
+                      type="password"
+                      className={`${inputClass} font-mono`}
+                      value={draft.oauthClientSecret}
+                      onChange={(e) => setDraft({ ...draft, oauthClientSecret: e.target.value })}
+                      placeholder="client_secret"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">callback_url</span>
+                    <input
+                      className={`${inputClass} font-mono`}
+                      value={draft.oauthCallbackUrl}
+                      onChange={(e) => setDraft({ ...draft, oauthCallbackUrl: e.target.value })}
+                      placeholder="http://localhost:8080/callback"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] text-muted">oauth_resource</span>
+                    <input
+                      className={`${inputClass} font-mono`}
+                      value={draft.oauthResource}
+                      onChange={(e) => setDraft({ ...draft, oauthResource: e.target.value })}
+                      placeholder="https://example.com/resource"
+                    />
+                  </label>
+                </div>
+              </div>
+            </Collapsible>
+
             <p className="text-[10.5px] leading-relaxed text-faint">
               {t(
-                "保存后需要重开会话才会连接（MCP server 在会话启动时建立）。probe 只能验证能不能连上，不代表工具一定可用。",
-                "Reopen the conversation afterwards — MCP servers connect at session start. A successful probe only proves connectivity.",
+                "保存后会自动重载 MCP 配置（用户级通常立即生效；项目级或当前会话未更新时请重开会话）。probe 只能验证能不能连上，不代表工具一定可用。",
+                "MCP config reloads automatically after saving (user-scope changes usually apply immediately; reopen the conversation for project-scope or if the current session still does not see them). A successful probe only proves connectivity.",
               )}
             </p>
           </div>

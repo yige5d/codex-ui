@@ -115,9 +115,6 @@ func TestEnsureTerminalMCPDefaultOffAndToggle(t *testing.T) {
 	if got.Type != mcp.TypeStdio || len(got.Args) != 1 || got.Args[0] != "mcp-terminal" {
 		t.Fatalf("配置不对: %+v", got)
 	}
-	if !got.AlwaysLoad {
-		t.Fatal("持久终端服务必须 alwaysLoad")
-	}
 	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)
 	}
@@ -131,7 +128,7 @@ func TestEnsureTerminalMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatal("未停用的用户级服务应算已注册")
 	}
 	if TerminalMCPServerRegistered([]mcp.Server{{Name: TerminalMCPServer, Scope: mcp.ScopeUser, Disabled: true}}) {
-		t.Fatal("停用暂存不算已注册")
+		t.Fatal("停用服务不算已注册")
 	}
 	if TerminalMCPServerRegistered([]mcp.Server{{Name: TerminalMCPServer, Scope: mcp.ScopeProject}}) {
 		t.Fatal("项目级同名服务不算")

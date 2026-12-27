@@ -312,10 +312,13 @@ func main() {
 		}
 	}
 
-	// MCP 配置：用户级是 claude 子进程 HOME 下的 .claude.json（不是宿主机的
-	// ~/.claude.json），项目级按工作区现算；停用暂存放本应用自己的数据目录。
+	// MCP 配置：真源是 Codex 原生 TOML——用户级 $CODEX_HOME/config.toml，项目级
+	// <cwd>/.codex/config.toml。旧 Claude 配置（.claude.json / .mcp.json /
+	// mcp-disabled.json）只在首次访问时一次性导入，迁移状态落在数据目录。
 	// 先建出来再交给网关：上面的工具规则也要查同一份配置（「注册了没有」）。
 	mcpMgr := mcp.New(
+		filepath.Join(cfg.CodexHome, "config.toml"),
+		filepath.Join(cfg.DataDir, "mcp-migration.json"),
 		filepath.Join(cfg.ClaudeHome, ".claude.json"),
 		filepath.Join(cfg.DataDir, "mcp-disabled.json"),
 	)
@@ -562,7 +565,7 @@ func main() {
 
 	// 三条内置服务（搜索 / 自动化任务 / 浏览器）的会话工具规则：只有「配置里真有这条
 	// 服务」才放行它的工具、才禁会被它抢选择的原生工具。判定收在
-	// `gateway.SessionToolRules` 里（含「停用暂存」不算数，见那里的注释）。
+	// `gateway.SessionToolRules` 里（含 enabled=false 的停用项不算数，见那里的注释）。
 	mgr.SetToolRules(func(permissionMode string) (allow, deny []string) {
 		payload, err := mcpMgr.List("")
 		if err != nil {
@@ -599,6 +602,14 @@ func main() {
 	// 十几分钟的用户会被当成「空闲」把进程收掉，回来只剩一句「连接已关闭」。
 	mgr.SetPrepareFork(codexSvc.PrepareForkThread)
 
+	// 项目级 MCP 旧配置（<cwd>/.mcp.json）按工作区惰性迁移：用户不打开 MCP 页
+	// 也要在首次建/恢复会话前迁进 .codex/config.toml。失败不阻塞会话创建。
+	mgr.SetBeforeCreate(func(cwd string) {
+		if err := mcpMgr.EnsureProject(cwd); err != nil {
+			logger.Printf("迁移项目级 MCP 配置失败（%s）: %v", cwd, err)
+		}
+	})
+
 	mgr.SetWatcher(func(id string) bool { return h.Count(id) > 0 })
 
 	// 插进 claude 子进程 PATH 的托管目录，按这个顺序：
@@ -631,7 +642,7 @@ func main() {
 	})
 
 	// 聊天模式的 `--mcp-config`：只内联内置搜索那一条（用户级配置里真有、且没被
-	// 「停用」）。判定与 `SessionToolRules` 同一套口径——停用暂存不算数。
+	// 「停用」）。判定与 `SessionToolRules` 同一套口径——停用项不算数。
 	//
 	// 为什么由这里接：内联的那份要与用户级配置里那条服务逐字段一致（command 跟着
 	// 当前可执行文件、env 跟着数据目录 / 设置文件），那是 gateway 维护的
@@ -646,8 +657,8 @@ func main() {
 		if err != nil {
 			return ""
 		}
-		// `List` 会把「停用暂存」的条目一起算进 payload.User（`Disabled` 为 true）：
-		// 停用的那条已经被摘出 claude 的配置、会话根本连不上，所以必须按 `Disabled`
+		// `List` 会把 enabled=false 的停用项一起算进 payload.User（`Disabled` 为 true）：
+		// 停用的那条会话根本连不上，所以必须按 `Disabled`
 		// 过滤（与 `gateway.SessionToolRules` 同一口径）。`InlineConfig` 自己也会只
 		// 认 `ScopeUser`，这里先判一遍是为了「停用时返回空串 → 聊天模式零工具」。
 		for _, srvCfg := range payload.User {
@@ -709,7 +720,7 @@ func main() {
 	srvRef.Store(srv)
 
 	// codexui 自己的通用工具入口（自动化任务 + 交付文件声明）：注册成用户级 MCP 服务
-	// （幂等，配置没变就不动 .claude.json；顺带把改名前的 `codexui-schedule` 摘掉）。
+	// （幂等，配置没变就不动 config.toml；顺带把改名前的 `codexui-schedule` 摘掉）。
 	// 失败只记日志：注册不上不影响面板自己用，最多是模型看不到那几个工具。
 	if err := srv.EnsureCodexuiMCP(); err != nil {
 		logger.Printf("注册内置 codexui MCP 失败: %v", err)

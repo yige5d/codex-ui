@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"codexui/backend/internal/codex"
+	"codexui/backend/internal/mcp"
 )
 
 // 这组测试跑真实 Codex app-server（不依赖外网）：本地 httptest 冒充
@@ -265,6 +266,7 @@ type e2eShimOpts struct {
 	apiKey         string
 	contextWindow  string
 	permissionMode string
+	allowedTools   []string
 }
 
 type e2eShim struct {
@@ -330,6 +332,9 @@ func startE2EShim(t *testing.T, o e2eShimOpts) *e2eShim {
 	}
 	if o.resumeID != "" {
 		args = append(args, "--resume", o.resumeID)
+	}
+	if len(o.allowedTools) > 0 {
+		args = append(args, "--allowedTools", strings.Join(o.allowedTools, ","))
 	}
 	argsJSON, _ := json.Marshal(args)
 	env := cleanEnvForE2E(map[string]string{
@@ -551,6 +556,32 @@ func (h *e2eShim) mcpStatus() []string {
 	return nil
 }
 
+// mcpReconnect 通过 shim 的 mcp_reconnect 控制请求触发配置重载。
+func (h *e2eShim) mcpReconnect() {
+	h.t.Helper()
+	reqID := "e2e-mcp-reload-" + newUUID()
+	h.send(map[string]any{
+		"type": "control_request", "request_id": reqID,
+		"request": map[string]any{"subtype": "mcp_reconnect", "serverName": "*"},
+	})
+	deadline := time.Now().Add(25 * time.Second)
+	for time.Now().Before(deadline) {
+		ev := h.next(time.Until(deadline))
+		if ev["type"] != "control_response" {
+			continue
+		}
+		resp, _ := ev["response"].(map[string]any)
+		if resp == nil || resp["request_id"] != reqID {
+			continue
+		}
+		if fmt.Sprint(resp["subtype"]) == "error" {
+			h.t.Fatalf("mcp_reconnect 失败: %v", resp["error"])
+		}
+		return
+	}
+	h.t.Fatalf("等待 mcp_reconnect 回包超时\nstderr:\n%s", h.stderr.String())
+}
+
 func newE2EShared(t *testing.T, bin, codexHome, dataDir string) (*codex.SharedServer, string) {
 	t.Helper()
 	sock := filepath.Join(dataDir, "codex", fmt.Sprintf("app-server-%d.sock", time.Now().UnixNano()))
@@ -598,10 +629,21 @@ func TestSharedE2EApprovalAndConfigIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(wsA, ".mcp.json"), []byte(`{"mcpServers":{"alpha-e2e":{"command":"/bin/sh","args":["-c","exit 0"]}}}`), 0o600); err != nil {
+	for _, ws := range []string{wsA, wsB} {
+		if err := os.MkdirAll(filepath.Join(ws, ".codex"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(wsA, ".codex", "config.toml"), []byte(`[mcp_servers.alpha-e2e]
+command = "/bin/sh"
+args = ["-c", "exit 0"]
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wsB, ".mcp.json"), []byte(`{"mcpServers":{"beta-e2e":{"command":"/bin/sh","args":["-c","exit 0"]}}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(wsB, ".codex", "config.toml"), []byte(`[mcp_servers.beta-e2e]
+command = "/bin/sh"
+args = ["-c", "exit 0"]
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	shimA := startE2EShim(t, e2eShimOpts{
@@ -737,6 +779,83 @@ func containsString(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestSharedE2EMCPCodexNativeConfig(t *testing.T) {
+	bin := e2eCodexBin(t)
+	root := e2eTempDir(t)
+	codexHome := filepath.Join(root, "codex-home")
+	claudeHome := filepath.Join(root, "claude-home")
+	dataDir := filepath.Join(root, "data")
+	for _, d := range []string{codexHome, claudeHome, dataDir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mock := newE2EMockProvider(t, func(req e2eMockReq) e2eMockReply {
+		return e2eMockReply{Text: "ok"}
+	})
+	writeE2EMockConfig(t, codexHome, mock.URL()+"/v1")
+
+	ws := filepath.Join(root, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mgr := mcp.New(
+		filepath.Join(codexHome, "config.toml"),
+		filepath.Join(dataDir, "mcp-migration.json"),
+		filepath.Join(claudeHome, ".claude.json"),
+		filepath.Join(dataDir, "mcp-disabled.json"),
+	)
+	if _, err := mgr.Save("", mcp.Server{
+		Name: "user-e2e", Scope: mcp.ScopeUser, Type: mcp.TypeStdio,
+		Command: "/bin/sh", Args: []string{"-c", "exit 0"},
+	}); err != nil {
+		t.Fatalf("保存用户级 MCP: %v", err)
+	}
+	if _, err := mgr.Save(ws, mcp.Server{
+		Name: "proj-e2e", Scope: mcp.ScopeProject, Type: mcp.TypeStdio,
+		Command: "/bin/sh", Args: []string{"-c", "exit 0"},
+	}); err != nil {
+		t.Fatalf("保存项目级 MCP: %v", err)
+	}
+	// 写回不能破坏 Codex 自己的配置。
+	userCfg, err := os.ReadFile(filepath.Join(codexHome, "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`model = "mock-model"`, `[model_providers.mock]`, `[mcp_servers.user-e2e]`} {
+		if !strings.Contains(string(userCfg), want) {
+			t.Fatalf("用户 config.toml 缺少 %q:\n%s", want, userCfg)
+		}
+	}
+
+	_, sock := newE2EShared(t, bin, codexHome, dataDir)
+	shim := startE2EShim(t, e2eShimOpts{
+		cwd: ws, home: claudeHome, codexHome: codexHome, codexBin: bin, socket: sock, dataDir: dataDir,
+		sessionID: "33333333-3333-4333-8333-333333333333", model: "model-e2e",
+		baseURL: mock.URL() + "/v1", authToken: "key-e2e", apiKey: "",
+		contextWindow: "128000", permissionMode: "codex:untrusted:workspace-write",
+		// 预放行覆盖只带 tools 字段，不能把用户级服务本体（command/args）冲掉。
+		allowedTools: []string{"mcp__user-e2e__echo", "mcp__proj-e2e__echo"},
+	})
+	names := shim.mcpStatus()
+	if !containsString(names, "user-e2e") || !containsString(names, "proj-e2e") {
+		t.Fatalf("thread 看到的 MCP = %v，期望同时包含用户级与项目级服务", names)
+	}
+
+	// 保存新用户级服务后触发重载；已打开的 thread 不应丢掉原来的用户级服务。
+	if _, err := mgr.Save("", mcp.Server{
+		Name: "user-late", Scope: mcp.ScopeUser, Type: mcp.TypeStdio,
+		Command: "/bin/sh", Args: []string{"-c", "exit 0"},
+	}); err != nil {
+		t.Fatalf("保存新用户级 MCP: %v", err)
+	}
+	shim.mcpReconnect()
+	names = shim.mcpStatus()
+	if !containsString(names, "user-e2e") || !containsString(names, "proj-e2e") || !containsString(names, "user-late") {
+		t.Fatalf("重载后 thread 看到的 MCP = %v，期望包含原有服务与新保存的 user-late", names)
+	}
 }
 
 func TestSharedE2EDaemonRestartResumeAndAdminConcurrency(t *testing.T) {

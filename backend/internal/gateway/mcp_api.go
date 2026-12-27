@@ -1,28 +1,30 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"codexui/backend/internal/agent/manager"
 	"codexui/backend/internal/agent/session"
 	"codexui/backend/internal/mcp"
 )
 
-// MCP 管理：读写 claude 的两份配置（用户级 .claude.json / 项目级 .mcp.json）。
+// MCP 管理：读写 Codex 原生 TOML 配置（用户级 $CODEX_HOME/config.toml /
+// 项目级 <cwd>/.codex/config.toml 里的 [mcp_servers.<name>]）。
 //
-// 为什么不走 claude CLI：`claude mcp add` 是交互式的，本应用把 claude 当常驻
-// 子进程跑（--input-format stream-json），没有终端给它。文件就是唯一真源，
-// 改完由用户重开会话生效——MCP server 是会话启动时连接的，不会热加载。
+// 为什么不走 CLI：配置真源就是 Codex 自己读的 config.toml；改完通过共享
+// app-server 的 config/mcpServer/reload 热重载（失败不影响本次保存）。
+// 停用使用 Codex 原生 `enabled = false`，不再搬去应用私有暂存文件。
 //
 // 安全边界：
 //   - 项目级的一切操作都必须过 authorizedCwd（工作区之外的文件一律不碰）；
 //   - 探测只接受「已保存的服务名」，不接受请求里带命令进来——否则这条接口
-//     就等于「免审批执行任意命令」；
-//   - 停用是「把配置摘到本应用自己的暂存文件」，不是删配置。
+//     就等于「免审批执行任意命令」。
 
 // mcpTarget 解析作用域并校验项目级 cwd。返回解析后的 cwd（用户级为空）。
 func (s *Server) mcpTarget(w http.ResponseWriter, scope, cwd string) (string, bool) {
@@ -120,7 +122,7 @@ func (s *Server) handleSaveMcp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 内置服务也不许编辑：改了下次启动被 EnsureCodexuiMCP / EnsureBrowserMCP 覆盖回原样，中间那段时间
-	// 会话里跑的是「用户以为改过、实际马上会消失」的配置。启停仍然开放（那是暂存语义）。
+	// 会话里跑的是「用户以为改过、实际马上会消失」的配置。启停仍然开放（写 enabled=false）。
 	if isBuiltinMcp(body.Server.Scope, body.Server.Name) {
 		writeErr(w, "内置服务由 codexui 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能编辑；需要临时关掉请用「停用」",
 			http.StatusConflict)
@@ -138,10 +140,12 @@ func (s *Server) handleSaveMcp(w http.ResponseWriter, r *http.Request) {
 	maskHeaders(saved.Headers)
 	maskHeaders(saved.Env)
 	saved.URL = maskURLSecrets(saved.URL)
+	maskOAuth(saved.OAuth)
+	s.reloadMCPServers()
 	writeJSON(w, saved)
 }
 
-// handleDeleteMcp 删除一条服务（停用暂存里的同名条目一并删掉）。
+// handleDeleteMcp 删除一条服务。
 func (s *Server) handleDeleteMcp(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	cwd, ok := s.mcpTarget(w, q.Get("scope"), q.Get("cwd"))
@@ -150,7 +154,7 @@ func (s *Server) handleDeleteMcp(w http.ResponseWriter, r *http.Request) {
 	}
 	// 内置服务（codexui / codexui-browser / codexui-web）删不得：删掉之后模型立刻
 	// 没有那些工具，下次启动 Ensure*MCP 又原样写回来——用户看到的是「删了又自己长出来」。
-	// 只想暂时关掉就用「停用」（写进暂存文件，重启后仍然保持）。
+	// 只想暂时关掉就用「停用」（写 enabled = false，重启后仍然保持）。
 	if isBuiltinMcp(q.Get("scope"), q.Get("name")) {
 		writeErr(w, "内置服务由 codexui 自动维护（内置增强 / 内置浏览器 / 内置搜索 / 内置生图），不能删除；需要临时关掉请用「停用」",
 			http.StatusConflict)
@@ -160,6 +164,7 @@ func (s *Server) handleDeleteMcp(w http.ResponseWriter, r *http.Request) {
 		writeMcpError(w, err)
 		return
 	}
+	s.reloadMCPServers()
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
@@ -183,6 +188,7 @@ func (s *Server) handleSetMcpEnabled(w http.ResponseWriter, r *http.Request) {
 		writeMcpError(w, err)
 		return
 	}
+	s.reloadMCPServers()
 	// 时间线 MCP 的启停会改变 settings.timeline_active（前端据此决定显示时间线
 	// 还是回退到原生任务面板），推一次设置变更让所有在线设备重拉。
 	if body.Scope == mcp.ScopeUser && body.Name == TimelineMCPServer {
@@ -217,14 +223,14 @@ func (s *Server) handleProbeMcp(w http.ResponseWriter, r *http.Request) {
 // ---- 远程 MCP 的 OAuth 授权 ----
 //
 // 三条路由（/api/mcp/auth、/api/mcp/auth/callback、/api/mcp/logout）都只是**转发**：
-// 真正的 OAuth 在 claude 子进程里（动态客户端注册、PKCE、资源指示器、元数据发现），
-// 凭据落在 $HOME/.claude/.credentials.json 的 mcpOAuth 下。我们不读那个文件、也不写它。
+// 真正的 OAuth 在 Codex 侧完成（动态客户端注册、PKCE、资源指示器、元数据发现），
+// 凭据由 Codex 的 credential store 管理。我们不读那个文件、也不写它。
 //
 // 为什么不自己实现：那套东西涉及四个 RFC，且要随各家的授权服务器行为漂移；
 // 而 CLI 已经把 `mcp_authenticate` / `mcp_oauth_callback_url` / `mcp_clear_auth` /
 // `mcp_reconnect` 四个控制请求做好了（实测 2.1.333 的 notion / linear / 钉钉全线可用）。
 //
-// **控制请求只能发给活着的会话**：它走的是那个 claude 子进程的 stdin/stdout。所以授权
+// **控制请求只能发给活着的会话**：它走的是会话 shim 的 stdin/stdout。所以授权
 // 的前提是「有一条会话在跑」——界面上如实说清，不做「临时起一个会话」那种隐藏副作用
 // （那会多占一个常驻槽位，还会在侧栏凭空多一条对话）。
 
@@ -334,7 +340,7 @@ func (s *Server) mcpSessionForAuth(w http.ResponseWriter, id string) (*session.S
 
 // handleMcpAuth 发起一次授权，返回浏览器要打开的地址。
 //
-// 只接受已保存的服务名：不允许请求里带 URL 进来——那等于给这条路由开了「让 claude
+// 只接受已保存的服务名：不允许请求里带 URL 进来——那等于给这条路由开了「让 Codex
 // 去连任意地址并走一遍 OAuth」的口子。先保存、再授权。
 func (s *Server) handleMcpAuth(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -365,8 +371,8 @@ func (s *Server) handleMcpAuth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "这条服务处于停用状态，先「启用」再授权", http.StatusConflict)
 		return
 	}
-	if srv.Type != mcp.TypeHTTP && srv.Type != mcp.TypeSSE {
-		writeErr(w, "只有 http / sse 类型的服务需要授权", http.StatusBadRequest)
+	if srv.Type != mcp.TypeHTTP {
+		writeErr(w, "只有 http 类型的服务需要授权", http.StatusBadRequest)
 		return
 	}
 	// 回调地址优先用请求里显式给的那一个（前端按 runtimeBase() 拼的更准：反代的
@@ -435,7 +441,7 @@ func (s *Server) handleMcpAuthCallback(w http.ResponseWriter, r *http.Request) {
 		// 登录令牌），安全性本来全靠 state——而「请求里有 id 就不查 state」等于把
 		// state 绕过去了。于是任何人无需密码即可 `POST {id: <已知 UUID>, name: x,
 		// callback_url: ...}`，让 mcpSessionForAuth 按 `--resume` 把那条对话的
-		// claude 进程拉起来（每个约 176MB），既能耗尽常驻会话槽，也能把别人没在看
+		// 会话进程拉起来，既能耗尽常驻会话槽，也能把别人没在看
 		// 的对话唤醒。**前端从来只发 callback_url**（见 McpCallbackPage），所以这条
 		// 分支没有任何生产调用方，纯攻击面。
 		CallbackURL string `json:"callback_url"`
@@ -492,7 +498,7 @@ func oauthStateOf(callbackURL string) string {
 
 // handleMcpLogout 清除某个服务的授权。
 //
-// **必须有活着的会话**：`mcp_clear_auth` 是控制请求，走的是那个 claude 子进程的
+// **必须有活着的会话**：`mcp_clear_auth` 是控制请求，走的是会话 shim 的
 // stdin——没有进程就没有收件人。与回调路径不同，这里是用户在界面上主动点的，
 // 回 409「先打开那条对话」是他能立刻照做的动作，所以不做「自动重开」。
 func (s *Server) handleMcpLogout(w http.ResponseWriter, r *http.Request) {
@@ -547,7 +553,7 @@ func (s *Server) handleMcpStatus(w http.ResponseWriter, r *http.Request) {
 // ---- 请求头里的凭据 ----
 //
 // `headers` 里装的就是凭据：企业微信的 apikey、腾讯会议的 token、飞书的 TAT。
-// 它写在 `.claude.json` 里是明文（claude 自己就按明文读），但**不能原样回给浏览器**：
+// 它写在 config.toml 里是明文（Codex 自己就按明文读），但**不能原样回给浏览器**：
 // 这一页在局域网里，任何拿到访问密码的人一拉 `GET /api/mcp` 就能看见全部 token。
 // 与 settings 的「密钥只回是否设置」是同一条规矩。
 //
@@ -579,6 +585,14 @@ func maskServerSecrets(list *[]mcp.Server) {
 		// 那条规矩要挡的事，只是换了个位置。
 		maskHeaders((*list)[i].Env)
 		(*list)[i].URL = maskURLSecrets((*list)[i].URL)
+		maskOAuth((*list)[i].OAuth)
+	}
+}
+
+// maskOAuth 掩掉 OAuth 客户端密钥；空值保持空（表示未设置）。
+func maskOAuth(o *mcp.OAuthConfig) {
+	if o != nil && o.ClientSecret != "" {
+		o.ClientSecret = mcpSecretMask
 	}
 }
 
@@ -693,7 +707,7 @@ func maskURLSecrets(raw string) string {
 // mergeURLSecrets 把前端提交的 URL 与磁盘上的旧 URL 合并：query 里的掩码换回真值。
 //
 // 与 mergeMcpHeaders 同一套语义：掩码 = 沿用旧值；旧记录里也没有这个键时**整段删掉**
-// （凭空写一串掩码或者留一个 `apikey=` 进配置都更糟——claude 会真的拿它去连）。
+// （凭空写一串掩码或者留一个 `apikey=` 进配置都更糟——Codex 会真的拿它去连）。
 func mergeURLSecrets(inURL, oldURL string) string {
 	if !strings.Contains(inURL, mcpSecretMask) {
 		return inURL
@@ -766,7 +780,7 @@ func mergeMcpHeaders(in, old map[string]string) map[string]string {
 		switch {
 		case v == mcpSecretMask:
 			// 掩码 = 沿用旧值。旧记录里没有这个键时留空，交给下面的分支丢掉——
-			// 凭空写一串掩码进配置比没有更糟（claude 会真的把它发出去）。
+			// 凭空写一串掩码进配置比没有更糟（Codex 会真的把它发出去）。
 			if prev, ok := old[k]; ok && prev != "" {
 				out[k] = prev
 			}
@@ -787,15 +801,19 @@ func mergeMcpHeaders(in, old map[string]string) map[string]string {
 // 在 mcp.Manager.Save 之前调用：Save 只认识「这一份就是最终内容」，把掩码留在里面
 // 会真的写成六个圆点，下一次会话就用这个假 token 去连。
 func (s *Server) restoreMcpSecrets(cwd string, in mcp.Server) mcp.Server {
-	if len(in.Headers) == 0 && len(in.Env) == 0 && !strings.Contains(in.URL, mcpSecretMask) {
+	oauthMasked := in.OAuth != nil && in.OAuth.ClientSecret == mcpSecretMask
+	if len(in.Headers) == 0 && len(in.Env) == 0 &&
+		!strings.Contains(in.URL, mcpSecretMask) && !oauthMasked {
 		return in
 	}
 	var oldHeaders, oldEnv map[string]string
 	var oldURL string
+	var oldOAuth *mcp.OAuthConfig
 	if prev, err := s.d.Mcp.Find(cwd, in.Scope, in.Name); err == nil {
 		oldHeaders = prev.Headers
 		oldEnv = prev.Env
 		oldURL = prev.URL
+		oldOAuth = prev.OAuth
 	}
 	if strings.Contains(in.URL, mcpSecretMask) {
 		in.URL = mergeURLSecrets(in.URL, oldURL)
@@ -803,5 +821,30 @@ func (s *Server) restoreMcpSecrets(cwd string, in mcp.Server) mcp.Server {
 	in.Headers = mergeMcpHeaders(in.Headers, oldHeaders)
 	// env 与 headers 同一套双向语义（`redacted` = 沿用旧值、空值 = 删除这项）。
 	in.Env = mergeMcpHeaders(in.Env, oldEnv)
+	// oauth.client_secret 同一条语义：redacted = 沿用旧值；空串 = 删除。
+	if oauthMasked {
+		if oldOAuth != nil && oldOAuth.ClientSecret != "" {
+			in.OAuth.ClientSecret = oldOAuth.ClientSecret
+		} else {
+			in.OAuth.ClientSecret = ""
+		}
+	}
 	return in
+}
+
+// reloadMCPServers 异步通知共享 app-server 重新读取 MCP 配置。
+//
+// 异步 + 超时：app-server 没起来或正在重连时，配置已经写盘成功，不能让这次
+// HTTP 变更跟着失败或卡住。错误只记日志。
+func (s *Server) reloadMCPServers() {
+	if s.d.Codex == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.d.Codex.ReloadMCPServers(ctx); err != nil && s.log != nil {
+			s.log.Printf("重载 MCP 配置失败: %v", err)
+		}
+	}()
 }

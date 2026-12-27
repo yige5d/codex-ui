@@ -24,7 +24,7 @@ import (
 	"codexui/backend/internal/schedule"
 )
 
-// mcpCodexuiServer 是写进 claude 的 mcpServers 的键名。
+// mcpCodexuiServer 是写进 Codex mcp_servers 的键名。
 //
 // 这个名字原来叫 `codexui-schedule`（那时这条服务只有自动化任务的三个工具）。现在它还
 // 带着交付文件声明（`present_files`），往后还会有别的通用增强，所以收敛成中性的
@@ -100,8 +100,8 @@ func CodexuiToolRules() []string { return codexuiAllowedTools }
 // EnsureCodexuiMCP 把 `codexui mcp-codexui` 注册成用户级 MCP 服务（幂等），并摘掉旧名那条。
 //
 // 这样「帮我每天早上 9 点提醒我」「把这张表导成 xlsx」在对话框里都能落地，不用先让
-// 用户去设置页点开关。已经是同一份配置时直接跳过，避免每次启动都重写 .claude.json
-// （那是 claude 自己的状态文件，写一次就多一次风险）。
+// 用户去设置页点开关。已经是同一份配置时直接跳过，避免每次启动都重写 config.toml
+// （那是 Codex 自己的状态文件，写一次就多一次风险）。
 func (s *Server) EnsureCodexuiMCP() error {
 	if s.d.Mcp == nil {
 		return nil
@@ -142,13 +142,12 @@ func (s *Server) EnsureCodexuiMCP() error {
 		Command: exe,
 		Args:    []string{"mcp-codexui"},
 		Env:     env,
-		// 与内置搜索同一处理：延迟加载只把裸名字发给模型，模型认不出这是「建提醒」。
-		AlwaysLoad: true,
 	}
 	if cur, err := s.d.Mcp.Find("", mcp.ScopeUser, mcpCodexuiServer); err == nil {
-		if cur.Command == want.Command && sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) && cur.AlwaysLoad {
+		if cur.Command == want.Command && sameStrings(cur.Args, want.Args) && sameEnv(cur.Env, want.Env) {
 			return nil
 		}
+		want.Disabled = cur.Disabled
 	}
 	_, err := s.d.Mcp.Save("", want)
 	return err

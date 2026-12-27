@@ -2,7 +2,7 @@
 //
 // 自定义远程 MCP 和官方连接器走的是同一条后端链路（`/api/mcp/auth` →
 // `mcp_authenticate` → `codex mcp login --no-browser`），只是这里没有固定连接器清单：
-// 任何 http/sse 类型的用户级 / 项目级服务都可能返回 needs-auth。此前只有官方连接器
+// 任何 http 类型的用户级 / 项目级服务都可能返回 needs-auth。此前只有官方连接器
 // 卡片给了授权按钮，自定义服务在「已添加 MCP」里只能看到配置，不知道是否已授权，
 // 也没法从界面发起授权。
 //
@@ -53,7 +53,7 @@ export function McpServerAuth({ srv, activeId }: { srv: McpServer; activeId: str
     };
   }, [activeId, loadRuntime]);
 
-  if (srv.type !== "http" && srv.type !== "sse") return null;
+  if (srv.type !== "http") return null;
 
   const rt = runtime[srv.name];
   const connected = rt?.status === "connected";

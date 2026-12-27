@@ -1,7 +1,7 @@
 // Package atomicfile 用「同目录临时文件 + rename」原子替换一个文件。
 //
 // 为什么要独立成包：这个项目里有十来份配置/状态文件（settings.json、
-// workspaces.json、conversations.json、schedules.json、.claude.json、.mcp.json、
+// workspaces.json、conversations.json、schedules.json、config.toml、
 // 技能 SKILL.md、codexbin 的 state.json…），每一份原来都各自手写了一遍
 // tmp+rename。问题是**每一份的细节都不一样**，而且差异没有注释，读代码的人
 // 判断不出那是刻意的取舍还是漏了：
@@ -9,7 +9,7 @@
 //   - 只有 authz 的会话表做了「目录 fsync」，其余 6 处没有。它自己的注释解释了
 //     为什么（掉电后回到旧文件 = 所有设备都要重新登录），而同样的道理对
 //     conversations.json / workspaces.json 同样成立，那几处却没做。
-//   - mcp 的 writeJSONFile 是唯一不 fsync 文件的，而它恰好是被 claude 子进程
+//   - mcp 的 writeJSONFile 是唯一不 fsync 文件的，而它恰好是被会话子进程
 //     随时读的那一份。rename 保证的是「不会读到半截」，fsync 保证的是「崩溃后
 //     新内容还在」，这是两件不同的事。
 //   - schedule 用 0755 建目录、skills 写 0644 且不 fsync，都与
@@ -40,7 +40,7 @@ var ErrDirSync = errors.New("atomicfile: 文件已写入，但目录同步失败
 //
 // 取 0600 而不是 0644：本包的绝大多数调用方写的是应用自己的持久化文件
 // （backend/AGENTS.md 第 2 节：权限 0600），而它们里面常常带着密钥。
-// 需要 0644 的那几处（技能 SKILL.md、项目级 .mcp.json）是用户内容 / 仓库文件，
+// 需要 0644 的那几处（技能 SKILL.md、项目级 .codex/config.toml）是用户内容 / 仓库文件，
 // 显式传 Perm 即可——把宽松的那一档留给显式声明，比反过来安全。
 const DefaultPerm os.FileMode = 0o600
 
@@ -55,7 +55,7 @@ type Options struct {
 
 	// KeepPerm 为真时沿用目标文件**当前**的权限（不存在才用 Perm）。
 	//
-	// 用于「别人也在读、权限由外部决定」的文件：项目级 .mcp.json 是仓库文件，
+	// 用于「别人也在读、权限由外部决定」的文件：项目级 .codex/config.toml 是仓库文件，
 	// 用户可能特意 chmod 过；用一个硬编码值覆盖它等于替用户做决定。
 	KeepPerm bool
 
@@ -136,7 +136,7 @@ func Write(path string, data []byte, opts Options) error {
 // WriteJSON 把 v 序列化成缩进 JSON（结尾带换行）后原子写入 path。
 //
 // 末尾那个 '\n' 是刻意的：这几个文件用户会用编辑器、git diff、`cat` 去看，
-// 没有换行的 JSON 在终端里会和 shell 提示符粘在一行；.mcp.json 还常常进仓库，
+// 没有换行的 JSON 在终端里会和 shell 提示符粘在一行；仓库里的 JSON 配置文件，
 // 缺换行会让每次 diff 都多一条 "\ No newline at end of file"。
 func WriteJSON(path string, v any, opts Options) error {
 	b, err := json.MarshalIndent(v, "", "  ")

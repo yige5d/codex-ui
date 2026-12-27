@@ -25,7 +25,7 @@ func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
 		t.Fatal("默认关闭时不应注册 codexui-timeline")
 	}
 
-	// 开启后注册：stdio 子命令、alwaysLoad、env 指向当前数据目录。
+	// 开启后注册：stdio 子命令、env 指向当前数据目录。
 	on := true
 	if _, err := srv.d.Settings.Apply(settings.Patch{TimelineEnabled: &on}); err != nil {
 		t.Fatalf("开启设置: %v", err)
@@ -39,9 +39,6 @@ func TestEnsureTimelineMCPDefaultOffAndToggle(t *testing.T) {
 	}
 	if got.Type != mcp.TypeStdio || len(got.Args) != 1 || got.Args[0] != "mcp-timeline" {
 		t.Fatalf("配置不对: %+v", got)
-	}
-	if !got.AlwaysLoad {
-		t.Fatal("时间线服务必须 alwaysLoad")
 	}
 	if got.Env["CODEXUI_DATA_DIR"] != srv.d.Cfg.DataDir {
 		t.Fatalf("env = %v", got.Env)

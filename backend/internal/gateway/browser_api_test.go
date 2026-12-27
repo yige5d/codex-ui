@@ -31,9 +31,6 @@ func TestEnsureBrowserMCPRegistersUserLevelServer(t *testing.T) {
 	if got.Type != mcp.TypeStdio {
 		t.Fatalf("type = %q", got.Type)
 	}
-	if !got.AlwaysLoad {
-		t.Fatal("内置浏览器必须是 alwaysLoad")
-	}
 	if got.Command == "" || filepath.Base(got.Command) == "" {
 		t.Fatalf("command = %q", got.Command)
 	}
@@ -44,7 +41,7 @@ func TestEnsureBrowserMCPRegistersUserLevelServer(t *testing.T) {
 		t.Fatalf("env = %v", got.Env)
 	}
 
-	// 幂等：第二次注册不该重写配置（.claude.json 是 claude 自己的状态文件）。
+	// 幂等：第二次注册不该重写配置（config.toml 是 Codex 自己的状态文件）。
 	before, _ := srv.d.Mcp.Find("", mcp.ScopeUser, BrowserMCPServer)
 	if err := srv.EnsureBrowserMCP(); err != nil {
 		t.Fatalf("第二次 EnsureBrowserMCP: %v", err)

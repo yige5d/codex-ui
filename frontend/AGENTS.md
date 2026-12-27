@@ -143,7 +143,7 @@ src/
                        加新的 per-session 状态时类型检查会逼你登记
   lib/labels.ts        界面词汇表 / claude 指令中文说明与行首短名（conversationTitle 等）
   lib/titles.ts        侧栏的消息流投影（items → 每会话一行签名，避免订阅整份 items）
-  lib/mcpForm.ts       MCP 表单转换：参数/环境变量的文本互转、校验、一行摘要
+  lib/mcpForm.ts       MCP 表单转换：参数/环境变量/高级字段（env_vars、cwd、超时、OAuth 客户端）的文本互转、校验、一行摘要
   lib/codexPlugins.ts  Codex 原生插件页纯函数：响应归一化、显示名/来源标签、安装禁用原因与安全外链
   lib/skillsImport.ts  技能导入：从文件/相对路径推断技能名、文件类型判定、名字合法性（镜像后端）
   lib/fnos.ts          飞牛宿主桥接：目录授权（authorizeUserFile）+ 回包归一化（纯函数部分可测）；
@@ -236,6 +236,7 @@ src/
                        / GenericCard（兜底：入参走 lib/toolInput + permission/InputBody，不再摊 JSON）
   components/permission/ PermissionPanel（按钮由 permission_suggestions 决定）
                        / AskUserQuestionPanel（模型提问：翻页 + 单选多选 + 自定义回答 + 提交自检）
+                       / McpFormPanel（`openai/form` 复杂 schema 的原始 JSON 表单卡片；回传 `{content: {...}}`）
   components/right/    RightSidebar（标签页）/ FilesPanel / GitPanel / TerminalView / SubagentPanel
                        / ReviewPanel（「本轮改动」审阅标签：文件切换 + 轮初↔轮末 unified diff）
                        / TerminalKeybar（触屏辅助键栏：两页 ESC/Tab/修饰键/方向键/符号）

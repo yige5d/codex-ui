@@ -18,15 +18,26 @@ func TestThreadConfigProviderAndMCPServers(t *testing.T) {
 	t.Setenv("CODEXUI_CODEX_WIRE_API", "chat")
 	t.Setenv("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "128000")
 	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"mcpServers":{
-		"alpha":{"command":"alpha-bin","args":["--x"],"env":{"K":"V"}},
-		"shared":{"command":"from-user"}
+		"useronly":{"command":"from-user"}
 	}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(ws, ".mcp.json"), []byte(`{"mcpServers":{
-		"shared":{"command":"from-project"},
-		"remote":{"url":"http://127.0.0.1:9999/mcp","headers":{"X-Token":"t"}}
-	}}`), 0o600); err != nil {
+	if err := os.MkdirAll(filepath.Join(ws, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, ".codex", "config.toml"), []byte(`[mcp_servers.alpha]
+command = "alpha-bin"
+args = ["--x"]
+env = { K = "V" }
+startup_timeout_sec = 20
+
+[mcp_servers.shared]
+command = "from-project"
+
+[mcp_servers.remote]
+url = "http://127.0.0.1:9999/mcp"
+http_headers = { X-Token = "t" }
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s := &shim{opt: options{cwd: ws, model: "model-a", allowedTools: []string{"mcp__alpha__run", "mcp__remote__*"}}}
@@ -55,7 +66,7 @@ func TestThreadConfigProviderAndMCPServers(t *testing.T) {
 		t.Fatalf("项目级 MCP 应覆盖用户级: %+v", shared)
 	}
 	alpha, _ := servers["alpha"].(map[string]any)
-	if alpha["command"] != "alpha-bin" || alpha["startup_timeout_sec"] != 20 {
+	if alpha["command"] != "alpha-bin" || alpha["startup_timeout_sec"] != int64(20) {
 		t.Fatalf("alpha MCP 配置不对: %+v", alpha)
 	}
 	tools, _ := alpha["tools"].(map[string]any)
@@ -66,6 +77,9 @@ func TestThreadConfigProviderAndMCPServers(t *testing.T) {
 	remote, _ := servers["remote"].(map[string]any)
 	if remote["default_tools_approval_mode"] != "approve" {
 		t.Fatalf("通配 allowedTools 应转成默认 approve: %+v", remote)
+	}
+	if _, ok := servers["useronly"]; ok {
+		t.Fatal("不应读取用户级旧 .claude.json")
 	}
 	if _, ok := servers["leak"]; ok {
 		t.Fatal("不应有额外 MCP 服务")

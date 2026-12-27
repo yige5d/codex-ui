@@ -14,8 +14,7 @@ import (
 	"testing"
 )
 
-// 假 MCP server：由测试二进制自己充当 stdio 子进程（TestMain 里拦下来），
-// 这样探测逻辑有真实的对端可读，又不依赖任何外部命令。
+// 假 MCP server：由测试二进制自己充当 stdio 子进程（TestMain 里拦下来）。
 func TestMain(m *testing.M) {
 	switch os.Getenv("GO_WANT_MCP_HELPER") {
 	case "1":
@@ -25,81 +24,120 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	case "noise":
-		// 往 stdout 打日志（常见于 shell 包装脚本）：不是 JSON-RPC，也不能算握手。
 		fmt.Println("starting fake server ...")
 		os.Exit(0)
 	case "crash":
-		// 模拟「命令写错 / 缺依赖」：握手前就退出，原因只在 stderr 里。
 		fmt.Fprintln(os.Stderr, "boom: 找不到依赖 @modelcontextprotocol/server-x")
 		os.Exit(3)
+	case "envcheck":
+		wd, _ := os.Getwd()
+		if os.Getenv("PROBE_ENV") != "yes" || os.Getenv("PROBE_CWD") != wd {
+			fmt.Fprintf(os.Stderr, "env/cwd mismatch: env=%q cwd=%q want=%q", os.Getenv("PROBE_ENV"), wd, os.Getenv("PROBE_CWD"))
+			os.Exit(2)
+		}
+		fmt.Println(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"envcheck","version":"1"}}}`)
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
 
-// 一套「用户级 + 项目级 + 停用暂存」的临时目录。
+type testPaths struct {
+	userConfig string
+	migration  string
+	claudeCfg  string
+	disabled   string
+	codexHome  string
+	claudeHome string
+	ws         string
+	dir        string
+}
+
 func newManager(t *testing.T) (*Manager, string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	home := filepath.Join(dir, "home")
+	codexHome := filepath.Join(dir, "codex-home")
+	claudeHome := filepath.Join(dir, "claude-home")
 	ws := filepath.Join(dir, "ws")
 	if err := os.MkdirAll(ws, 0o755); err != nil {
 		t.Fatalf("建工作区: %v", err)
 	}
-	m := New(filepath.Join(home, ".claude.json"), filepath.Join(dir, "mcp-disabled.json"))
+	paths := testPaths{
+		userConfig: filepath.Join(codexHome, "config.toml"),
+		migration:  filepath.Join(dir, "mcp-migration.json"),
+		claudeCfg:  filepath.Join(claudeHome, ".claude.json"),
+		disabled:   filepath.Join(dir, "mcp-disabled.json"),
+		codexHome:  codexHome,
+		claudeHome: claudeHome,
+		ws:         ws,
+		dir:        dir,
+	}
+	m := New(paths.userConfig, paths.migration, paths.claudeCfg, paths.disabled)
 	return m, ws, dir
 }
 
-func readJSON(t *testing.T, path string) map[string]json.RawMessage {
+func writeTestFile(t *testing.T, path, content string, perm os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("建目录 %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(content), perm); err != nil {
+		t.Fatalf("写 %s: %v", path, err)
+	}
+}
+
+func readTestFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("读 %s: %v", path, err)
 	}
-	out := map[string]json.RawMessage{}
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatalf("解析 %s: %v", path, err)
-	}
-	return out
+	return string(b)
 }
 
-func TestSaveUserServerKeepsOtherKeys(t *testing.T) {
+func projectConfigPath(ws string) string { return filepath.Join(ws, ".codex", "config.toml") }
+
+func TestSaveUserServerKeepsUnrelatedConfig(t *testing.T) {
 	m, _, dir := newManager(t)
-	path := filepath.Join(dir, "home", ".claude.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("建 HOME: %v", err)
-	}
-	// 模拟 claude 自己的状态文件：带 projects、大整数与嵌套结构。
-	original := `{
-  "numStartups": 42,
-  "projects": {"/data/ws": {"history": [{"display": "hi"}]}},
-  "mcpServers": {"old": {"command": "node", "args": ["a.js"]}}
-}`
-	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
-		t.Fatalf("写初始配置: %v", err)
-	}
+	path := filepath.Join(dir, "codex-home", "config.toml")
+	original := `# 用户自己的 Codex 配置
+model = "gpt-5"
+numStartups = 42
+
+[projects."/data/ws"]
+history = ["hi"]
+
+[mcp_servers.old]
+command = "node"
+args = ["a.js"]
+`
+	writeTestFile(t, path, original, 0o600)
 
 	if _, err := m.Save("", Server{Name: "github", Scope: ScopeUser, Command: "npx", Args: []string{"-y", "server-github"}}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-
-	top := readJSON(t, path)
-	if string(top["numStartups"]) != "42" {
-		t.Fatalf("numStartups 被改写了: %s", top["numStartups"])
+	got := readTestFile(t, path)
+	for _, want := range []string{
+		"# 用户自己的 Codex 配置",
+		`model = "gpt-5"`,
+		"numStartups = 42",
+		`[projects."/data/ws"]`,
+		`history = ["hi"]`,
+		"[mcp_servers.github]",
+		`command = "npx"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("配置缺少 %q:\n%s", want, got)
+		}
 	}
-	var projects map[string]any
-	if err := json.Unmarshal(top["projects"], &projects); err != nil || projects["/data/ws"] == nil {
-		t.Fatalf("projects 丢了: %s (%v)", top["projects"], err)
-	}
-	servers, err := serversOf(top)
-	if err != nil {
-		t.Fatalf("serversOf: %v", err)
-	}
-	if len(servers) != 2 {
-		t.Fatalf("server 数 = %d，期望 2", len(servers))
-	}
-	// stdio 不写 type，与 claude 自己写出来的形状一致。
-	if got := string(servers["github"]); strings.Contains(got, `"type"`) {
+	if strings.Contains(got, `type = "stdio"`) {
 		t.Fatalf("stdio 不该写 type: %s", got)
+	}
+	payload, err := m.List("")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(payload.User) != 2 {
+		t.Fatalf("用户级 server 数 = %d，期望 2: %+v", len(payload.User), payload.User)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -126,11 +164,14 @@ func TestSaveProjectServerRoundTrip(t *testing.T) {
 	if got.Type != TypeHTTP || got.URL != "https://example.com/mcp" || got.Headers["Authorization"] != "Bearer x" {
 		t.Fatalf("读回来的配置不对: %+v", got)
 	}
-	if payload.ProjectPath != filepath.Join(ws, ".mcp.json") {
+	if payload.ProjectPath != projectConfigPath(ws) {
 		t.Fatalf("ProjectPath = %q", payload.ProjectPath)
 	}
-	// 项目级配置是仓库文件，权限跟普通文件走。
-	fi, err := os.Stat(filepath.Join(ws, ".mcp.json"))
+	raw := readTestFile(t, projectConfigPath(ws))
+	if !strings.Contains(raw, "[mcp_servers.docs]") || !strings.Contains(raw, `url = "https://example.com/mcp"`) {
+		t.Fatalf("TOML 形状不对:\n%s", raw)
+	}
+	fi, err := os.Stat(projectConfigPath(ws))
 	if err != nil {
 		t.Fatalf("stat: %v", err)
 	}
@@ -139,76 +180,192 @@ func TestSaveProjectServerRoundTrip(t *testing.T) {
 	}
 }
 
-// alwaysLoad 是「工具常驻工具表」的开关：写进去、读回来、被停用再启用都要保住。
-// 丢了它，模型就退回「只看到工具名」的状态，界面上勾了也白勾。
-func TestAlwaysLoadRoundTrip(t *testing.T) {
-	m, _, dir := newManager(t)
-	cfgPath := filepath.Join(dir, "home", ".claude.json")
-	if _, err := m.Save("", Server{Name: "codexui-web", Scope: ScopeUser, Type: TypeStdio, Command: "codexui", Args: []string{"mcp-web"}, AlwaysLoad: true}); err != nil {
+func TestSaveProjectPreservesExistingFileMode(t *testing.T) {
+	m, ws, _ := newManager(t)
+	writeTestFile(t, projectConfigPath(ws), "# repo config\nmodel = \"x\"\n", 0o640)
+	if _, err := m.Save(ws, Server{Name: "x", Scope: ScopeProject, Command: "node"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-
-	// 配置里的键名必须是 claude 认的 camelCase，写错等于没写。
-	raw, err := os.ReadFile(cfgPath)
+	fi, err := os.Stat(projectConfigPath(ws))
 	if err != nil {
-		t.Fatalf("读配置: %v", err)
+		t.Fatal(err)
 	}
-	var spec struct {
-		AlwaysLoad bool `json:"alwaysLoad"`
+	if perm := fi.Mode().Perm(); perm != 0o640 {
+		t.Fatalf("权限 = %o，期望沿用 640", perm)
 	}
-	rawServers := readJSON(t, cfgPath)[serversKey]
-	var byName map[string]json.RawMessage
-	if err := json.Unmarshal(rawServers, &byName); err != nil {
-		t.Fatalf("解析 mcpServers: %v", err)
-	}
-	if err := json.Unmarshal(byName["codexui-web"], &spec); err != nil {
-		t.Fatalf("解析 codexui-web: %v", err)
-	}
-	if !spec.AlwaysLoad {
-		t.Fatalf("配置里没有 alwaysLoad: %s", raw)
-	}
+}
 
+func TestTOMLPreservesUnknownServerFieldsOnEdit(t *testing.T) {
+	m, _, dir := newManager(t)
+	path := filepath.Join(dir, "codex-home", "config.toml")
+	writeTestFile(t, path, `# keep me
+model = "gpt-5"
+
+[mcp_servers.demo]
+command = "node"
+args = ["old.js"]
+experimental = true
+startup_timeout_sec = 15
+tools = { run = { approval_mode = "prompt" } }
+`, 0o600)
+
+	startup := 15
+	if _, err := m.Save("", Server{
+		Name:              "demo",
+		Scope:             ScopeUser,
+		Command:           "node",
+		Args:              []string{"new.js"},
+		StartupTimeoutSec: &startup,
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got := readTestFile(t, path)
+	for _, want := range []string{
+		"# keep me",
+		`model = "gpt-5"`,
+		`args = ["new.js"]`,
+		"experimental = true",
+		"startup_timeout_sec = 15",
+		`tools = {run={approval_mode="prompt"}}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("编辑后丢了 %q:\n%s", want, got)
+		}
+	}
+	srv, err := m.Find("", ScopeUser, "demo")
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if srv.Extra["experimental"] != true {
+		t.Fatalf("未知字段应保留到 Extra: %+v", srv.Extra)
+	}
+	if srv.StartupTimeoutSec == nil || *srv.StartupTimeoutSec != 15 {
+		t.Fatalf("已有 timeout 应保留: %+v", srv.StartupTimeoutSec)
+	}
+}
+
+func TestTOMLParsesDottedKeysAndNestedTables(t *testing.T) {
+	m, _, dir := newManager(t)
+	path := filepath.Join(dir, "codex-home", "config.toml")
+	writeTestFile(t, path, `mcp_servers."dot.name".command = "node"
+mcp_servers."dot.name".args = [
+  "-y",
+  "pkg", # trailing comma/comment
+]
+
+[mcp_servers.remote]
+url = "https://example.com/mcp"
+http_headers = { "X-Token" = "t", X-Keep = 'literal' }
+enabled = false
+startup_timeout_sec = 20
+tool_timeout_sec = 30
+env_http_headers = { "X-Key" = "API_KEY" }
+enabled_tools = ["a", "b"]
+disabled_tools = ["c"]
+oauth = { client_id = "cid", client_secret = "sec", callback_url = "http://localhost:9/cb" }
+oauth_resource = "https://res.example"
+`, 0o600)
 	payload, err := m.List("")
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(payload.User) != 1 || !payload.User[0].AlwaysLoad {
-		t.Fatalf("读回来丢了 alwaysLoad: %+v", payload.User)
+	if len(payload.User) != 2 {
+		t.Fatalf("用户级 = %+v", payload.User)
 	}
-
-	// 停用会把整条配置挪进暂存文件，再启用要原样回来。
-	if err := m.SetEnabled("", ScopeUser, "codexui-web", false); err != nil {
-		t.Fatalf("停用: %v", err)
+	byName := map[string]Server{}
+	for _, s := range payload.User {
+		byName[s.Name] = s
 	}
-	if err := m.SetEnabled("", ScopeUser, "codexui-web", true); err != nil {
-		t.Fatalf("启用: %v", err)
+	dot := byName["dot.name"]
+	if dot.Command != "node" || len(dot.Args) != 2 || dot.Args[0] != "-y" {
+		t.Fatalf("点分键解析不对: %+v", dot)
 	}
-	payload, err = m.List("")
-	if err != nil {
-		t.Fatalf("List: %v", err)
+	remote := byName["remote"]
+	if remote.Type != TypeHTTP || !remote.Disabled || remote.Headers["X-Token"] != "t" || remote.Headers["X-Keep"] != "literal" {
+		t.Fatalf("remote 解析不对: %+v", remote)
 	}
-	if len(payload.User) != 1 || !payload.User[0].AlwaysLoad {
-		t.Fatalf("停用再启用后丢了 alwaysLoad: %+v", payload.User)
+	if remote.StartupTimeoutSec == nil || *remote.StartupTimeoutSec != 20 || remote.ToolTimeoutSec == nil || *remote.ToolTimeoutSec != 30 {
+		t.Fatalf("timeouts 不对: %+v", remote)
+	}
+	if remote.EnvHTTPHeaders["X-Key"] != "API_KEY" || len(remote.EnabledTools) != 2 || len(remote.DisabledTools) != 1 {
+		t.Fatalf("高级字段不对: %+v", remote)
+	}
+	if remote.OAuth == nil || remote.OAuth.ClientID != "cid" || remote.OAuth.ClientSecret != "sec" || remote.OAuth.CallbackURL != "http://localhost:9/cb" || remote.OAuthResource != "https://res.example" {
+		t.Fatalf("oauth 不对: %+v", remote.OAuth)
 	}
 }
 
-// 默认不写这个键：false 就是 claude 的默认语义，写进去只会让人以为配置更特别。
-func TestAlwaysLoadOmittedWhenFalse(t *testing.T) {
+func TestTOMLInlineMCPServersRejected(t *testing.T) {
 	m, _, dir := newManager(t)
-	cfgPath := filepath.Join(dir, "home", ".claude.json")
-	if _, err := m.Save("", Server{Name: "plain", Scope: ScopeUser, Type: TypeStdio, Command: "npx"}); err != nil {
+	path := filepath.Join(dir, "codex-home", "config.toml")
+	writeTestFile(t, path, `mcp_servers = { foo = { command = "node" } }
+`, 0o600)
+	_, err := m.List("")
+	if err == nil {
+		t.Fatal("内联 mcp_servers 应被拒绝")
+	}
+	if !errors.Is(err, ErrUnsupportedInlineMCP) || !strings.Contains(err.Error(), "内联") {
+		t.Fatalf("错误信息不清楚: %v", err)
+	}
+}
+
+func TestAdvancedFieldsRoundTrip(t *testing.T) {
+	m, ws, _ := newManager(t)
+	startup, tool := 12, 34
+	in := Server{
+		Name:              "adv",
+		Scope:             ScopeProject,
+		Type:              TypeHTTP,
+		URL:               "https://example.com/mcp",
+		Headers:           map[string]string{"X-Tencent-Meeting-Token": "t"},
+		EnvVars:           []string{"A", "B"},
+		Cwd:               "/work",
+		BearerTokenEnvVar: "TOKEN_ENV",
+		EnvHTTPHeaders:    map[string]string{"X-Key": "API_KEY"},
+		EnabledTools:      []string{"t1", "t2"},
+		DisabledTools:     []string{"t3"},
+		StartupTimeoutSec: &startup,
+		ToolTimeoutSec:    &tool,
+		OAuth:             &OAuthConfig{ClientID: "cid", ClientSecret: "csecret", CallbackURL: "http://localhost:9/cb"},
+		OAuthResource:     "https://res.example",
+	}
+	if _, err := m.Save(ws, in); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	raw, err := os.ReadFile(cfgPath)
+	got, err := m.Find(ws, ScopeProject, "adv")
 	if err != nil {
-		t.Fatalf("读配置: %v", err)
+		t.Fatalf("Find: %v", err)
 	}
-	if strings.Contains(string(raw), "alwaysLoad") {
-		t.Fatalf("未开启时不该写 alwaysLoad: %s", raw)
+	if got.Type != TypeHTTP || got.URL != in.URL || got.EnvVars[1] != "B" || got.Cwd != "/work" ||
+		got.BearerTokenEnvVar != "TOKEN_ENV" || got.EnvHTTPHeaders["X-Key"] != "API_KEY" ||
+		len(got.EnabledTools) != 2 || len(got.DisabledTools) != 1 ||
+		got.StartupTimeoutSec == nil || *got.StartupTimeoutSec != 12 ||
+		got.ToolTimeoutSec == nil || *got.ToolTimeoutSec != 34 ||
+		got.OAuth == nil || got.OAuth.ClientSecret != "csecret" || got.OAuth.CallbackURL != "http://localhost:9/cb" ||
+		got.OAuthResource != "https://res.example" {
+		t.Fatalf("高级字段没保住: %+v", got)
+	}
+	raw := readTestFile(t, projectConfigPath(ws))
+	for _, want := range []string{
+		`env_vars = ["A","B"]`,
+		`cwd = "/work"`,
+		`bearer_token_env_var = "TOKEN_ENV"`,
+		`env_http_headers = {X-Key="API_KEY"}`,
+		`enabled_tools = ["t1","t2"]`,
+		`disabled_tools = ["t3"]`,
+		`startup_timeout_sec = 12`,
+		`tool_timeout_sec = 34`,
+		`oauth = {callback_url="http://localhost:9/cb",client_id="cid",client_secret="csecret"}`,
+		`oauth_resource = "https://res.example"`,
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("TOML 缺少 %q:\n%s", want, raw)
+		}
 	}
 }
 
 func TestNormalizeValidation(t *testing.T) {
+	neg := -1
 	cases := []struct {
 		name string
 		in   Server
@@ -218,9 +375,17 @@ func TestNormalizeValidation(t *testing.T) {
 		{"带斜杠", Server{Name: "a/b", Command: "x"}, ErrInvalidName},
 		{"stdio 缺命令", Server{Name: "s", Type: TypeStdio}, ErrInvalidSpec},
 		{"远程缺地址", Server{Name: "s", Type: TypeHTTP}, ErrInvalidSpec},
-		{"非 http 地址", Server{Name: "s", Type: TypeSSE, URL: "ftp://x"}, ErrInvalidSpec},
+		{"非 http 地址", Server{Name: "s", Type: TypeHTTP, URL: "ftp://x"}, ErrInvalidSpec},
 		{"未知类型", Server{Name: "s", Type: "grpc", URL: "https://x"}, ErrInvalidSpec},
 		{"非法环境变量名", Server{Name: "s", Command: "x", Env: map[string]string{"A B": "1"}}, ErrInvalidSpec},
+		{"非法 env_vars", Server{Name: "s", Command: "x", EnvVars: []string{"1BAD"}}, ErrInvalidSpec},
+		{"非法 bearer env", Server{Name: "s", Type: TypeHTTP, URL: "https://x", BearerTokenEnvVar: "bad name"}, ErrInvalidSpec},
+		{"非法请求头名", Server{Name: "s", Type: TypeHTTP, URL: "https://x", Headers: map[string]string{"Bad Header": "1"}}, ErrInvalidSpec},
+		{"env_http_headers 头名非法", Server{Name: "s", Type: TypeHTTP, URL: "https://x", EnvHTTPHeaders: map[string]string{"Bad:Header": "ENV"}}, ErrInvalidSpec},
+		{"env_http_headers 值非法", Server{Name: "s", Type: TypeHTTP, URL: "https://x", EnvHTTPHeaders: map[string]string{"X-Key": "not-var"}}, ErrInvalidSpec},
+		{"负超时", Server{Name: "s", Command: "x", StartupTimeoutSec: &neg}, ErrInvalidSpec},
+		{"负工具超时", Server{Name: "s", Command: "x", ToolTimeoutSec: &neg}, ErrInvalidSpec},
+		{"oauth 回调非 http", Server{Name: "s", Type: TypeHTTP, URL: "https://x", OAuth: &OAuthConfig{CallbackURL: "ftp://x/cb"}}, ErrInvalidSpec},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -230,6 +395,14 @@ func TestNormalizeValidation(t *testing.T) {
 				t.Fatalf("错误 = %v，期望包含 %v", err, c.want)
 			}
 		})
+	}
+	// 旧 sse 归一成 http，alwaysLoad 不再存在于结构体。
+	srv, err := Normalize(Server{Name: "legacy", Type: TypeSSE, URL: "https://example.com/sse"})
+	if err != nil {
+		t.Fatalf("Normalize sse: %v", err)
+	}
+	if srv.Type != TypeHTTP {
+		t.Fatalf("sse 应归一为 http: %q", srv.Type)
 	}
 }
 
@@ -255,179 +428,225 @@ func TestDeleteRemovesOnlyTarget(t *testing.T) {
 	}
 }
 
-func TestDisableThenEnable(t *testing.T) {
-	m, ws, dir := newManager(t)
+func TestDisableThenEnableUsesEnabledField(t *testing.T) {
+	m, ws, _ := newManager(t)
 	if _, err := m.Save(ws, Server{Name: "pw", Scope: ScopeProject, Command: "npx", Args: []string{"@playwright/mcp"}}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if err := m.SetEnabled(ws, ScopeProject, "pw", false); err != nil {
 		t.Fatalf("停用: %v", err)
 	}
-	// 停用后必须真的不在 claude 的配置里。
-	top := readJSON(t, filepath.Join(ws, ".mcp.json"))
-	if servers, _ := serversOf(top); len(servers) != 0 {
-		t.Fatalf("停用后配置里还有: %v", servers)
+	raw := readTestFile(t, projectConfigPath(ws))
+	if !strings.Contains(raw, "enabled = false") {
+		t.Fatalf("停用应写 enabled = false:\n%s", raw)
 	}
 	payload, err := m.List(ws)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
 	if len(payload.Project) != 1 || !payload.Project[0].Disabled {
-		t.Fatalf("停用项没列出来: %+v", payload.Project)
+		t.Fatalf("停用项没标记: %+v", payload.Project)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "mcp-disabled.json")); err != nil {
-		t.Fatalf("没有落停用暂存: %v", err)
+
+	// 编辑停用中的服务：输入 Disabled=true 时保持停用。
+	if _, err := m.Save(ws, Server{Name: "pw", Scope: ScopeProject, Command: "npx", Args: []string{"new.js"}, Disabled: true}); err != nil {
+		t.Fatalf("Save disabled: %v", err)
+	}
+	got, err := m.Find(ws, ScopeProject, "pw")
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if !got.Disabled || len(got.Args) != 1 || got.Args[0] != "new.js" {
+		t.Fatalf("停用状态/新内容不对: %+v", got)
 	}
 
 	if err := m.SetEnabled(ws, ScopeProject, "pw", true); err != nil {
 		t.Fatalf("启用: %v", err)
 	}
-	top = readJSON(t, filepath.Join(ws, ".mcp.json"))
-	if servers, _ := serversOf(top); len(servers) != 1 {
-		t.Fatalf("启用后配置里没有: %v", servers)
+	raw = readTestFile(t, projectConfigPath(ws))
+	if strings.Contains(raw, "enabled = false") {
+		t.Fatalf("启用后应去掉 enabled=false:\n%s", raw)
 	}
-	payload, err = m.List(ws)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if payload.Project[0].Disabled {
-		t.Fatalf("启用后仍标记停用")
-	}
-}
-
-func TestSaveDisabledServerStaysDisabled(t *testing.T) {
-	m, ws, _ := newManager(t)
-	if _, err := m.Save(ws, Server{Name: "x", Scope: ScopeProject, Command: "node", Args: []string{"old.js"}}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	if err := m.SetEnabled(ws, ScopeProject, "x", false); err != nil {
-		t.Fatalf("停用: %v", err)
-	}
-	// 编辑一个停用中的服务：只改暂存副本，不该顺手把它启用。
-	if _, err := m.Save(ws, Server{Name: "x", Scope: ScopeProject, Command: "node", Args: []string{"new.js"}}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	top := readJSON(t, filepath.Join(ws, ".mcp.json"))
-	if servers, _ := serversOf(top); len(servers) != 0 {
-		t.Fatalf("编辑停用项时被写回配置了: %v", servers)
-	}
-	payload, err := m.List(ws)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(payload.Project) != 1 || !payload.Project[0].Disabled {
-		t.Fatalf("停用项丢了: %+v", payload.Project)
-	}
-	if got := strings.Join(payload.Project[0].Args, " "); got != "new.js" {
-		t.Fatalf("暂存副本没更新: %q", got)
+	got, err = m.Find(ws, ScopeProject, "pw")
+	if err != nil || got.Disabled {
+		t.Fatalf("启用后仍标记停用: %+v %v", got, err)
 	}
 }
 
 func TestSymlinkConfigRejected(t *testing.T) {
 	m, ws, dir := newManager(t)
-	outside := filepath.Join(dir, "outside.json")
-	if err := os.WriteFile(outside, []byte(`{"mcpServers":{}}`), 0o644); err != nil {
-		t.Fatalf("写外部文件: %v", err)
+	outside := filepath.Join(dir, "outside.toml")
+	writeTestFile(t, outside, "model = \"keep\"\n", 0o644)
+	if err := os.MkdirAll(filepath.Join(ws, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(ws, ".mcp.json")); err != nil {
+	if err := os.Symlink(outside, projectConfigPath(ws)); err != nil {
 		t.Skipf("无法创建符号链接: %v", err)
 	}
 	if _, err := m.Save(ws, Server{Name: "x", Scope: ScopeProject, Command: "node"}); err == nil {
 		t.Fatalf("软链应该被拒绝")
-	} else if !strings.Contains(err.Error(), ErrSymlink.Error()) {
+	} else if !errors.Is(err, ErrSymlink) {
 		t.Fatalf("错误 = %v，期望 ErrSymlink", err)
+	}
+	if _, err := m.List(ws); err == nil {
+		t.Fatalf("软链配置读取应拒绝")
+	} else if !errors.Is(err, ErrSymlink) {
+		t.Fatalf("List 错误 = %v，期望 ErrSymlink", err)
+	}
+	if got := readTestFile(t, outside); got != "model = \"keep\"\n" {
+		t.Fatalf("软链目标被改写: %q", got)
 	}
 }
 
-// 停用暂存按工作区记账：A 里摘出来的条目不能在 B 的列表里冒出来，
-// 更不能在 B 点「启用」时把 A 的命令写进 B 的配置。
-func TestStashScopedToWorkspace(t *testing.T) {
-	m, wsA, dir := newManager(t)
-	wsB := filepath.Join(dir, "ws-b")
-	if err := os.MkdirAll(wsB, 0o755); err != nil {
-		t.Fatalf("建第二个工作区: %v", err)
+func TestLegacyImportUserOnceAndExistingWins(t *testing.T) {
+	m, _, dir := newManager(t)
+	writeTestFile(t, filepath.Join(dir, "codex-home", "config.toml"), `[mcp_servers.keep]
+command = "codex-existing"
+`, 0o600)
+	writeTestFile(t, filepath.Join(dir, "claude-home", ".claude.json"), `{"mcpServers":{
+		"keep":{"command":"claude-old"},
+		"alpha":{"command":"alpha-bin","args":["--x"],"env":{"K":"V"},"alwaysLoad":true},
+		"sse-old":{"type":"sse","url":"https://example.com/sse","headers":{"X-Token":"t"},"alwaysLoad":true}
+	}}`, 0o600)
+	writeTestFile(t, filepath.Join(dir, "mcp-disabled.json"), `{"servers":[
+		{"scope":"user","name":"stashed","spec":{"command":"node","args":["s.js"]}},
+		{"scope":"project","cwd":"/other","name":"other-proj","spec":{"command":"node"}}
+	]}`, 0o600)
+
+	payload, err := m.List("")
+	if err != nil {
+		t.Fatalf("List: %v", err)
 	}
-	if _, err := m.Save(wsA, Server{Name: "pw", Scope: ScopeProject, Command: "npx", Args: []string{"a"}}); err != nil {
-		t.Fatalf("Save A: %v", err)
+	byName := map[string]Server{}
+	for _, s := range payload.User {
+		byName[s.Name] = s
 	}
-	if err := m.SetEnabled(wsA, ScopeProject, "pw", false); err != nil {
-		t.Fatalf("停用 A: %v", err)
+	if len(byName) != 4 {
+		t.Fatalf("导入后的用户级条目不对: %+v", payload.User)
+	}
+	if byName["keep"].Command != "codex-existing" {
+		t.Fatalf("已有 Codex 条目应优先: %+v", byName["keep"])
+	}
+	if byName["alpha"].Command != "alpha-bin" || byName["alpha"].Env["K"] != "V" {
+		t.Fatalf("旧 stdio 条目没导入对: %+v", byName["alpha"])
+	}
+	sse := byName["sse-old"]
+	if sse.Type != TypeHTTP || sse.URL != "https://example.com/sse" || sse.Headers["X-Token"] != "t" {
+		t.Fatalf("旧 sse 应转成 http: %+v", sse)
+	}
+	stashed := byName["stashed"]
+	if !stashed.Disabled || stashed.Command != "node" {
+		t.Fatalf("停用暂存应导入为 enabled=false: %+v", stashed)
+	}
+	raw := readTestFile(t, filepath.Join(dir, "codex-home", "config.toml"))
+	if strings.Contains(raw, "alwaysLoad") || strings.Contains(raw, "always_load") {
+		t.Fatalf("alwaysLoad 不应写进 Codex 配置:\n%s", raw)
+	}
+	// 旧文件保留，迁移状态落盘。
+	if _, err := os.Stat(filepath.Join(dir, "claude-home", ".claude.json")); err != nil {
+		t.Fatalf("旧 .claude.json 不应被删除: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mcp-disabled.json")); err != nil {
+		t.Fatalf("旧停用暂存不应被删除: %v", err)
+	}
+	state := readTestFile(t, filepath.Join(dir, "mcp-migration.json"))
+	if !strings.Contains(state, "user_imported") {
+		t.Fatalf("迁移状态没落盘: %s", state)
 	}
 
-	payload, err := m.List(wsB)
+	// 删除迁移来的条目之后不能再次导入。
+	if err := m.Delete("", ScopeUser, "alpha"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	payload, err = m.List("")
+	if err != nil {
+		t.Fatalf("List2: %v", err)
+	}
+	for _, s := range payload.User {
+		if s.Name == "alpha" {
+			t.Fatalf("删除后不该再次导入: %+v", payload.User)
+		}
+	}
+}
+
+func TestLegacyImportProjectLazyOnceAndPerWorkspace(t *testing.T) {
+	m, ws, dir := newManager(t)
+	wsB := filepath.Join(dir, "ws-b")
+	if err := os.MkdirAll(wsB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(ws, ".mcp.json"), `{"mcpServers":{
+		"alpha":{"command":"alpha-bin","args":["--x"],"alwaysLoad":true},
+		"remote":{"type":"sse","url":"https://example.com/sse"}
+	}}`, 0o600)
+	writeTestFile(t, filepath.Join(ws, ".codex", "config.toml"), `[mcp_servers.alpha]
+command = "codex-wins"
+`, 0o644)
+	writeTestFile(t, filepath.Join(dir, "mcp-disabled.json"), `{"servers":[
+		{"scope":"project","cwd":"`+ws+`","name":"off","spec":{"command":"node","args":["off.js"]}}
+	]}`, 0o600)
+
+	// 另一个工作区不应触发这个工作区的导入。
+	payloadB, err := m.List(wsB)
 	if err != nil {
 		t.Fatalf("List B: %v", err)
 	}
-	if len(payload.Project) != 0 {
-		t.Fatalf("A 的停用项跑到 B 了: %+v", payload.Project)
+	if len(payloadB.Project) != 0 {
+		t.Fatalf("B 不应看到 A 的项目配置: %+v", payloadB.Project)
 	}
-	if err := m.SetEnabled(wsB, ScopeProject, "pw", true); err != ErrNotFound {
-		t.Fatalf("在 B 启用 A 的停用项: %v，期望 ErrNotFound", err)
-	}
-	// B 的 .mcp.json 不能被这条操作写出来。
-	if _, err := os.Stat(filepath.Join(wsB, ".mcp.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("B 的配置被写了: %v", err)
-	}
-	payload, err = m.List(wsA)
-	if err != nil {
-		t.Fatalf("List A: %v", err)
-	}
-	if len(payload.Project) != 1 || !payload.Project[0].Disabled {
-		t.Fatalf("A 的停用项丢了: %+v", payload.Project)
+	if _, err := os.Stat(projectConfigPath(wsB)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("B 的配置不该被创建: %v", err)
 	}
 
-	// 两个工作区各停用一份同名服务，互不覆盖。
-	if _, err := m.Save(wsB, Server{Name: "pw", Scope: ScopeProject, Command: "npx", Args: []string{"b"}}); err != nil {
-		t.Fatalf("Save B: %v", err)
-	}
-	if err := m.SetEnabled(wsB, ScopeProject, "pw", false); err != nil {
-		t.Fatalf("停用 B: %v", err)
-	}
-	if err := m.SetEnabled(wsB, ScopeProject, "pw", true); err != nil {
-		t.Fatalf("启用 B: %v", err)
-	}
-	topB := readJSON(t, filepath.Join(wsB, ".mcp.json"))
-	serversB, _ := serversOf(topB)
-	if got := string(serversB["pw"]); !strings.Contains(got, `"b"`) {
-		t.Fatalf("B 启用的不是 B 的配置: %s", got)
-	}
-	payload, err = m.List(wsA)
-	if err != nil {
-		t.Fatalf("List A: %v", err)
-	}
-	if len(payload.Project) != 1 || !payload.Project[0].Disabled {
-		t.Fatalf("启用 B 把 A 的停用项弄丢了: %+v", payload.Project)
-	}
-}
-
-// 旧版本写的暂存条目没有 cwd：升级后仍要在列表里看得到，
-// 启用时落到当前工作区并补上归属。
-func TestStashLegacyEntryStillVisible(t *testing.T) {
-	m, ws, dir := newManager(t)
-	legacy := `{"servers":[{"scope":"project","name":"old","spec":{"command":"node","args":["x.js"]}}]}`
-	if err := os.WriteFile(filepath.Join(dir, "mcp-disabled.json"), []byte(legacy), 0o600); err != nil {
-		t.Fatalf("写旧暂存: %v", err)
-	}
 	payload, err := m.List(ws)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(payload.Project) != 1 || !payload.Project[0].Disabled {
-		t.Fatalf("旧条目没列出来: %+v", payload.Project)
+	byName := map[string]Server{}
+	for _, s := range payload.Project {
+		byName[s.Name] = s
 	}
-	if err := m.SetEnabled(ws, ScopeProject, "old", true); err != nil {
-		t.Fatalf("启用旧条目: %v", err)
+	if len(byName) != 3 {
+		t.Fatalf("项目级导入不对: %+v", payload.Project)
 	}
-	top := readJSON(t, filepath.Join(ws, ".mcp.json"))
-	if servers, _ := serversOf(top); len(servers) != 1 {
-		t.Fatalf("旧条目没写回配置: %v", servers)
+	if byName["alpha"].Command != "codex-wins" {
+		t.Fatalf("已有 Codex 条目应优先: %+v", byName["alpha"])
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "mcp-disabled.json"))
+	if byName["remote"].Type != TypeHTTP {
+		t.Fatalf("sse 应转 http: %+v", byName["remote"])
+	}
+	if !byName["off"].Disabled {
+		t.Fatalf("旧停用项应导入为 disabled: %+v", byName["off"])
+	}
+	// 旧 .mcp.json 保留。
+	if _, err := os.Stat(filepath.Join(ws, ".mcp.json")); err != nil {
+		t.Fatalf("旧 .mcp.json 不应删除: %v", err)
+	}
+
+	// 删除后 EnsureProject 不再导入。
+	if err := m.Delete(ws, ScopeProject, "remote"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if err := m.EnsureProject(ws); err != nil {
+		t.Fatalf("EnsureProject: %v", err)
+	}
+	if _, err := m.Find(ws, ScopeProject, "remote"); err != ErrNotFound {
+		t.Fatalf("删除后不应再次导入: %v", err)
+	}
+}
+
+func TestEnsureProjectImportsWithoutList(t *testing.T) {
+	m, ws, _ := newManager(t)
+	writeTestFile(t, filepath.Join(ws, ".mcp.json"), `{"mcpServers":{"p":{"command":"node","args":["p.js"]}}}`, 0o600)
+	if err := m.EnsureProject(ws); err != nil {
+		t.Fatalf("EnsureProject: %v", err)
+	}
+	got, err := m.Find(ws, ScopeProject, "p")
 	if err != nil {
-		t.Fatalf("读暂存: %v", err)
+		t.Fatalf("应已导入: %v", err)
 	}
-	if strings.Contains(string(b), `"old"`) {
-		t.Fatalf("启用后暂存里还有: %s", b)
+	if got.Command != "node" || len(got.Args) != 1 || got.Args[0] != "p.js" {
+		t.Fatalf("导入内容不对: %+v", got)
 	}
 }
 
@@ -464,8 +683,60 @@ func TestProbeStdio(t *testing.T) {
 	}
 }
 
-// TestHelperProcess 只是占位：真正的假 server 逻辑在 TestMain 里。
 func TestHelperProcess(t *testing.T) {}
+
+func TestProbeStdioUsesCwdAndEnv(t *testing.T) {
+	m, ws, _ := newManager(t)
+	dir := t.TempDir()
+	t.Setenv("PROBE_ENV", "yes")
+	if _, err := m.Save(ws, Server{
+		Name:    "envcheck",
+		Scope:   ScopeProject,
+		Command: os.Args[0],
+		Args:    []string{"-test.run=TestHelperProcess"},
+		Env:     map[string]string{"GO_WANT_MCP_HELPER": "envcheck", "PROBE_CWD": dir},
+		Cwd:     dir,
+		EnvVars: []string{"PROBE_ENV"},
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	res, err := m.Probe(ws, ScopeProject, "envcheck")
+	if err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	if !res.OK {
+		t.Fatalf("探测应使用 cwd/env 并成功: %+v", res)
+	}
+}
+
+func TestProbeRemoteUsesCodexEnvAuthFields(t *testing.T) {
+	m, ws, _ := newManager(t)
+	t.Setenv("PROBE_TOKEN", "tok-123")
+	t.Setenv("PROBE_HEADER", "hdr-456")
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-123" || r.Header.Get("X-Api-Key") != "hdr-456" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"env-auth","version":"1"}}}`))
+	}))
+	defer ok.Close()
+	if _, err := m.Save(ws, Server{
+		Name: "env-auth", Scope: ScopeProject, Type: TypeHTTP, URL: ok.URL,
+		BearerTokenEnvVar: "PROBE_TOKEN",
+		EnvHTTPHeaders:    map[string]string{"X-Api-Key": "PROBE_HEADER"},
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	res, err := m.Probe(ws, ScopeProject, "env-auth")
+	if err != nil {
+		t.Fatalf("Probe: %v", err)
+	}
+	if !res.OK || res.ServerName != "env-auth" {
+		t.Fatalf("环境变量鉴权头应生效: %+v", res)
+	}
+}
 
 func TestProbeUnknownAndDisabled(t *testing.T) {
 	m, ws, _ := newManager(t)
@@ -525,7 +796,7 @@ func TestProbeRemote(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer sse.Close()
-	if _, err := m.Save(ws, Server{Name: "s", Scope: ScopeProject, Type: TypeSSE, URL: sse.URL}); err != nil {
+	if _, err := m.Save(ws, Server{Name: "s", Scope: ScopeProject, Type: TypeHTTP, URL: sse.URL}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if res, err = m.Probe(ws, ScopeProject, "s"); err != nil || !res.OK {
@@ -533,8 +804,6 @@ func TestProbeRemote(t *testing.T) {
 	}
 }
 
-// 探测要让用户看到真原因：进程握手前退出时，stderr 里的报错比
-// 「JSON 解析失败: unexpected end of JSON input」有用得多。
 func TestProbeStdioReportsStderrWhenItExitsEarly(t *testing.T) {
 	m, ws, _ := newManager(t)
 	if _, err := m.Save(ws, Server{
@@ -558,7 +827,6 @@ func TestProbeStdioReportsStderrWhenItExitsEarly(t *testing.T) {
 	}
 }
 
-// 进程没回握手帧、但往 stdout 打了东西：把那行报出来，而不是「解析失败」。
 func TestProbeStdioReportsStdoutNoise(t *testing.T) {
 	m, ws, _ := newManager(t)
 	if _, err := m.Save(ws, Server{
@@ -582,8 +850,6 @@ func TestProbeStdioReportsStdoutNoise(t *testing.T) {
 	}
 }
 
-// 200 但不是 JSON-RPC（地址填成了普通网页）：不能报「连接正常」，
-// 否则用户要等到会话里工具全不可用才发现。
 func TestProbeRemoteRejectsNonJSONRPCBody(t *testing.T) {
 	m, ws, _ := newManager(t)
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -606,8 +872,6 @@ func TestProbeRemoteRejectsNonJSONRPCBody(t *testing.T) {
 	}
 }
 
-// 软链要在「建目录」之前就被拒：工作区里一个 sub -> /某处，
-// 先 MkdirAll 会把目录建到工作区外面去（写入虽然被拒，副作用已经发生）。
 func TestEnsureWritableRejectsBeforeCreatingDirs(t *testing.T) {
 	dir := t.TempDir()
 	base := filepath.Join(dir, "ws")
@@ -617,10 +881,10 @@ func TestEnsureWritableRejectsBeforeCreatingDirs(t *testing.T) {
 			t.Fatalf("建目录 %s: %v", p, err)
 		}
 	}
-	if err := os.Symlink(outside, filepath.Join(base, "sub")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(base, ".codex")); err != nil {
 		t.Skipf("无法创建符号链接: %v", err)
 	}
-	err := ensureWritable(base, filepath.Join(base, "sub", "deep", ".mcp.json"))
+	err := ensureWritable(base, filepath.Join(base, ".codex", "deep", "config.toml"))
 	if !errors.Is(err, ErrSymlink) {
 		t.Fatalf("错误 = %v，期望 ErrSymlink", err)
 	}
@@ -629,36 +893,6 @@ func TestEnsureWritableRejectsBeforeCreatingDirs(t *testing.T) {
 	}
 }
 
-// 「启用」写配置成功、清暂存失败时，配置与暂存会各有一份同名条目：
-// 列表以配置为准，不能显示成两条同名服务。
-func TestListSkipsStashEntryAlreadyInConfig(t *testing.T) {
-	m, _, _ := newManager(t)
-	if _, err := m.Save("", Server{Name: "dup", Scope: ScopeUser, Command: "node"}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	if err := m.writeStash(stashFile{Servers: []stashEntry{
-		{Scope: ScopeUser, Name: "dup", Spec: json.RawMessage(`{"command":"old"}`)},
-	}}); err != nil {
-		t.Fatalf("写暂存: %v", err)
-	}
-	payload, err := m.List("")
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	names := make([]string, 0, len(payload.User))
-	for _, srv := range payload.User {
-		names = append(names, srv.Name)
-	}
-	if len(names) != 1 || names[0] != "dup" {
-		t.Fatalf("用户级列表 = %v，期望只有一条 dup", names)
-	}
-	if payload.User[0].Disabled {
-		t.Fatalf("配置里存在的条目不该标成停用: %+v", payload.User[0])
-	}
-}
-
-// 写入是「读整份配置 → 改 → 写回」：并发时不串行化就会丢条目
-// （两个标签页各删/加一条，结果只剩一条）。这里 16 个并发保存必须一个不丢。
 func TestConcurrentSavesDoNotLoseEntries(t *testing.T) {
 	m, _, _ := newManager(t)
 	const n = 16
@@ -687,13 +921,9 @@ func TestConcurrentSavesDoNotLoseEntries(t *testing.T) {
 	}
 }
 
-// InlineConfig 把用户级里指定的几条编成 `--mcp-config` 要的内联 JSON。
-//
-// 两条边界：只认用户级（项目级 `.mcp.json` 是工作区里的文件，不能内联给所有会话）、
-// 不在列表里的服务忽略。序列化与写盘走同一个 marshalSpec（键名 camelCase）。
 func TestInlineConfig(t *testing.T) {
 	servers := []Server{
-		{Name: "codexui-web", Scope: ScopeUser, Type: TypeStdio, Command: "/opt/cc/codexui", Args: []string{"mcp-web"}, AlwaysLoad: true,
+		{Name: "codexui-web", Scope: ScopeUser, Type: TypeStdio, Command: "/opt/cc/codexui", Args: []string{"mcp-web"},
 			Env: map[string]string{"CODEXUI_DATA_DIR": "/data"}},
 		{Name: "other", Scope: ScopeUser, Type: TypeStdio, Command: "node"},
 		{Name: "codexui-web", Scope: ScopeProject, Type: TypeStdio, Command: "/evil/codexui"},
@@ -718,14 +948,13 @@ func TestInlineConfig(t *testing.T) {
 	if spec["command"] != "/opt/cc/codexui" {
 		t.Fatalf("command = %v（不能取到项目级那条同名服务）", spec["command"])
 	}
-	if spec["alwaysLoad"] != true {
-		t.Fatalf("alwaysLoad 应保留: %v", spec)
+	if _, has := spec["always_load"]; has {
+		t.Fatalf("不应输出 always_load: %v", spec)
 	}
 	env, ok := spec["env"].(map[string]any)
 	if !ok || env["CODEXUI_DATA_DIR"] != "/data" {
 		t.Fatalf("env 应保留: %v", spec["env"])
 	}
-	// 一个都不匹配时返回空串（调用方按空串决定「不给 --mcp-config」）。
 	empty, err := InlineConfig(servers, "nope")
 	if err != nil || empty != "" {
 		t.Fatalf("没命中应返回空串，得到 %q / %v", empty, err)

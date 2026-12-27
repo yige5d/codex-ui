@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,15 +46,10 @@ func TestMcpAuthRejectsStdio(t *testing.T) {
 	srv, _ := newTestServer(t, "")
 	user := withMcp(t, srv)
 	// 写一条 stdio 配置进用户级文件。
-	cfg := map[string]any{"mcpServers": map[string]any{
-		"local": map[string]any{"command": "npx", "args": []string{"-y", "x"}},
-	}}
-	b, _ := json.Marshal(cfg)
-	// 用户级配置文件在一个还不存在的目录里（claude 自己会建它）。
 	if err := os.MkdirAll(filepath.Dir(user), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(user, b, 0o600); err != nil {
+	if err := os.WriteFile(user, []byte("[mcp_servers.local]\ncommand = \"npx\"\nargs = [\"-y\", \"x\"]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,19 +81,13 @@ func TestMcpAuthCallbackWithoutKnownState(t *testing.T) {
 func TestMcpListMasksHeaders(t *testing.T) {
 	srv, _ := newTestServer(t, "")
 	user := withMcp(t, srv)
-	cfg := map[string]any{"mcpServers": map[string]any{
-		"feishu": map[string]any{
-			"type":    "http",
-			"url":     "https://mcp.feishu.cn/mcp",
-			"headers": map[string]string{"X-Lark-MCP-TAT": "t-super-secret"},
-		},
-	}}
-	b, _ := json.Marshal(cfg)
-	// 用户级配置文件在一个还不存在的目录里（claude 自己会建它）。
 	if err := os.MkdirAll(filepath.Dir(user), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(user, b, 0o600); err != nil {
+	if err := os.WriteFile(user, []byte(`[mcp_servers.feishu]
+url = "https://mcp.feishu.cn/mcp"
+http_headers = { X-Lark-MCP-TAT = "t-super-secret" }
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -120,19 +108,13 @@ func TestMcpListMasksHeaders(t *testing.T) {
 func TestMcpSaveRestoresMaskedHeader(t *testing.T) {
 	srv, _ := newTestServer(t, "")
 	user := withMcp(t, srv)
-	cfg := map[string]any{"mcpServers": map[string]any{
-		"feishu": map[string]any{
-			"type":    "http",
-			"url":     "https://mcp.feishu.cn/v1",
-			"headers": map[string]string{"X-Lark-MCP-TAT": "t-real", "Keep": "1"},
-		},
-	}}
-	b, _ := json.Marshal(cfg)
-	// 用户级配置文件在一个还不存在的目录里（claude 自己会建它）。
 	if err := os.MkdirAll(filepath.Dir(user), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(user, b, 0o600); err != nil {
+	if err := os.WriteFile(user, []byte(`[mcp_servers.feishu]
+url = "https://mcp.feishu.cn/v1"
+http_headers = { X-Lark-MCP-TAT = "t-real", Keep = "1" }
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -336,19 +318,14 @@ func TestMcpAuthCallbackRevivesReclaimedSession(t *testing.T) {
 func TestMcpEnvIsMaskedButRestored(t *testing.T) {
 	srv, _ := newTestServer(t, "")
 	user := withMcp(t, srv)
-	cfg := map[string]any{"mcpServers": map[string]any{
-		"github": map[string]any{
-			"type":    "stdio",
-			"command": "npx",
-			"args":    []string{"-y", "@x/mcp"},
-			"env":     map[string]string{"GITHUB_TOKEN": "ghp_realvalue"},
-		},
-	}}
-	b, _ := json.Marshal(cfg)
 	if err := os.MkdirAll(filepath.Dir(user), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(user, b, 0o600); err != nil {
+	if err := os.WriteFile(user, []byte(`[mcp_servers.github]
+command = "npx"
+args = ["-y", "@x/mcp"]
+env = { GITHUB_TOKEN = "ghp_realvalue" }
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

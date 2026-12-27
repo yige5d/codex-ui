@@ -186,8 +186,12 @@ func (c *Client) Start(ctx context.Context) (InitializeResponse, error) {
 			"version": ClientVersion,
 		},
 		"capabilities": map[string]any{
-			"experimentalApi":    true,
-			"requestAttestation": false,
+			"experimentalApi":                true,
+			"requestAttestation":             false,
+			"mcpServerOpenaiFormElicitation": true,
+			"extensions": map[string]any{
+				"openai/form": map[string]any{},
+			},
 		},
 	}
 	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -225,8 +229,12 @@ func (c *Client) startUnix(ctx context.Context) (InitializeResponse, error) {
 			"version": ClientVersion,
 		},
 		"capabilities": map[string]any{
-			"experimentalApi":    true,
-			"requestAttestation": false,
+			"experimentalApi":                true,
+			"requestAttestation":             false,
+			"mcpServerOpenaiFormElicitation": true,
+			"extensions": map[string]any{
+				"openai/form": map[string]any{},
+			},
 		},
 	}
 	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)

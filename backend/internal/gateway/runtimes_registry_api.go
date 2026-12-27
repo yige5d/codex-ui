@@ -149,6 +149,8 @@ func (s *Server) handleBuiltinRuntimeRemove(w http.ResponseWriter, r *http.Reque
 	if id == runtimereg.IDOffice || id == runtimereg.IDFonts || id == runtimereg.IDNode || id == runtimereg.IDPython {
 		if syncErr := s.EnsureOfficeMCP(); syncErr != nil {
 			s.log.Printf("运行时已删除，但同步 Office MCP 失败: %v", syncErr)
+		} else {
+			s.reloadMCPServers()
 		}
 	}
 	s.broadcastRuntimesChanged()

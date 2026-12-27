@@ -48,15 +48,17 @@
     模型向 summary，模型要靠这句话判断证据够不够。
 - **密钥与对话密钥分开**（`search_api_key`）：搜索按次计费，不能默认复用对话密钥。
   与提供商密钥同样的语义：空串=沿用旧值，清空要 `clear_search_key`。
-- **注册形态是用户级 MCP 服务**：`mcpServers["codexui-web"] = {command: <本二进制绝对路径>,
-  args: ["mcp-web"], env: {CODEXUI_DATA_DIR, CODEXUI_SETTINGS_FILE}}`。不要换成
-  Claude Code plugin：那要走 marketplace 与 `claude plugin`，本项目没有这条链。
+- **注册形态是用户级 MCP 服务**：用户级 `$CODEXUI_CODEX_HOME/config.toml` 里的
+  `[mcp_servers.codexui-web]`（`command` = 本二进制绝对路径，`args = ["mcp-web"]`，
+  `env = {CODEXUI_DATA_DIR, CODEXUI_SETTINGS_FILE}`）。不要换成 Claude Code plugin：
+  那要走 marketplace 与 `claude plugin`，本项目没有这条链。
 - **`codexui mcp-web` 的 stdout 是协议通道**（换行分隔的 JSON-RPC 2.0）：任何日志只能写
-  stderr，往 stdout 打一行字就会让 claude 侧解析失败。
+  stderr，往 stdout 打一行字就会让 Codex 侧解析失败。
 - **工具错误作为工具结果返回**（`isError: true` + 可读原因），不要发 JSON-RPC error：
   模型看不见 JSON-RPC 错误，只能干等；而 401 / 「未启用」这类信息它自己就能改。
 - **每次工具调用现读 settings.json**：界面上改基地址/密钥不用重开会话（子命令进程还在）。
-  但**启用 / 停用要重开会话**——MCP server 是会话启动时连接的。
+  启用 / 停用会写 `enabled = false` 并触发 `config/mcpServer/reload`；用户级服务通常可热重载，
+  失败只记日志，当前会话未更新时再重开会话。
 - 搜索输出必须限长（结果 6k 字符 / 抓取 40k 字符，按 rune 截断）：这是直接进主对话
   上下文的内容，塞满就毁了会话。
 - 内置搜索（DeepSeek 那一路）的 HTTP 请求同样要接 `netproxy`（`search.SetProxySource`），
@@ -78,14 +80,9 @@
   **别把这个条件加回来**：它与 `webInstructions` 是同一个决定的两半，改了注册条件却
   留着「没配密钥 → 用浏览器」的说明，模型会以为搜索不可用而直接不试；反过来只改说明
   不改注册，则说明根本到不了模型那里（服务没连上，`instructions` 不存在）。
-- **MCP 工具默认是"延迟加载"的（2.1.325 起）**：默认开着 tool search，MCP 工具**不进**
-  请求的 `tools` 数组，只在一条 system-reminder 里**一行一个裸名字**列出来（内置
-  `WebSearch`/`WebFetch` 也在同一份名单里，实测 12 个工具 + `ToolSearch` +
-  `DeferredToolPlaceholder`）。模型看到的不是「这是个搜索工具」，而是字符串
-  `mcp__codexui-web__web_search`——所以「让模型知道能用搜索」过去只能靠用户 CLAUDE.md 硬写。
-  修法：注册时写 **`alwaysLoad: true`**（claude 配置字段，等价 API 的 `defer_loading:false`，
-  实测工具带上描述直接进 `tools`，其余内置照旧延迟）。工具**描述**因此要写触发条件，
-  不能只写「这是什么」；这是模型唯一的判断依据。
+- **Codex 没有 `alwaysLoad` 字段**：旧 Claude 时代的 `alwaysLoad` 在迁移时直接丢弃；
+  Codex 侧 MCP 工具描述会进入工具表，内置服务工具描述仍要写触发条件而不是只写「这是什么」，
+  这是模型判断何时调用它的主要依据。
 - **会话层的两条工具规则由装配层注入，不改用户的 settings.json**：`--disallowedTools
   WebSearch,WebFetch`（内置那两个在自建中转下走服务端工具通常调不通，却会和 MCP 那条抢
   选择；实测连延迟名单里都会一并消失）+ `--allowedTools mcp__codexui-web__web_search,…`
@@ -93,16 +90,14 @@
   它会自己花搜索费）。注入口是 `manager.SetToolRules`，规则本身算在
   `gateway.SessionToolRules` 里，**条件必须是「搜索已启用」且「这条 MCP 真的在配置里」**
   ——否则等于把内置搜索挡掉却换不上任何东西，比原来更糟。
-  **「在配置里」不等于「出现在 `mcp.Manager.List` 里」**：那个列表把「停用暂存」的条目
-  也带出来了（界面要能看到并重新启用），停用的服务已经摘出 claude 的配置、会话根本连不上。
-  只按名字匹配的话，用户在 MCP 页停用内置搜索之后就变成「搜索没了、内置 WebSearch/WebFetch
-  也被挡了」——一条联网工具都不剩。判定要看 `Server.Disabled`（项目级同名条目也不算：
-  `.mcp.json` 里可以有一个命令完全不同的 `codexui-web`）。
-- **`always_load` 只写 true、不写 false**（false 是默认语义）。老版本注册的条目没有这个键，
-  现在由 `EnsureSearchMCP` 的逐字段比对在启动/保存时顺手补上——**不要再让用户点一颗
-  「重新注册」**：那是把一次性的迁移成本永久留在界面上。`GET /api/search` 因此不再回
-  `always_load`（`attached` 只用于「有密钥却不在配置里」这种异常态的补救提示，
-  **不要拿它当摘要**——注册不是用户能操作的事）。
+  **「在配置里」不等于「能连上」**：`mcp.Manager.List` 会把 `enabled = false` 的停用项也
+  带出来（界面要能看到并重新启用），停用的服务会话根本连不上。只按名字匹配的话，用户在
+  MCP 页停用内置搜索之后就变成「搜索没了、内置 WebSearch/WebFetch 也被挡了」——一条联网
+  工具都不剩。判定要看 `Server.Disabled`（项目级同名条目也不算：项目 `.codex/config.toml`
+  里可以有一个命令完全不同的 `codexui-web`）。
+- **Codex 原生配置没有 `always_load`**：`EnsureSearchMCP` 逐字段比对后只在内容变了时才写
+  `$CODEXUI_CODEX_HOME/config.toml`，且更新内容时保留用户停用状态（`enabled=false`）。
+  `GET /api/search` 不再回 `always_load`（`attached` 只用于「服务不在配置里」这种异常态）。
 - **没有 `search_enabled` 字段，密钥也不再是开关**：密钥现在只是**主路选择**——
   填了走 DeepSeek，清空（`clear_key`）降级到免费引擎，搜索本身照旧可用。
   所以界面上「没配密钥」不是错误态（摘要写「免费引擎兜底」），别把它写成
@@ -110,7 +105,7 @@
   其实不需要的密钥，也永远测不到兜底通不通。
   曾经这个布尔与「有没有密钥」并存，加上界面一颗启停按钮，同一份配置就有了三个入口，
   任意组合都能造出「服务在、密钥在、工具却拒绝执行」——只能翻代码才解释得清。
-  要彻底关掉，走 MCP 页的「停用」（暂存语义，重启后保持），不要在这里再造一个开关。
+  要彻底关掉，走 MCP 页的「停用」（写原生 `enabled=false`，重启后保持），不要在这里再造一个开关。
   老配置的迁移见 `settings.retireSearchEnabled`：读到 `false` 且填着密钥就清空密钥
   （语义仍是「用户当时没启用」），读到 `true` 则什么都不做——**不能简单地当成
   「有密钥即启用」**，那会把关掉过的人悄悄打开并开始花搜索费。
@@ -119,7 +114,7 @@
 - **这条服务由本应用维护，界面只有「探测 / 停用」**：`codexui-web` 与 `codexui`、
   `codexui-browser` 同在 `builtinUserMcpServers` 里——`EnsureSearchMCP` 在启动时与每次
   `POST /api/search/config` 之后各同步一次（**无条件写配置**，逐字段比对后只在内容
-  变了时才动 `.claude.json`），所以 MCP 页面不给编辑与删除（回 409）。
+  变了时才动 `$CODEXUI_CODEX_HOME/config.toml`），所以 MCP 页面不给编辑与删除（回 409）。
   **不要再加回 `/api/search/attach|detach` 或面板上的「注册到 Claude / 移除」**：
   同一份用户级配置有两个入口时，MCP 页删掉之后会话规则还放行那两个工具，可服务已经
   不存在——表现是「搜索莫名其妙不能用」，而且没有任何界面提示这两步是同一件事。
@@ -230,17 +225,19 @@
 > 子进程：取授权 URL 与 state，浏览器跳到 127.0.0.1 打不开时把地址栏完整链接通过
 > `mcp_oauth_callback_url` 写进子进程 stdin；登录成功 / 登出后调 `config/mcpServer/reload`。
 > `/api/mcp/auth/cancel`（shim 控制请求 `mcp_cancel_auth`）会结束等待中的登录子进程。
-> 已添加的 http/sse MCP 在「已添加 MCP」与官方连接器卡片都能发起授权 / 登出 / 取消。
+> 已添加的 http MCP 在「已添加 MCP」与官方连接器卡片都能发起授权 / 登出 / 取消
+> （旧 `sse` 配置导入时归一为 `http`）。
 > 因此下文关于「OAuth 回调必须走 SPA」「`mcp_oauth_callback_url` 直接把回调交给 CLI」的
 > Claude 时代细节，在 Codex 下由 `backend/internal/codexshim/mcp_login.go` 替代实现；
 > 其余状态、脱敏、手动粘贴与 opener 顺序等前端规则仍然适用。
 
-- **OAuth 由 claude 做，我们只转发**：`mcp_authenticate` / `mcp_oauth_callback_url` /
-  `mcp_clear_auth` / `mcp_reconnect` / `mcp_status` 五个控制请求（2.1.333 实测）。
-  动态客户端注册、PKCE、资源指示器（RFC 8707）、授权服务器元数据发现全在 CLI 里，
-  凭据落在 `$HOME/.claude/.credentials.json` 的 `mcpOAuth` 下。**不要自己实现**：
-  四个 RFC 的实现细节会随各家授权服务器行为漂移，而 codexui 不该维护第二套。
-  我们不读也不写那个凭据文件。
+- **OAuth 由 Codex 做，我们只转发**：`mcp_authenticate` / `mcp_oauth_callback_url` /
+  `mcp_clear_auth` / `mcp_reconnect` / `mcp_status` 五个控制请求由 shim 转发到
+  `codex mcp login/logout` 子进程与 `config/mcpServer/reload`。动态客户端注册、PKCE、
+  资源指示器（RFC 8707）、授权服务器元数据发现都在 Codex 侧；手动客户端配置可写在
+  `[mcp_servers.<name>.oauth]` 的 `client_id` / `client_secret` / `callback_url` 与
+  `oauth_resource`，界面「高级」区可编辑（`client_secret` 掩码）。**不要自己实现第二套
+  OAuth**；我们不读也不写 Codex 的凭据存储文件。
 - **回调必须走我们自己的 SPA**（`redirectUri` + `redirectUriOnly:true`）：不给
   `redirectUri` 时 CLI 会自己监 `http://localhost:<port>/callback`——NAS 上
   `localhost` 指的是 NAS 本身，用户浏览器在另一台机器，一条回调都收不到。
@@ -256,7 +253,7 @@
     allowed for loopback addresses`）。带 `resource` / `scope`、换 `client_name`、
     `token_endpoint_auth_method: none` 四种 DCR 变体都一样被拒——**没有绕过余地**。
     **这条白名单是给「跑在用户自己电脑上」的客户端写的**（mcporter / OpenClaw 那类
-    本地 CLI，回调落在本机 localhost）；我们的 claude 进程跑在 NAS 上、浏览器在
+    本地 CLI，回调落在本机 localhost）；我们的 Codex 进程跑在 NAS 上、浏览器在
     另一台机器，`localhost` 指的是用户自己那台，回调永远收不到。所以飞书改走
     `X-Lark-MCP-TAT` 请求头，腾讯文档与**钉钉（12 个服务）不收录**。
   - 教训：**「能拉到 authorize URL」不等于「能完成授权」**。钉钉当初是照
@@ -310,7 +307,7 @@
   ① 未添加的 Header 卡只有这一颗按钮，`setOpen(true)` 之后没有开关能收起来；
   ② 展开状态下点「移除」，`saved` 变 undefined 而 `open` 还是 true，按 `saved` 渲染
   的话按钮整颗消失、表单留在展开状态再也收不起来。OAuth 未添加的卡没有表单，不给。
-- **控制请求只能发给活着的会话**：它走那个 claude 子进程的 stdin。没有活跃对话时
+- **控制请求只能发给活着的会话**：它走会话 shim 的 stdin。没有活跃对话时
   `/api/mcp/auth` 回 409，界面据此提示「先打开一条对话」。**不做「临时起一个会话」**：
   那会多占一个常驻槽位，还会在侧栏凭空多一条对话。
 - **但回调路径要把被回收的会话拉起来**（`mcpSessionForAuth`）：授权页开着的时候那条
@@ -365,5 +362,5 @@
 - **`parsePairs` 的键名规则分两套**（`frontend/src/lib/mcpForm.ts`）：环境变量是
   `[A-Za-z_][A-Za-z0-9_]*`，请求头是 RFC 7230 的 token 字符集。曾经两处共用环境变量
   那条，于是 `X-Tencent-Meeting-Token`、`X-Lark-MCP-TAT` 这些真实存在的头名被判成
-  非法——那两家的凭据在界面上根本填不进去，只能手改 `.claude.json`。后端一直没这个
+  非法——那两家的凭据在界面上根本填不进去，只能手改 `config.toml`。后端一直没这个
   限制（`envKeyRE` 只校验 env）。

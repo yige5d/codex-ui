@@ -181,5 +181,6 @@ func (s *Server) handleRuntimesRemove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "运行时已删除，但同步 MCP 配置失败: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.reloadMCPServers()
 	writeJSON(w, s.d.Runtimes.Status())
 }

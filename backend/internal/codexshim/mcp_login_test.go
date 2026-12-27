@@ -105,7 +105,10 @@ func TestMCPLoginSubprocessFlow(t *testing.T) {
 	argsFile := filepath.Join(t.TempDir(), "args.txt")
 	t.Setenv("FAKE_ARGS_FILE", argsFile)
 	t.Setenv("FAKE_AUTH_URL", "http://127.0.0.1:43210/authorize?client_id=abc&state=st-flow&redirect_uri=http%3A%2F%2F127.0.0.1%3A38259%2Fcallback%2Fid")
-	if err := os.WriteFile(filepath.Join(userHome, ".claude.json"), []byte(`{"mcpServers":{"mock":{"url":"http://127.0.0.1:43881/mcp"}}}`), 0o600); err != nil {
+	if err := os.MkdirAll(filepath.Join(cwd, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, ".codex", "config.toml"), []byte("[mcp_servers.mock]\nurl = \"http://127.0.0.1:43881/mcp\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s := &shim{bin: writeFakeCodex(t), home: t.TempDir(), opt: options{cwd: cwd}}

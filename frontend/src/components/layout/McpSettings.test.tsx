@@ -19,7 +19,7 @@ const PAYLOAD = {
       command: "npx",
       args: ["-y", "server-github"],
       disabled: false,
-      config_path: "/claude/.claude.json",
+      config_path: "/codex/config.toml",
     },
   ],
   project: [
@@ -29,12 +29,12 @@ const PAYLOAD = {
       type: "http",
       url: "https://example.com/mcp",
       disabled: true,
-      config_path: "/data/ws/.mcp.json",
+      config_path: "/data/ws/.codex/config.toml",
     },
   ],
   project_root: "/data/ws",
-  user_path: "/claude/.claude.json",
-  project_path: "/data/ws/.mcp.json",
+  user_path: "/codex/config.toml",
+  project_path: "/data/ws/.codex/config.toml",
 };
 
 function seedWorkspaces(paths: string[], names: Record<string, string> = {}) {
@@ -185,10 +185,9 @@ describe("McpSettings", () => {
       type: "stdio",
       command: "/bin/codexui",
       args: ["mcp-codexui"],
-      always_load: true,
       builtin: true,
       disabled: false,
-      config_path: "/claude/.claude.json",
+      config_path: "/codex/config.toml",
     };
     apiFetch.mockImplementation((path: string) => {
       if (path.startsWith("/api/search")) {
@@ -277,7 +276,7 @@ describe("McpSettings", () => {
     // 弹窗内的工作区下拉（aria-label 为「目标工作区」，与页面顶部那个区分开）。
     fireEvent.click(within(dialog).getByRole("button", { name: "目标工作区" }));
     fireEvent.click(screen.getByRole("option", { name: /other/ }));
-    expect(within(dialog).getByText(/写入 \/data\/other\/\.mcp\.json/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/写入 \/data\/other\/\.codex\/config\.toml/)).toBeInTheDocument();
     // 背景列表跟着切到新工作区（加载期间「保存」是禁用的，等它落定再点）。
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp?cwd=%2Fdata%2Fother", undefined));
     fireEvent.change(within(dialog).getByPlaceholderText("npx"), { target: { value: "node" } });
@@ -333,5 +332,165 @@ describe("McpSettings", () => {
     expect(await screen.findByText(/stdio 类型必须填命令/)).toBeInTheDocument();
     expect(apiFetch).not.toHaveBeenCalledWith("/api/mcp", expect.anything());
     expect(screen.getByRole("dialog", { name: "MCP 服务" })).toBeInTheDocument();
+  });
+
+  it("列表与对话框显示后端给出的 Codex 配置路径，类型只有 stdio / http", async () => {
+    setup();
+    switchTab(/已添加 MCP/);
+    await screen.findByText("github");
+    // 列表页显示 payload 的实际路径。
+    expect(screen.getByText("/codex/config.toml")).toBeInTheDocument();
+    expect(screen.getByText("/data/ws/.codex/config.toml")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /添加/ }));
+    const dialog = screen.getByRole("dialog", { name: "MCP 服务" });
+    expect(within(dialog).getByText("写入 /codex/config.toml")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "类型" }));
+    expect(screen.getByRole("option", { name: "stdio" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "http" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "sse" })).toBeNull();
+  });
+
+  it("高级字段只提交非空项，并按 Codex 原生字段名发送", async () => {
+    setup();
+    switchTab(/已添加 MCP/);
+    await screen.findByText("github");
+    fireEvent.click(screen.getByRole("button", { name: /添加/ }));
+    const dialog = screen.getByRole("dialog", { name: "MCP 服务" });
+
+    fireEvent.change(within(dialog).getByPlaceholderText("github"), { target: { value: "adv" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("npx"), { target: { value: "node" } });
+    // 高级区默认收起，点开后填写。
+    const advanced = within(dialog).getByRole("button", { name: /高级/ });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(advanced);
+    expect(advanced).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.change(within(dialog).getByPlaceholderText("/path/to/workdir"), { target: { value: " /work " } });
+    fireEvent.change(within(dialog).getByLabelText("环境变量名（一行一个）"), { target: { value: "A\n\nB" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("MCP_TOKEN"), { target: { value: "TOKEN_ENV" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("X-API-Key=API_KEY_ENV"), { target: { value: "X-Key=API_KEY" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("search"), { target: { value: "t1\nt2" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("delete"), { target: { value: "t3" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("30"), { target: { value: "10" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("60"), { target: { value: "20" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("client_id"), { target: { value: "cid" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("client_secret"), { target: { value: "csecret" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("http://localhost:8080/callback"), { target: { value: "http://localhost:9/cb" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("https://example.com/resource"), { target: { value: "https://res.example" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp", expect.objectContaining({ method: "POST" })));
+    const post = apiFetch.mock.calls.find(([path, init]) => path === "/api/mcp" && (init as { method?: string } | null)?.method === "POST");
+    const server = JSON.parse((post?.[1] as { body: string }).body).server;
+    expect(server).toMatchObject({
+      name: "adv",
+      type: "stdio",
+      command: "node",
+      cwd: "/work",
+      env_vars: ["A", "B"],
+      bearer_token_env_var: "TOKEN_ENV",
+      env_http_headers: { "X-Key": "API_KEY" },
+      enabled_tools: ["t1", "t2"],
+      disabled_tools: ["t3"],
+      startup_timeout_sec: 10,
+      tool_timeout_sec: 20,
+      oauth: { client_id: "cid", client_secret: "csecret", callback_url: "http://localhost:9/cb" },
+      oauth_resource: "https://res.example",
+    });
+    expect(server).not.toHaveProperty("always_load");
+  });
+
+  it("高级字段留空时不提交；env_http_headers 的值必须是环境变量名", async () => {
+    setup();
+    switchTab(/已添加 MCP/);
+    await screen.findByText("github");
+    fireEvent.click(screen.getByRole("button", { name: /添加/ }));
+    const dialog = screen.getByRole("dialog", { name: "MCP 服务" });
+    fireEvent.change(within(dialog).getByPlaceholderText("github"), { target: { value: "plain" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("npx"), { target: { value: "node" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /高级/ }));
+
+    // 值不是环境变量名 → 拦截并提示。
+    fireEvent.change(within(dialog).getByPlaceholderText("X-API-Key=API_KEY_ENV"), { target: { value: "X-Key=not a var" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    expect(await screen.findByText(/不是合法的 HEADER=ENV_VAR/)).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/mcp", expect.anything());
+
+    // 清空后保存：只发核心字段，不带任何高级字段。
+    fireEvent.change(within(dialog).getByPlaceholderText("X-API-Key=API_KEY_ENV"), { target: { value: "" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp", expect.objectContaining({ method: "POST" })));
+    const post = apiFetch.mock.calls.find(([path, init]) => path === "/api/mcp" && (init as { method?: string } | null)?.method === "POST");
+    const server = JSON.parse((post?.[1] as { body: string }).body).server;
+    expect(server).toMatchObject({ name: "plain", type: "stdio", command: "node" });
+    for (const key of [
+      "cwd",
+      "env_vars",
+      "bearer_token_env_var",
+      "env_http_headers",
+      "enabled_tools",
+      "disabled_tools",
+      "startup_timeout_sec",
+      "tool_timeout_sec",
+      "oauth",
+      "oauth_resource",
+    ]) {
+      expect(server).not.toHaveProperty(key);
+    }
+  });
+
+  it("编辑时掩码 client_secret 原样回传（沿用旧值），清空则传空串删除", async () => {
+    const oauthSrv = {
+      name: "oauth-mcp",
+      scope: "user",
+      type: "http",
+      url: "https://oauth.example/mcp",
+      oauth: { client_id: "cid", client_secret: "redacted", callback_url: "http://localhost/cb" },
+      disabled: false,
+      config_path: "/codex/config.toml",
+    };
+    apiFetch.mockImplementation((path: string) => {
+      if (path.startsWith("/api/search")) {
+        return Promise.resolve({
+          base_url: "https://api.deepseek.com/v1/tools",
+          search_count: 10,
+          search_api_key_set: false,
+          search_api_key_masked: "",
+          attached: false,
+          server_name: "codexui-web",
+          command: "/bin/codexui",
+          mcp_supported: true,
+        });
+      }
+      return Promise.resolve({ ...PAYLOAD, user: [...PAYLOAD.user, oauthSrv] });
+    });
+    setup();
+    switchTab(/已添加 MCP/);
+    const row = (await screen.findByText("oauth-mcp")).closest(".rounded-xl") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "编辑" }));
+    const dialog = screen.getByRole("dialog", { name: "MCP 服务" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /高级/ }));
+    const secretInput = within(dialog).getByPlaceholderText("client_secret") as HTMLInputElement;
+    expect(secretInput.value).toBe("redacted");
+
+    // 不改 secret 直接保存 → 掩码原样回传。
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp", expect.objectContaining({ method: "POST" })));
+    const firstPost = apiFetch.mock.calls.find(([path, init]) => path === "/api/mcp" && (init as { method?: string } | null)?.method === "POST");
+    expect(JSON.parse((firstPost?.[1] as { body: string }).body).server.oauth.client_secret).toBe("redacted");
+
+    // 清空 secret 再保存 → 显式传空串（删除）。
+    const row2 = (await screen.findByText("oauth-mcp")).closest(".rounded-xl") as HTMLElement;
+    fireEvent.click(within(row2).getByRole("button", { name: "编辑" }));
+    const dialog2 = screen.getByRole("dialog", { name: "MCP 服务" });
+    fireEvent.click(within(dialog2).getByRole("button", { name: /高级/ }));
+    fireEvent.change(within(dialog2).getByPlaceholderText("client_secret"), { target: { value: "" } });
+    apiFetch.mockClear();
+    fireEvent.click(within(dialog2).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/mcp", expect.objectContaining({ method: "POST" })));
+    const secondPost = apiFetch.mock.calls.find(([path, init]) => path === "/api/mcp" && (init as { method?: string } | null)?.method === "POST");
+    expect(JSON.parse((secondPost?.[1] as { body: string }).body).server.oauth.client_secret).toBe("");
   });
 });

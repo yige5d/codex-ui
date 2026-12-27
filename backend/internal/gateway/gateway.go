@@ -123,8 +123,8 @@ type Deps struct {
 	CodexRuntime CodexRuntimeDeployer
 	// Skills 管理 SKILL.md（个人/项目）；为 nil 时技能路由返回 503。
 	Skills *skills.Manager
-	// Mcp 管理 MCP server 配置（用户级 .claude.json / 项目级 .mcp.json）；
-	// 为 nil 时相关路由返回 503。
+	// Mcp 管理 MCP server 配置（用户级 $CODEX_HOME/config.toml / 项目级
+	// <cwd>/.codex/config.toml）；为 nil 时相关路由返回 503。
 	Mcp *mcp.Manager
 	// Browser 管理内置浏览器的 playwright 运行时与内核（下载/状态）；
 	// 为 nil 时浏览器相关路由返回 503（内置服务的注册与工具不受影响）。
@@ -135,7 +135,7 @@ type Deps struct {
 	Runtimes RuntimeStatus
 	// Office 管理内置 Office 的 libreoffice-kit 运行时与引擎（下载/状态）；
 	// 为 nil 时 Office 相关路由返回 503（这条服务本身是「装好才注册」，所以
-	// 为 nil 时也不会被写进 claude 的配置）。
+	// 为 nil 时也不会被写进 Codex 的 MCP 配置）。
 	Office *officebin.Manager
 	// OfficePreview 把 Word / 演示文档用上面那个引擎转成 PDF 给右侧栏预览。
 	//
