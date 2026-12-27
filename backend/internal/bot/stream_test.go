@@ -136,6 +136,15 @@ func setupStreamTest(t *testing.T, adapter Adapter, answer func() (string, error
 	t.Cleanup(func() { registerAdapter(PlatformLark, larkAdapter{}) })
 
 	sup := NewSupervisor(s, &fakeDeliverer{}, t.TempDir(), nil)
+	// 回复是在后台 goroutine 里发的：适配器已经收到卡片不代表收尾完成，
+	// 这里要等 pending 记录删掉（bots.json 写完）再让 t.TempDir cleanup 删目录，
+	// 否则偶发 `directory not empty`。
+	t.Cleanup(func() {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && len(s.ListPendingDeliveries()) > 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+	})
 	if answer != nil {
 		sup.UseAnswerProvider(AnswerProvider{After: func(string, string, int) (string, error) {
 			return answer()
