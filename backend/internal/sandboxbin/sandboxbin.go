@@ -132,7 +132,7 @@ func SetProxySource(fn func() string) {
 
 // proxyForRequest 优先用面板设置，其次退回进程环境（部署时可以只配环境变量）。
 //
-// 与 claudebin 同一份逻辑：这个包自己的出站请求也必须走代理，否则「配了代理但
+// 与 codexbin 同一份逻辑：这个包自己的出站请求也必须走代理，否则「配了代理但
 // 下载 bwrap 失败」会变成一条查不出原因的 403 / 超时。
 func proxyForRequest(req *http.Request) (*url.URL, error) {
 	if proxySource != nil {

@@ -13,7 +13,7 @@ const systemTopic = "__system__"
 
 // BroadcastConversationsChanged 推一条「对话列表变了」，让各端重拉列表。
 //
-// 与 `claude.update` 同一条系统通道：这条事件跟「打开了哪条对话」无关，
+// 与 `codex.runtime.update` 同一条系统通道：这条事件跟「打开了哪条对话」无关，
 // 没有会话连接的标签页也要收到（`/clear` 会把一条对话的 id 换掉，侧栏必须跟着变）。
 //
 // 收到就重拉一次的代价是 `GET /api/conversations` 要重扫全部转录，所以只在
@@ -156,7 +156,7 @@ func (s *Server) BroadcastConversationAgents(id string, agents, jobs int) {
 
 // BroadcastSettingsChanged 推一条「设置变了，你们重新拉一次」。
 //
-// 与 `claude.update` 同一条系统通道、同样只带信号不带载荷：设置里有一部分是
+// 与 `codex.runtime.update` 同一条系统通道、同样只带信号不带载荷：设置里有一部分是
 // **脱敏后的密钥掩码**（`Public()` 才做这件事），在推送里再抄一份就是两份会漂移的
 // 掩码规则；而 `GET /api/settings` 本来就是现算的轻量读，一次 GET 比维护第二份
 // 序列化便宜得多。
@@ -210,7 +210,7 @@ func (s *Server) BroadcastSchedulesChanged() {
 // 一份只会让两条通道各存一份会漂移的状态。`pending` 为 0 表示「没有挂起的了」
 // （审批被别的设备做掉、整轮被中断、进程结束），前端据此收掉提示。
 //
-// 频率天然很低（人点一次审批才变一次），不必像 claude.update 那样去重。
+// 频率天然很低（人点一次审批才变一次），不必像 codex.runtime.update 那样去重。
 func (s *Server) BroadcastSessionAttention(id string, pending int) {
 	if s.d.Hub == nil || id == "" {
 		return
@@ -228,11 +228,11 @@ func (s *Server) BroadcastSessionAttention(id string, pending int) {
 // 同一个最新版本只推一次：每小时检查都推一遍的话，每个标签页每小时都会多发一次
 // status 请求，而内容一字未变。装上或切到该版本后 UpdateAvailable 变 false，
 // 这里顺手清掉去重标记，同一个版本号以后再出现仍然会推。
-func (s *Server) BroadcastClaudeUpdate() {
-	if s.d.Claude == nil {
+func (s *Server) BroadcastCodexRuntimeUpdate() {
+	if s.d.CodexRuntime == nil {
 		return
 	}
-	st := s.d.Claude.Status()
+	st := s.d.CodexRuntime.Status()
 	if st.Active == "" || !st.UpdateAvailable {
 		s.notifiedMu.Lock()
 		s.notifiedLatest = ""
@@ -252,5 +252,8 @@ func (s *Server) BroadcastClaudeUpdate() {
 	if err != nil {
 		return
 	}
+	// Canonical 事件名是 codex.runtime.update；旧的 claude.update 继续双发同一载荷
+	// （去重共用上面的标记），保证未升级的缓存前端仍能收到更新提示。
+	s.d.Hub.Broadcast(systemTopic, WireEvent{Kind: "codex.runtime.update", Data: data})
 	s.d.Hub.Broadcast(systemTopic, WireEvent{Kind: "claude.update", Data: data})
 }

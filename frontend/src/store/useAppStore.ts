@@ -41,8 +41,8 @@ const initialState = {
   info: null,
   settings: null,
   settingsSaving: false,
-  claude: null,
-  claudeError: null,
+  codexRuntime: null,
+  codexRuntimeError: null,
   sandbox: null,
   sandboxChecking: false,
   sandboxCheckError: null,
@@ -196,9 +196,9 @@ export function __resetSyncState(): void {
   }
   toastBox.seq = 0;
   // 安装进度轮询同理：不撤的话会继续对着（已 mock 掉的）apiFetch 打请求。
-  if (runtimeBoxes.claudePollTimer !== null) {
-    window.clearTimeout(runtimeBoxes.claudePollTimer);
-    runtimeBoxes.claudePollTimer = null;
+  if (runtimeBoxes.codexRuntimePollTimer !== null) {
+    window.clearTimeout(runtimeBoxes.codexRuntimePollTimer);
+    runtimeBoxes.codexRuntimePollTimer = null;
   }
   __resetLiveState();
   // 「页面重新可见 → 核对」那对监听：真的要解绑，否则下一个用例再挂一次就有了两份，

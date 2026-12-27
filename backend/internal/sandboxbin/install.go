@@ -36,7 +36,7 @@ const bwrapVersion = "0.8.0-2+deb12u1"
 
 // debSHA256 是各架构默认版本 deb 的 SHA-256（取自 Debian 官方 Packages 索引）。
 //
-// **必须校验**：与 claudebin 的 `dist.integrity` 同一条口径——镜像都是第三方，
+// **必须校验**：与 codexbin 的 `dist.integrity` 同一条口径——镜像都是第三方，
 // 「能下载」不等于「可信」，而这个包解出来的是一个会被 claude 用来隔离命令的
 // 可执行文件。换包/截断/镜像返回 HTML 错误页都会在这里失败，而不是等到 bwrap
 // 跑起来才表现成别的样子。

@@ -119,8 +119,8 @@ type Deps struct {
 	Bots *bot.Store
 	// BotsSupervisor 维持机器人长连接；为 nil 时机器人配置可存但不会连。
 	BotsSupervisor *bot.Supervisor
-	// Claude 是 claude 版本管理（下载/切换）；为 nil 时部署相关路由返回 503。
-	Claude ClaudeDeployer
+	// CodexRuntime 是 Codex 二进制版本管理（下载/切换）；为 nil 时部署相关路由返回 503。
+	CodexRuntime CodexRuntimeDeployer
 	// Skills 管理 SKILL.md（个人/项目）；为 nil 时技能路由返回 503。
 	Skills *skills.Manager
 	// Mcp 管理 MCP server 配置（用户级 .claude.json / 项目级 .mcp.json）；
@@ -167,7 +167,7 @@ type Deps struct {
 	// RestartCodexAppServer 重启主进程托管的共享 app-server（部署页切换 Codex 版本时用）。
 	// 为 nil 时不重启（单测或未启用共享 daemon 的装配）。
 	RestartCodexAppServer func(context.Context) error
-	ClaudeVersion         string
+	CodexVersion          string
 	TerminalShell         string
 	StartedAt             time.Time
 }
@@ -661,23 +661,23 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/search/config", s.authed(s.handleSaveSearch))
 	s.mux.HandleFunc("POST /api/search/test", s.authed(s.handleTestSearch))
 	// Codex 二进制版本管理（部署页）。不能用 /api/codex/status：那是 app-server 状态。
-	s.mux.HandleFunc("GET /api/codex/runtime/status", s.authed(s.handleClaudeStatus))
-	s.mux.HandleFunc("POST /api/codex/runtime/check", s.authed(s.handleClaudeCheck))
-	s.mux.HandleFunc("POST /api/codex/runtime/install", s.authed(s.handleClaudeInstall))
-	s.mux.HandleFunc("POST /api/codex/runtime/cancel", s.authed(s.handleClaudeCancel))
-	s.mux.HandleFunc("POST /api/codex/runtime/job/clear", s.authed(s.handleClaudeJobClear))
-	s.mux.HandleFunc("DELETE /api/codex/runtime/version", s.authed(s.handleClaudeDelete))
-	s.mux.HandleFunc("POST /api/codex/runtime/active", s.authed(s.handleClaudeActive))
-	s.mux.HandleFunc("POST /api/codex/runtime/source", s.authed(s.handleClaudeSource))
+	s.mux.HandleFunc("GET /api/codex/runtime/status", s.authed(s.handleCodexRuntimeStatus))
+	s.mux.HandleFunc("POST /api/codex/runtime/check", s.authed(s.handleCodexRuntimeCheck))
+	s.mux.HandleFunc("POST /api/codex/runtime/install", s.authed(s.handleCodexRuntimeInstall))
+	s.mux.HandleFunc("POST /api/codex/runtime/cancel", s.authed(s.handleCodexRuntimeCancel))
+	s.mux.HandleFunc("POST /api/codex/runtime/job/clear", s.authed(s.handleCodexRuntimeJobClear))
+	s.mux.HandleFunc("DELETE /api/codex/runtime/version", s.authed(s.handleCodexRuntimeDelete))
+	s.mux.HandleFunc("POST /api/codex/runtime/active", s.authed(s.handleCodexRuntimeActive))
+	s.mux.HandleFunc("POST /api/codex/runtime/source", s.authed(s.handleCodexRuntimeSource))
 	// Deprecated 兼容别名：旧缓存前端与脚本仍可能调用 /api/claude/*，指向同一组 handler。
-	s.mux.HandleFunc("GET /api/claude/status", s.authed(s.handleClaudeStatus))
-	s.mux.HandleFunc("POST /api/claude/check", s.authed(s.handleClaudeCheck))
-	s.mux.HandleFunc("POST /api/claude/install", s.authed(s.handleClaudeInstall))
-	s.mux.HandleFunc("POST /api/claude/cancel", s.authed(s.handleClaudeCancel))
-	s.mux.HandleFunc("POST /api/claude/job/clear", s.authed(s.handleClaudeJobClear))
-	s.mux.HandleFunc("DELETE /api/claude/version", s.authed(s.handleClaudeDelete))
-	s.mux.HandleFunc("POST /api/claude/active", s.authed(s.handleClaudeActive))
-	s.mux.HandleFunc("POST /api/claude/source", s.authed(s.handleClaudeSource))
+	s.mux.HandleFunc("GET /api/claude/status", s.authed(s.handleCodexRuntimeStatus))
+	s.mux.HandleFunc("POST /api/claude/check", s.authed(s.handleCodexRuntimeCheck))
+	s.mux.HandleFunc("POST /api/claude/install", s.authed(s.handleCodexRuntimeInstall))
+	s.mux.HandleFunc("POST /api/claude/cancel", s.authed(s.handleCodexRuntimeCancel))
+	s.mux.HandleFunc("POST /api/claude/job/clear", s.authed(s.handleCodexRuntimeJobClear))
+	s.mux.HandleFunc("DELETE /api/claude/version", s.authed(s.handleCodexRuntimeDelete))
+	s.mux.HandleFunc("POST /api/claude/active", s.authed(s.handleCodexRuntimeActive))
+	s.mux.HandleFunc("POST /api/claude/source", s.authed(s.handleCodexRuntimeSource))
 	s.mux.HandleFunc("GET /ws", s.handleWS)
 	s.mux.HandleFunc("GET /ws/terminal", s.handleTerminalWS)
 	// 持久终端资源面：先创建/附着，关闭标签页显式 DELETE；终端进程不随 WS 断开结束。

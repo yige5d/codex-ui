@@ -10,10 +10,10 @@ import type { WireEvent } from "../transport/types";
 export const runtimeCounters: { openSeq: number; startingCount: number } = { openSeq: 0, startingCount: 0 };
 
 /** 新建 / 首屏 bootstrap / 安装轮询的在途 promise 与定时器句柄。 */
-export const runtimeBoxes: { createTask: Promise<SessionInfo | null> | null; bootstrapPromise: Promise<void> | null; claudePollTimer: number | null } = {
+export const runtimeBoxes: { createTask: Promise<SessionInfo | null> | null; bootstrapPromise: Promise<void> | null; codexRuntimePollTimer: number | null } = {
   createTask: null,
   bootstrapPromise: null,
-  claudePollTimer: null,
+  codexRuntimePollTimer: null,
 };
 
 /** toast 的序号与计时器句柄。 */

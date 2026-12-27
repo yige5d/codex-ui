@@ -188,7 +188,7 @@ func (s *Session) readLoop() {
 	// 无声无息地 close，前端只看到一条 closed，根本不知道发生了什么。
 	if err := sc.Err(); err != nil {
 		// 我们自己关掉的会话不算「读取中断」：Close 会先关掉管道，Scanner 拿到的是
-		// `file already closed`。空闲回收、用户点「结束进程」、切换 claude 版本都会
+		// `file already closed`。空闲回收、用户点「结束进程」、切换 Codex 运行时版本都会
 		// 走到这里——报出去只会在「连接已关闭」旁边多一条吓人的红字。
 		// 真正的故障（进程崩了、单行超限）此时 done 还没关，照常报。
 		select {

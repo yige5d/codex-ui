@@ -232,7 +232,7 @@ type Settings struct {
 	// 不注入」（空串，跟随 npm 自己的 .npmrc / 官方源）：普通 string 的零值把两者
 	// 混成一个，升级之后所有人都会发现自己的 .npmrc 被镜像盖掉了。
 	//
-	// 与「设置 → 部署」的下载源是两件事：那边决定 claude 二进制从哪下载，
+	// 与「设置 → 部署」的下载源是两件事：那边决定 Codex 运行时二进制从哪下载，
 	// 这里决定 claude 子进程里（bash 工具里的 npm / npx 拉 MCP 包之类）走哪个源。
 	NpmMirror *string `json:"npm_mirror,omitempty"`
 

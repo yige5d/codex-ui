@@ -20,7 +20,7 @@ const baseInfo = {
   base_url: "",
   socket: "/tmp/cc.sock",
   claude_bin: "",
-  claude_version: "",
+  codex_version: "",
   projects_root: "/tmp",
   data_dir: "/tmp/data",
   claude_home: "/tmp/data/claude",

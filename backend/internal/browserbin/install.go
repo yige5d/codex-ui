@@ -369,7 +369,7 @@ func killGroup(cmd *exec.Cmd) {
 
 // packageIntegrity 取 npm 包某个版本的 dist.integrity（`sha512-<base64>`）。
 //
-// 与 claudebin 同一条口径（见 claudebin/install.go）：**拿不到摘要就拒绝安装**。
+// 与 codexbin 同一条口径（见 codexbin/install.go）：**拿不到摘要就拒绝安装**。
 // 浏览器运行时不一样的地方是源头更多——除了官方 registry，还有三个国内镜像，
 // 它们都是第三方；解出来的包由 node 直接执行，没有校验就等于装上来路不明的代码。
 func (m *Manager) packageIntegrity(ctx context.Context, registry, pkg, version string) (string, error) {

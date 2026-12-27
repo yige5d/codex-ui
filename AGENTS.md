@@ -16,9 +16,9 @@
 - 坑库：[docs/pitfalls/](docs/pitfalls/) 与 [frontend/docs/pitfalls/](frontend/docs/pitfalls/)，
   索引见两份子目录规范的第 2 节；每一条都已在代码里修好——**别改回去**。改到哪个域先读哪份。
 
-部署约定：**只部署 `codexui` 本身**。`claude` 不随包分发、也不回退 PATH、也不接受环境变量覆盖：
+部署约定：**只部署 `codexui` 本身**。Codex 运行时不随包分发、也不回退 PATH、也不接受环境变量覆盖：
 只能由「设置 → 部署」从 npm 平台包按版本下载到
-`CODEXUI_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
+`CODEXUI_DATA_DIR/codex/versions/<版本>/bin/codex`，面板里切换生效版本。
 
 ---
 
@@ -99,8 +99,8 @@
     （前后端双拦截；删除托管 gh/glab 后开关自动回落关闭）。会话当前目录可能因
     `EnterWorktree`/`ExitWorktree` 改变，取「当前目录」
     用 `Session.CurrentCwd()`（或 `Manager.List()` 的 `info.Cwd`），不要拿启动时的 `sess.Cwd`。
-15. **claude 二进制只能来自托管版本**。不要加 PATH / 程序同目录 / 环境变量回退：
-    NAS 上经常同时存在几份 claude，"跑的是哪个版本"必须能在界面上看到、且只能由面板切换。
+15. **Codex 运行时二进制只能来自托管版本**。不要加 PATH / 程序同目录 / 环境变量回退：
+    NAS 上经常同时存在几份 Codex 运行时，"跑的是哪个版本"必须能在界面上看到、且只能由面板切换。
     `gh` / `glab` 同理只调 `clitool.Manager.InstalledPath()` 的托管二进制（不查 PATH），
     配置目录用 `CODEXUI_DATA_DIR/clitool/config/`（`GH_CONFIG_DIR` / `GLAB_CONFIG_DIR`）。
 16. **对话 id 必须稳定**。新建会话用 UUID 作为 `--session-id`，恢复用同一个 UUID `--resume`；
@@ -135,7 +135,7 @@
 | [fnos-acl.md](docs/pitfalls/fnos-acl.md) | 工作区 ACL · 从飞牛选择文件 · 已授权目录 |
 | [frontend-streaming.md](docs/pitfalls/frontend-streaming.md) | 前端流式渲染 / system 帧 / 用量 / 主题 / 代码块 / `/clear` 换 id |
 | [subagents.md](docs/pitfalls/subagents.md) | 子代理（Agent / Task 工具） |
-| [claudebin-skills-mcp.md](docs/pitfalls/claudebin-skills-mcp.md) | claude 版本管理 · 技能管理 · MCP 管理 |
+| [claudebin-skills-mcp.md](docs/pitfalls/claudebin-skills-mcp.md) | Codex 运行时版本管理 · 技能管理 · MCP 管理 |
 | [search-browser-oauth.md](docs/pitfalls/search-browser-oauth.md) | 内置搜索 · 网页直连抓取 · MCP 页头 · 远程 MCP OAuth 与官方连接器 |
 | [queue-interject.md](docs/pitfalls/queue-interject.md) | 插话 / 待发送队列 |
 | [access-auth.md](docs/pitfalls/access-auth.md) | 端口访问 / 密码摘要 / 登录会话 |

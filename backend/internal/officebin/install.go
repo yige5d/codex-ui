@@ -21,7 +21,7 @@ import (
 	"codexui/backend/internal/netproxy"
 )
 
-// SetProxySource 接上「当前代理」的取值函数（与 claudebin / browserbin 同一个理由：
+// SetProxySource 接上「当前代理」的取值函数（与 codexbin / browserbin 同一个理由：
 // 设置里配的代理不会自动进入 http.ProxyFromEnvironment，而 npm 走的是自己的环境变量）。
 func SetProxySource(fn func() string) { proxySource = fn }
 
@@ -269,7 +269,7 @@ func (m *Manager) install(ctx context.Context, job *installJob, kit, engine stri
 		return ErrUnsupported
 	}
 
-	// 先核对包里有没有完整性摘要。**这一条是硬要求**（与 claudebin / browserbin 同一条
+	// 先核对包里有没有完整性摘要。**这一条是硬要求**（与 codexbin / browserbin 同一条
 	// 口径）：拿不到 dist.integrity 就不装——三个国内源都是第三方镜像，装出来的
 	// 东西会被 node 直接 require。
 	versions := map[string]string{

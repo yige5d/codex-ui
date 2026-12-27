@@ -101,7 +101,7 @@ const (
 	PhaseCancelled   = "cancelled"
 )
 
-// 支持的 npm 源标识。与 claudebin 同一套名字与顺序（设置页共用一套文案），
+// 支持的 npm 源标识。与 codexbin 同一套名字与顺序（设置页共用一套文案），
 // 但不共享变量：浏览器运行时可以单独换源，两者一起漂移没有好处。
 const (
 	SourceNpmmirror = "npmmirror"
@@ -134,7 +134,7 @@ var (
 	ErrNoNode = errors.New("browserbin: 找不到 node 运行时")
 	// ErrBadSource 表示不认识的 npm 源。
 	ErrBadSource = errors.New("browserbin: 未知的下载源")
-	// ErrUnsigned 表示源没有提供包的完整性摘要。与 claudebin 同一条口径：
+	// ErrUnsigned 表示源没有提供包的完整性摘要。与 codexbin 同一条口径：
 	// 拿不到 dist.integrity 就不装——npm 包解出来要被 node 直接执行。
 	ErrUnsigned = errors.New("browserbin: npm 源没有提供 dist.integrity，拒绝安装未校验的包")
 )
@@ -256,7 +256,7 @@ type installJob struct {
 	cancel   func()
 }
 
-// SetProxySource 接上「当前代理」的取值函数（与 claudebin 同一个理由：
+// SetProxySource 接上「当前代理」的取值函数（与 codexbin 同一个理由：
 // 设置里配的代理不会自动进入 http.ProxyFromEnvironment）。
 func SetProxySource(fn func() string) { proxySource = fn }
 

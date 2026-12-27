@@ -103,7 +103,7 @@ func TestStartFreshRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-// 删除某个 claude 版本前，要能列出还跑在这个二进制上的会话，并把它们真正结束。
+// 删除某个 Codex 运行时版本前，要能列出还跑在这个二进制上的会话，并把它们真正结束。
 //
 // 用「复制一份 /bin/sh 到版本目录冒充 claude」的方式造两个不同 bin 的进程：
 // Proc.bin 就是 Spawn 时传的路径，这样才测得到按二进制路径筛选的逻辑。

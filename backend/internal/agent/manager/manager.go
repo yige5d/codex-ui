@@ -138,7 +138,7 @@ type Manager struct {
 	// spawning 是正在 spawn/握手、尚未登记进 sessions 的数量，用于上限判定。
 	spawning int
 
-	// capMu/caps 缓存「某个 claude 二进制是否认识某个参数」：面板能切换版本，
+	// capMu/caps 缓存「某个 CLI 二进制是否认识某个参数」：面板能切换 Codex 运行时版本，
 	// 给旧版本传未知参数会直接起不来，所以探测一次并缓存。
 	//
 	// capInflight 让同一个 (二进制, 参数) 的并发探测合并成一次：冷启动时一次点开
@@ -155,8 +155,7 @@ type Manager struct {
 	closeAllOnce sync.Once
 }
 
-// New 构造 Manager。resolve 提供当前要启动的 claude 路径（通常是
-// claudebin 的当前版本）；store 提供第三方端点/密钥/默认模型等运行期配置。
+// New 构造 Manager。resolve 提供当前要启动的 claude 路径（通常是托管 codex 路径 / codex-shim）；store 提供第三方端点/密钥/默认模型等运行期配置。
 //
 // 这里不再做「找不到 claude 就启动失败」：二进制改成运行期从界面安装，
 // 未安装时服务必须照常起来，否则用户没有入口去装。

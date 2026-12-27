@@ -10,14 +10,14 @@ import (
 	"testing"
 
 	"codexui/backend/internal/agent/manager"
-	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/codexbin"
 	"codexui/backend/internal/settings"
 )
 
-// fakeDeploy 实现 ClaudeDeployer：网关测试不碰网络、不碰真实版本目录。
+// fakeDeploy 实现 CodexRuntimeDeployer：网关测试不碰网络、不碰真实版本目录。
 type fakeDeploy struct {
-	status     claudebin.Status
-	check      claudebin.CheckResult
+	status     codexbin.Status
+	check      codexbin.CheckResult
 	checkErr   error
 	installErr error
 	activeErr  error
@@ -33,9 +33,9 @@ type fakeDeploy struct {
 	sources   []string
 }
 
-func (f *fakeDeploy) Status() claudebin.Status { return f.status }
+func (f *fakeDeploy) Status() codexbin.Status { return f.status }
 
-func (f *fakeDeploy) Check(context.Context) (claudebin.CheckResult, error) {
+func (f *fakeDeploy) Check(context.Context) (codexbin.CheckResult, error) {
 	return f.check, f.checkErr
 }
 
@@ -91,7 +91,7 @@ func (f *fakeDeploy) SetSource(source string) error {
 func withDeploy(t *testing.T, f *fakeDeploy) *Server {
 	t.Helper()
 	srv, _ := newTestServer(t, "secret")
-	srv.d.Claude = f
+	srv.d.CodexRuntime = f
 	return srv
 }
 
@@ -106,7 +106,7 @@ func authedRequest(method, path, body string) *http.Request {
 	return req
 }
 
-func TestClaudeRoutesRequireToken(t *testing.T) {
+func TestCodexRuntimeRoutesRequireToken(t *testing.T) {
 	srv := withDeploy(t, &fakeDeploy{})
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/codex/runtime/status"},
@@ -127,8 +127,8 @@ func TestClaudeRoutesRequireToken(t *testing.T) {
 }
 
 // Deprecated /api/claude/* 兼容别名仍指向同一组 handler（旧缓存前端/脚本）。
-func TestClaudeRoutesAliasStillWorks(t *testing.T) {
-	f := &fakeDeploy{status: claudebin.Status{Active: "2.1.325"}}
+func TestCodexRuntimeRoutesAliasStillWorks(t *testing.T) {
+	f := &fakeDeploy{status: codexbin.Status{Active: "2.1.325"}}
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
@@ -136,7 +136,7 @@ func TestClaudeRoutesAliasStillWorks(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("旧别名 GET /api/claude/status 应 200，实际 %d", rec.Code)
 	}
-	var got claudebin.Status
+	var got codexbin.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("解析: %v", err)
 	}
@@ -151,15 +151,15 @@ func TestClaudeRoutesAliasStillWorks(t *testing.T) {
 	}
 }
 
-func TestClaudeStatusShape(t *testing.T) {
-	srv := withDeploy(t, &fakeDeploy{status: claudebin.Status{
+func TestCodexRuntimeStatusShape(t *testing.T) {
+	srv := withDeploy(t, &fakeDeploy{status: codexbin.Status{
 		Platform: "linux-x64",
 		Dir:      "/data/claude/versions",
-		Installed: []claudebin.Version{
+		Installed: []codexbin.Version{
 			{Version: "2.1.325", Path: "/data/claude/versions/2.1.325/claude", Size: 365842960},
 		},
 		Active: "2.1.325",
-		Source: claudebin.SourceNpmmirror,
+		Source: codexbin.SourceNpmmirror,
 		Latest: "2.1.325",
 	}})
 	srv.d.Manager.(*fakeMgr).using = map[string][]string{"/data/claude/versions/2.1.325/claude": {"sess-1"}}
@@ -169,20 +169,20 @@ func TestClaudeStatusShape(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d, body=%s", rec.Code, rec.Body.String())
 	}
-	var got claudebin.Status
+	var got codexbin.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("解析: %v", err)
 	}
 	if got.Platform != "linux-x64" || got.Active != "2.1.325" || len(got.Installed) != 1 {
 		t.Fatalf("状态不符: %+v", got)
 	}
-	// in_use 由网关从 manager 现算：claudebin 不认识会话。
+	// in_use 由网关从 manager 现算：codexbin 不认识会话。
 	if got.Installed[0].InUse != 1 {
 		t.Fatalf("in_use 应为 1，实际 %d", got.Installed[0].InUse)
 	}
 }
 
-func TestClaudeInstallPassesVersionAndSource(t *testing.T) {
+func TestCodexRuntimeInstallPassesVersionAndSource(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 
@@ -196,8 +196,8 @@ func TestClaudeInstallPassesVersionAndSource(t *testing.T) {
 	}
 }
 
-func TestClaudeInstallConflictAndBadRequest(t *testing.T) {
-	f := &fakeDeploy{installErr: claudebin.ErrBusy}
+func TestCodexRuntimeInstallConflictAndBadRequest(t *testing.T) {
+	f := &fakeDeploy{installErr: codexbin.ErrBusy}
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
@@ -214,7 +214,7 @@ func TestClaudeInstallConflictAndBadRequest(t *testing.T) {
 	}
 }
 
-func TestClaudeCancel(t *testing.T) {
+func TestCodexRuntimeCancel(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 
@@ -228,7 +228,7 @@ func TestClaudeCancel(t *testing.T) {
 	}
 }
 
-func TestClaudeJobClear(t *testing.T) {
+func TestCodexRuntimeJobClear(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 
@@ -244,8 +244,8 @@ func TestClaudeJobClear(t *testing.T) {
 
 // 任务还在跑时不放开：那条进度是「取消安装」的载体，抹掉它等于让一次仍在进行的
 // 下载在界面上彻底消失。
-func TestClaudeJobClearRejectsRunning(t *testing.T) {
-	f := &fakeDeploy{clearErr: claudebin.ErrBusy}
+func TestCodexRuntimeJobClearRejectsRunning(t *testing.T) {
+	f := &fakeDeploy{clearErr: codexbin.ErrBusy}
 	srv := withDeploy(t, f)
 
 	rec := httptest.NewRecorder()
@@ -255,8 +255,8 @@ func TestClaudeJobClearRejectsRunning(t *testing.T) {
 	}
 }
 
-func TestClaudeDeleteVersion(t *testing.T) {
-	f := &fakeDeploy{status: claudebin.Status{Installed: []claudebin.Version{
+func TestCodexRuntimeDeleteVersion(t *testing.T) {
+	f := &fakeDeploy{status: codexbin.Status{Installed: []codexbin.Version{
 		{Version: "2.1.325", Path: "/data/versions/2.1.325/claude"},
 		{Version: "2.1.324", Path: "/data/versions/2.1.324/claude"},
 	}}}
@@ -274,8 +274,8 @@ func TestClaudeDeleteVersion(t *testing.T) {
 
 // 旧版本还有会话在跑时，删除要先把这些进程结束掉，再删二进制：
 // 只删目录会让进程继续跑一份已经不存在的文件。
-func TestClaudeDeleteVersionStopsSessionsFirst(t *testing.T) {
-	f := &fakeDeploy{status: claudebin.Status{Installed: []claudebin.Version{
+func TestCodexRuntimeDeleteVersionStopsSessionsFirst(t *testing.T) {
+	f := &fakeDeploy{status: codexbin.Status{Installed: []codexbin.Version{
 		{Version: "2.1.324", Path: "/data/versions/2.1.324/claude"},
 	}}}
 	srv := withDeploy(t, f)
@@ -301,9 +301,9 @@ func TestClaudeDeleteVersionStopsSessionsFirst(t *testing.T) {
 }
 
 // 生效版本不能删。这一步要挡在结束进程之前：注定失败的删除不该打断对话。
-func TestClaudeDeleteActiveDoesNotStopSessions(t *testing.T) {
-	f := &fakeDeploy{status: claudebin.Status{
-		Installed: []claudebin.Version{{Version: "2.1.324", Path: "/data/versions/2.1.324/claude"}},
+func TestCodexRuntimeDeleteActiveDoesNotStopSessions(t *testing.T) {
+	f := &fakeDeploy{status: codexbin.Status{
+		Installed: []codexbin.Version{{Version: "2.1.324", Path: "/data/versions/2.1.324/claude"}},
 		Active:    "2.1.324",
 	}}
 	srv := withDeploy(t, f)
@@ -320,10 +320,10 @@ func TestClaudeDeleteActiveDoesNotStopSessions(t *testing.T) {
 	}
 }
 
-func TestClaudeDeleteVersionActiveOrMissing(t *testing.T) {
+func TestCodexRuntimeDeleteVersionActiveOrMissing(t *testing.T) {
 	f := &fakeDeploy{
-		status: claudebin.Status{
-			Installed: []claudebin.Version{{Version: "2.1.325", Path: "/data/versions/2.1.325/claude"}},
+		status: codexbin.Status{
+			Installed: []codexbin.Version{{Version: "2.1.325", Path: "/data/versions/2.1.325/claude"}},
 			Active:    "2.1.325",
 		},
 	}
@@ -342,7 +342,7 @@ func TestClaudeDeleteVersionActiveOrMissing(t *testing.T) {
 	}
 }
 
-func TestClaudeActivateAndSource(t *testing.T) {
+func TestCodexRuntimeActivateAndSource(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 
@@ -359,7 +359,7 @@ func TestClaudeActivateAndSource(t *testing.T) {
 	}
 }
 
-func TestClaudeDeployDisabledReturns503(t *testing.T) {
+func TestCodexRuntimeDeployDisabledReturns503(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/codex/runtime/status", ""))
@@ -368,7 +368,7 @@ func TestClaudeDeployDisabledReturns503(t *testing.T) {
 	}
 }
 
-func TestInfoOmitsClaudeFieldsWhenDeployDisabled(t *testing.T) {
+func TestInfoOmitsCodexRuntimeFieldsWhenDeployDisabled(t *testing.T) {
 	srv, _ := newTestServer(t, "secret")
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, authedRequest(http.MethodGet, "/api/info", ""))
@@ -377,14 +377,16 @@ func TestInfoOmitsClaudeFieldsWhenDeployDisabled(t *testing.T) {
 		t.Fatalf("解析: %v", err)
 	}
 	// 没有托管安装能力时不能给 false：前端会据此弹一个装不了东西的安装提示。
-	if _, ok := body["claude_installed"]; ok {
-		t.Fatalf("未装配部署管理时不应带 claude_installed: %v", body["claude_installed"])
+	for _, key := range []string{"codex_installed", "claude_installed", "codex_active", "claude_active"} {
+		if _, ok := body[key]; ok {
+			t.Fatalf("未装配部署管理时不应带 %s: %v", key, body[key])
+		}
 	}
 }
 
-func TestInfoReportsInstalledClaude(t *testing.T) {
-	srv := withDeploy(t, &fakeDeploy{status: claudebin.Status{
-		Installed: []claudebin.Version{{Version: "2.1.325"}},
+func TestInfoReportsInstalledCodexRuntime(t *testing.T) {
+	srv := withDeploy(t, &fakeDeploy{status: codexbin.Status{
+		Installed: []codexbin.Version{{Version: "2.1.325"}},
 		Active:    "2.1.325",
 	}})
 	rec := httptest.NewRecorder()
@@ -393,15 +395,22 @@ func TestInfoReportsInstalledClaude(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("解析: %v", err)
 	}
-	if body["claude_installed"] != true || body["claude_active"] != "2.1.325" {
-		t.Fatalf("info 未带上安装状态: %v / %v", body["claude_installed"], body["claude_active"])
+	for _, key := range []string{"codex_installed", "claude_installed"} {
+		if body[key] != true {
+			t.Fatalf("%s = %v, want true", key, body[key])
+		}
+	}
+	for _, key := range []string{"codex_active", "claude_active"} {
+		if body[key] != "2.1.325" {
+			t.Fatalf("%s = %v, want 2.1.325", key, body[key])
+		}
 	}
 }
 
 // 切换 Codex 版本时主进程托管的共享 app-server 必须跟着重启：否则版本面板显示
 // 新版本，共享通道上跑的还是旧版本进程。
-func TestClaudeActivateRestartsCodexAppServer(t *testing.T) {
-	f := &fakeDeploy{status: claudebin.Status{Active: "2.1.325"}}
+func TestCodexRuntimeActivateRestartsCodexAppServer(t *testing.T) {
+	f := &fakeDeploy{status: codexbin.Status{Active: "2.1.325"}}
 	srv := withDeploy(t, f)
 	var calls int
 	var gotCtx context.Context
@@ -430,7 +439,7 @@ func TestClaudeActivateRestartsCodexAppServer(t *testing.T) {
 	}
 }
 
-func TestClaudeActivateRestartCodexAppServerErrorIs500(t *testing.T) {
+func TestCodexRuntimeActivateRestartCodexAppServerErrorIs500(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 	mgr := srv.d.Manager.(*fakeMgr)
@@ -453,7 +462,7 @@ func TestClaudeActivateRestartCodexAppServerErrorIs500(t *testing.T) {
 	}
 }
 
-func TestClaudeActivateSharedModeRestartsSessions(t *testing.T) {
+func TestCodexRuntimeActivateSharedModeRestartsSessions(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 	mgr := srv.d.Manager.(*fakeMgr)
@@ -484,7 +493,7 @@ func TestClaudeActivateSharedModeRestartsSessions(t *testing.T) {
 	}
 }
 
-func TestClaudeActivatePerSessionModeKeepsSessions(t *testing.T) {
+func TestCodexRuntimeActivatePerSessionModeKeepsSessions(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 	mgr := srv.d.Manager.(*fakeMgr)

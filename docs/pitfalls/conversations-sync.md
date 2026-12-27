@@ -24,7 +24,7 @@
 - **进程结束必须无条件推，不能只靠 `pendingTurns` 那层节流**：`closed` 事件由
   `h.Broadcast(sid, …)` 只发给订阅了**该会话 topic** 的连接，别的设备没打开这条对话
   就永远收不到，侧栏那一行会一直显示「活跃」。触发它的路径全都低频（用户点停止、
-  空闲回收 `manager.reapIdle` 默认 10 分钟、删除 claude 版本时的 `CloseSessionsUsing`、
+  空闲回收 `manager.reapIdle` 默认 10 分钟、删除 Codex 运行时版本时的 `CloseSessionsUsing`、
   归档/删除对话），不像 prompt 那样每条都来。`NoteSessionClosed` 的写法是
   「`finishPendingTurn` 推过就不再推」，两种情况都只发一条。
 - **不要按 prompt 推整份列表刷新**：每条消息只推进 `last_message_at`，为它让**每个
@@ -188,7 +188,7 @@
   所以 `loadSettings` 只认最后一次，**保存成功时也要 `settingsSeq += 1`**
   （`saveSettings` 与 `applyRestartAll` 两处）。
 - **WS 重连后补拉一次**：断线期间别的设备改的设置不会有推送补上（同
-  `claude.update` / `refreshConversations` 那两条）。
+  `codex.runtime.update` / `refreshConversations` 那两条）。
 - **别在页面挂载时拉**：模型页挂载时拉一次只能修一个页面，而且会和本地未保存草稿
   打架（`ModelsSettings` 的 `dirty` 已经挡了 store 变化，但「一进页面就换掉表单」
   本身就不对）。同步走系统通道，与打开了哪一页无关。

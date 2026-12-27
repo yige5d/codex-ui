@@ -410,7 +410,7 @@ func (s *Server) handleApplyProxy(w http.ResponseWriter, r *http.Request) {
 
 // restartAllSessions 把所有存活会话按**原对话 id** 重起一遍，返回失败原因。
 //
-// 触发它的都是「进程启动参数改了」这一类：代理、命令沙箱、claude 版本。
+// 触发它的都是「进程启动参数改了」这一类：代理、命令沙箱、Codex 运行时版本。
 // 三条口径必须一起守住（与 4.4 的三段防线同源）：
 //   - **不能换掉对话 id**（约定 16）：前端 activeId、草稿、待发送队列、
 //     conversations.json 都按它匹配；

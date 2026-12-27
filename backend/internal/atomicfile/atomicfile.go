@@ -2,7 +2,7 @@
 //
 // 为什么要独立成包：这个项目里有十来份配置/状态文件（settings.json、
 // workspaces.json、conversations.json、schedules.json、.claude.json、.mcp.json、
-// 技能 SKILL.md、claudebin 的 state.json…），每一份原来都各自手写了一遍
+// 技能 SKILL.md、codexbin 的 state.json…），每一份原来都各自手写了一遍
 // tmp+rename。问题是**每一份的细节都不一样**，而且差异没有注释，读代码的人
 // 判断不出那是刻意的取舍还是漏了：
 //

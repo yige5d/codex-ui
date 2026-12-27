@@ -9,7 +9,7 @@ import { warmUpHighlighting } from "./lib/highlight";
 import { checkAttachmentUsage } from "./lib/attachmentUsage";
 import { Sidebar } from "./components/layout/Sidebar";
 import { ChatPane } from "./components/chat/ChatPane";
-import { ClaudeInstallPrompt } from "./components/layout/ClaudeInstallPrompt";
+import { CodexInstallPrompt } from "./components/layout/CodexInstallPrompt";
 import { TurnResumeCard } from "./components/layout/TurnResumeCard";
 import { ShortcutsDialog } from "./components/layout/ShortcutsDialog";
 import { TokenGate } from "./components/layout/TokenGate";
@@ -213,7 +213,7 @@ function AppShell() {
     let cancelled = false;
     void checkAttachmentUsage(locale).then((text) => {
       if (cancelled || !text) return;
-      // `aboveModal`：首屏可能正开着「claude 未安装」之类的弹窗，而默认 toast 压在
+      // `aboveModal`：首屏可能正开着「Codex 未安装」之类的弹窗，而默认 toast 压在
       // 模态之下（`z-46` < `z-50`），那样这条提醒用户根本看不见。
       showToast(text, { aboveModal: true });
     });
@@ -494,8 +494,8 @@ function AppShell() {
         {workspaceMounted && <WorkspaceDialog open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} />}
       </Suspense>
       {/* 一个版本都没装：后端能起来，但开不了会话，首屏直接把人送到部署页 */}
-      <ClaudeInstallPrompt
-        open={Boolean(info && info.claude_installed === false) && !installPromptDismissed}
+      <CodexInstallPrompt
+        open={Boolean(info && info.codex_installed === false) && !installPromptDismissed}
         onClose={() => setInstallPromptDismissed(true)}
         onGoDeploy={() => {
           setInstallPromptDismissed(true);

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/codexbin"
 )
 
 // recClient 记录推给它的事件；hub.Broadcast 在调用方 goroutine 上同步调用，
@@ -50,8 +50,8 @@ func countKind(events []WireEvent, kind string) int {
 	return n
 }
 
-func TestBroadcastClaudeUpdatePushesOncePerVersion(t *testing.T) {
-	srv := withDeploy(t, &fakeDeploy{status: claudebin.Status{
+func TestBroadcastCodexRuntimeUpdatePushesOncePerVersion(t *testing.T) {
+	srv := withDeploy(t, &fakeDeploy{status: codexbin.Status{
 		Active:          "2.1.325",
 		Latest:          "2.1.326",
 		UpdateAvailable: true,
@@ -59,15 +59,15 @@ func TestBroadcastClaudeUpdatePushesOncePerVersion(t *testing.T) {
 	rec := &recClient{}
 	srv.d.Hub.Subscribe(systemTopic, rec)
 
-	srv.BroadcastClaudeUpdate()
-	srv.BroadcastClaudeUpdate() // 同一个最新版本只推一次
+	srv.BroadcastCodexRuntimeUpdate()
+	srv.BroadcastCodexRuntimeUpdate() // 同一个最新版本只推一次
 
 	events := rec.take()
-	if len(events) != 1 {
-		t.Fatalf("推送次数 = %d, want 1（同一最新版本只推一次）", len(events))
+	if len(events) != 2 {
+		t.Fatalf("推送次数 = %d, want 2（同一最新版本只推一次，canonical + legacy 双发）", len(events))
 	}
-	if events[0].Kind != "claude.update" {
-		t.Fatalf("事件 kind = %q, want claude.update", events[0].Kind)
+	if events[0].Kind != "codex.runtime.update" || events[1].Kind != "claude.update" {
+		t.Fatalf("事件 kind = %q / %q, want codex.runtime.update + claude.update", events[0].Kind, events[1].Kind)
 	}
 	var payload map[string]string
 	if err := json.Unmarshal(events[0].Data, &payload); err != nil {
@@ -76,36 +76,39 @@ func TestBroadcastClaudeUpdatePushesOncePerVersion(t *testing.T) {
 	if payload["latest"] != "2.1.326" || payload["active"] != "2.1.325" {
 		t.Fatalf("载荷 = %v, want latest 2.1.326 / active 2.1.325", payload)
 	}
+	if string(events[0].Data) != string(events[1].Data) {
+		t.Fatalf("canonical 与 legacy 载荷应一致: %s vs %s", events[0].Data, events[1].Data)
+	}
 }
 
-func TestBroadcastClaudeUpdateSkipsWhenCurrent(t *testing.T) {
-	upgradable := claudebin.Status{Active: "2.1.325", Latest: "2.1.326", UpdateAvailable: true}
+func TestBroadcastCodexRuntimeUpdateSkipsWhenCurrent(t *testing.T) {
+	upgradable := codexbin.Status{Active: "2.1.325", Latest: "2.1.326", UpdateAvailable: true}
 	f := &fakeDeploy{status: upgradable}
 	srv := withDeploy(t, f)
 	rec := &recClient{}
 	srv.d.Hub.Subscribe(systemTopic, rec)
 
-	srv.BroadcastClaudeUpdate()
-	if n := len(rec.take()); n != 1 {
-		t.Fatalf("首次推送 = %d 次, want 1", n)
+	srv.BroadcastCodexRuntimeUpdate()
+	if n := len(rec.take()); n != 2 {
+		t.Fatalf("首次推送 = %d 条, want 2（canonical + legacy）", n)
 	}
 
 	// 用户装上之后不再有更新：这一轮不推，但要清掉去重标记，
 	// 否则同一个版本号以后再出现（回滚到旧版本）就永远推不出去。
-	f.status = claudebin.Status{Active: "2.1.326", Latest: "2.1.326"}
-	srv.BroadcastClaudeUpdate()
+	f.status = codexbin.Status{Active: "2.1.326", Latest: "2.1.326"}
+	srv.BroadcastCodexRuntimeUpdate()
 	if n := len(rec.take()); n != 0 {
-		t.Fatalf("已是最新时推送 = %d 次, want 0", n)
+		t.Fatalf("已是最新时推送 = %d 条, want 0", n)
 	}
 
 	f.status = upgradable
-	srv.BroadcastClaudeUpdate()
-	if n := len(rec.take()); n != 1 {
-		t.Fatalf("回滚后同版本号的推送 = %d 次, want 1（去重标记没清掉）", n)
+	srv.BroadcastCodexRuntimeUpdate()
+	if n := len(rec.take()); n != 2 {
+		t.Fatalf("回滚后同版本号的推送 = %d 条, want 2（去重标记没清掉）", n)
 	}
 }
 
-func TestBroadcastClaudeUpdateWithoutDeployer(t *testing.T) {
-	srv, _ := newTestServer(t, "secret") // Deps.Claude 为 nil
-	srv.BroadcastClaudeUpdate()          // 不能 panic
+func TestBroadcastCodexRuntimeUpdateWithoutDeployer(t *testing.T) {
+	srv, _ := newTestServer(t, "secret") // Deps.CodexRuntime 为 nil
+	srv.BroadcastCodexRuntimeUpdate()    // 不能 panic
 }

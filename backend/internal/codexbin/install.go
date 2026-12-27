@@ -19,8 +19,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"codexui/backend/internal/claudebin"
 )
 
 const maxFileBytes = 1 << 30 // 1 GiB
@@ -76,7 +74,7 @@ func (m *Manager) install(ctx context.Context, version, source string) error {
 	if err := os.Chmod(bin, 0o755); err != nil {
 		return fmt.Errorf("codexbin: 设置可执行位: %w", err)
 	}
-	m.setPhase(claudebin.PhaseVerifying)
+	m.setPhase(PhaseVerifying)
 	if err := verifyBinary(ctx, bin, version); err != nil {
 		return err
 	}
@@ -257,7 +255,7 @@ func (m *Manager) downloadAndExtract(ctx context.Context, man manifest, dst stri
 		if hdr.Size <= 0 || hdr.Size > maxFileBytes {
 			return fmt.Errorf("codexbin: 包内文件 %s 大小异常（%d 字节）", rel, hdr.Size)
 		}
-		m.setPhase(claudebin.PhaseExtracting)
+		m.setPhase(PhaseExtracting)
 		out := filepath.Join(dst, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return fmt.Errorf("codexbin: 创建目录: %w", err)

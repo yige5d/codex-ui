@@ -51,7 +51,7 @@
   **升级到 1.66.1 之后这条结论没变**：它对应的 Firefox 是 162.0（build 1589），
   一样链系统 libnss3（未实测）；Chromium 161 的无头内核升级后需装完自检验证。
 - **运行时由本应用托管下载**，装到 `CODEXUI_BROWSER_DIR`（默认 `<数据目录>/browser`），
-  不进系统、不依赖用户的 npm：npm 包走 claudebin 同一套源（npmmirror/tencent/huawei/official），
+  不进系统、不依赖用户的 npm：npm 包走 codexbin 同一套源（npmmirror/tencent/huawei/official），
   内核由 playwright 自己的 CLI 下载，`PLAYWRIGHT_DOWNLOAD_HOST` 在 npmmirror 源下指到
   `https://cdn.npmmirror.com/binaries/playwright`（官方 CDN 在国内常常很慢）。
 - **浏览器的 HOME 与 TMPDIR 必须换到运行时目录**（`browserbin.browserEnv`）：内核会在
@@ -105,7 +105,7 @@
   （`runner.mjs` 的 `absoluteURL` / `fileURL`）。任意 `file://` 等于给注入一条
   「打开 /etc 里的东西再把内容读回对话」的路。
 - **包必须有完整性校验**：npm 包的 `dist.integrity`（sha512）取自同源元数据，下载时逐字节
-  校验，缺失或不符合直接失败（与 claudebin 同一条口径）。三个国内源都是第三方镜像，
+  校验，缺失或不符合直接失败（与 codexbin 同一条口径）。三个国内源都是第三方镜像，
   「能下载」不等于「可信」；没有校验就等于让 node 执行来路不明的代码。
 - **注册形态**：`mcpServers["codexui-browser"] = {command: <本二进制绝对路径>, args: ["mcp-browser"],
   env: {CODEXUI_DATA_DIR, CODEXUI_BROWSER_DIR}}`，`alwaysLoad: true`。`EnsureBrowserMCP` 幂等

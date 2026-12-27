@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/codexbin"
 )
 
 type fakeChecker struct {
@@ -18,11 +18,11 @@ type fakeChecker struct {
 	err   error
 }
 
-func (f *fakeChecker) Check(context.Context) (claudebin.CheckResult, error) {
+func (f *fakeChecker) Check(context.Context) (codexbin.CheckResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	return claudebin.CheckResult{Latest: "2.1.326"}, f.err
+	return codexbin.CheckResult{Latest: "2.1.326"}, f.err
 }
 
 func (f *fakeChecker) count() int {
@@ -36,7 +36,7 @@ type fakeNotifier struct {
 	calls int
 }
 
-func (f *fakeNotifier) BroadcastClaudeUpdate() {
+func (f *fakeNotifier) BroadcastCodexRuntimeUpdate() {
 	f.mu.Lock()
 	f.calls++
 	f.mu.Unlock()
@@ -70,7 +70,7 @@ func TestUpdateWatchChecksOnStartAndOnEveryTick(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	startClaudeUpdateWatch(ctx, check, notify, 10*time.Millisecond, discardLogger())
+	startCodexRuntimeUpdateWatch(ctx, check, notify, 10*time.Millisecond, discardLogger())
 
 	// 先看启动那次：不该等到第一个 tick 才有结果。
 	waitCond(t, "启动即检查一次", func() bool { return check.count() >= 1 })
@@ -85,7 +85,7 @@ func TestUpdateWatchKeepsRunningOnError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	startClaudeUpdateWatch(ctx, check, notify, 10*time.Millisecond, discardLogger())
+	startCodexRuntimeUpdateWatch(ctx, check, notify, 10*time.Millisecond, discardLogger())
 
 	waitCond(t, "失败后继续下一轮", func() bool { return check.count() >= 3 })
 	if n := notify.count(); n != 0 {
@@ -97,7 +97,7 @@ func TestUpdateWatchKeepsRunningOnError(t *testing.T) {
 func TestUpdateWatchStopsOnContextCancel(t *testing.T) {
 	check := &fakeChecker{}
 	ctx, cancel := context.WithCancel(context.Background())
-	startClaudeUpdateWatch(ctx, check, &fakeNotifier{}, 5*time.Millisecond, discardLogger())
+	startCodexRuntimeUpdateWatch(ctx, check, &fakeNotifier{}, 5*time.Millisecond, discardLogger())
 
 	waitCond(t, "启动即检查", func() bool { return check.count() >= 1 })
 	cancel()

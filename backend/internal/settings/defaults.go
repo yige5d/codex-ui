@@ -160,10 +160,10 @@ func ValidCleanupPeriodDays(d int) bool {
 
 // npm 镜像源：注入 claude 子进程的 `npm_config_registry`。
 //
-// 与「设置 → 部署」的下载源是**两件事**：那边决定 claude 二进制从哪个 npm 镜像取，
+// 与「设置 → 部署」的下载源是**两件事**：那边决定 Codex 运行时二进制从哪个 npm 镜像取，
 // 这里决定 claude 子进程里 npm / npx 的默认源（bash 工具里装包、MCP 服务器用
 // `npx -y …` 拉起时都会用到）。后端因此只存**地址**、也只认一个默认值：
-// claudebin 与 browserbin 已经各自维护了一份「标识 → 地址」的表，再抄第三份过来
+// codexbin 与 browserbin 已经各自维护了一份「标识 → 地址」的表，再抄第三份过来
 // 只会三处慢慢漂移；下拉里的其它预置项归前端（`lib/npmMirror.ts`），
 // 后端对任何合法 http(s) 地址一视同仁——用户也可以填自建私有 registry。
 const (

@@ -1,46 +1,50 @@
-# claude 版本 / 技能 / MCP 管理
+# Codex 部署运行时 / 技能 / MCP 管理
 
 > 从根 AGENTS.md「踩过的坑」拆出。这里的每一条都已在代码里修好——**别改回去**。
+> 文件名沿用历史名称（这也包含技能与 MCP 管理）。
 
-## claude 版本管理（`internal/claudebin`）
+## Codex 运行时版本管理（`internal/codexbin`）
 
-- **数据源是 npm 平台包**，不是 `downloads.claude.ai/claude.zst`：平台包
-  `@anthropic-ai/claude-code-<platform>` 与官方二进制逐字节相同，且国内镜像实测
-  ~11 MB/s（官方 CDN 只有 IPv6 通）。可选 npmmirror / 腾讯云 / 华为云 / 官方；
-  x64 与 arm64（含 musl）都按 `platformFor` 映射到对应包。Go 标准库能解 gzip+tar，不用引 zstd。
+- **数据源是 npm 平台包**：`@openai/codex` 的平台包版本带运行时后缀（例如
+  `0.180.0-linux-x64`），按本机 `platform` 选择；可选 npmmirror / 腾讯云 / 华为云 / 官方。
+  Go 标准库能解 gzip+tar，不用引外部工具。
 - **镜像可能返回相对 tarball 地址**（华为云是 `/@scope/pkg/-/pkg.tgz`）：按当前源的
-  路径前缀补成绝对 URL，否则请求会报 unsupported protocol scheme 或丢掉 `/repository/npm`。
+  路径前缀补成绝对 URL，并要求 tarball 主机与下载源一致，否则请求会报 unsupported
+  protocol scheme、丢掉 `/repository/npm` 或落到未知主机。
 - **必须按 `dist.integrity` 校验 sha512 再落盘**：镜像被换包时要直接失败，不能装上来路不明的二进制。
-- **装完先跑一次 `--version`**：musl/glibc 选错包、文件被截断都在这里暴露，而不是等到会话起不来。
-- **解包与下载同一遍流式完成**：先存 tgz 再解开会在 NAS 上多占 170 MB。
+- **装完先跑一次 `--version`**：平台选错包、文件被截断都在这里暴露，而不是等到会话起不来。
+- **解包与下载同一遍流式完成**：只取 `package/vendor/<target>/` 下的运行时文件（`bin/codex`、
+  `codex-path/rg`、`codex-resources/...`），先存 tgz 再解开会在 NAS 上多占磁盘。
 - **已生效版本不被静默顶掉**：装旧版本用于回滚对比是常见操作，只有原本没有生效版本时才自动启用。
 - **删除版本：先结束进程，再删二进制**。生效版本仍然直接 409（它可能是下一次新建会话要用的
   二进制，这一步挡在结束会话之前——注定失败的删除不该打断对话）；非生效版本即使还有会话在跑
   也允许删，由 `Manager.CloseSessionsUsing` 把这些会话结束掉（`Close` 会等进程真正退出），
   之后才 `os.RemoveAll` 版本目录。**不要改回「有会话在用就 409」**：那等于让用户先去别处找
   那几个对话一个一个关掉；也不要只删目录不结束进程——进程会把一份已删掉的二进制继续跑在内存里，
-  事后说不清它在跑哪个版本。`claudebin.Version.InUse`（`in_use`）由网关装配（`gateway.claudeStatus`
-  现问 manager），claudebin 本身不认识会话；前端据此在删除确认框里说清会打断几个对话。
+  事后说不清它在跑哪个版本。`codexbin.Version.InUse`（`in_use`）由网关装配（`gateway.codexRuntimeStatus`
+  现问 manager），codexbin 本身不认识会话；前端据此在删除确认框里说清会打断几个对话。
 - **切换只影响之后新建的会话**：`manager.resolve` 每次建会话重新解析路径，已在跑的进程不重启。
-- **安装记录可以清，但只在终态**（`Manager.ClearJob` / `POST /api/claude/job/clear`）：装完之后
-  job 会一直挂在 `Status().Job` 上，那是「上一次安装怎么了」的一行状态，不给清除入口就是一块
-  永远擦不掉的残影。进行中必须拒绝（`ErrBusy` → 409）：那条进度是「取消安装」的承载体，
+- **安装记录可以清，但只在终态**（`Manager.ClearJob` / `POST /api/codex/runtime/job/clear`）：
+  装完之后 job 会一直挂在 `Status().Job` 上，那是「上一次安装怎么了」的一行状态，不给清除入口
+  就是一块永远擦不掉的残影。进行中必须拒绝（`ErrBusy` → 409）：那条进度是「取消安装」的承载体，
   抹掉它等于让一次仍在后台跑的下载在界面上彻底消失。**清除不碰磁盘**——装好的版本目录归
   `Delete`，任务记录只是给人看的一行字，所以前端不给二次确认。
-- **未安装时服务必须能起来**：否则用户没有入口去装。`manager.New` 不再因找不到 claude 失败，
+- **未安装时服务必须能起来**：否则用户没有入口去装。`manager.New` 不再因找不到 Codex 失败，
   建会话时才返回「请去设置 → 部署安装」。
-- **`/api/info` 只在装配了部署管理时才带 `claude_installed`**：前端据此区分"确实没装"与
-  "这套部署不走托管安装"，否则会弹一个装不了东西的提示。
-- **后台每小时查一次新版本**：`cmd/codexui` 的 `startClaudeUpdateWatch` 在启动时查一次、
-  之后每小时一次，走的是面板里选中的下载源（`claudebin.Check` 内部按 source 取 registry），
+- **`/api/info` 只在装配了部署管理时才带 `codex_installed`**（同时保留旧键
+  `claude_installed`）：前端据此区分"确实没装"与"这套部署不走托管安装"，否则会弹一个装不了
+  东西的提示。
+- **后台每小时查一次新版本**：`cmd/codexui` 的 `startCodexRuntimeUpdateWatch` 在启动时查一次、
+  之后每小时一次，走的是面板里选中的下载源（`codexbin.Check` 内部按 source 取 registry），
   与手动点「检查更新」等价。失败只记日志、不推送——NAS 上内网/离线是常态。
   **定时策略在装配层，不要在 gateway 里再塞一个 ticker**：gateway 只提供
-  `BroadcastClaudeUpdate()` 这个 WS 推送出口。
+  `BroadcastCodexRuntimeUpdate()` 这个 WS 推送出口。
 - **更新提示走 `/ws` 的「系统通道」**（不带 `?id`）：与会话连接分开，因为会话连接随对话开关
   （关对话、换工作区、删对话都会断），而「有新版本」跟对话无关，没有打开任何对话时也要收到。
   共用 `/ws` 而不是加一条 SSE：鉴权（`?token=`）、心跳、重连都已实现，且经过前置网关注入
-  的验证。推送只带 `{active, latest}`（`claude.update`），前端收到后照旧拉
-  `/api/claude/status`——状态里还有已安装列表与安装进度，别在前端再解析一份。
+  的验证。推送只带 `{active, latest}`（规范事件 `codex.runtime.update`，同时为旧客户端双发
+  兼容事件 `claude.update`），前端收到后照旧拉 `/api/codex/runtime/status`（旧
+  `/api/claude/*` 路径作为兼容别名保留）——状态里还有已安装列表与安装进度，别在前端再解析一份。
   **系统通道的重连不设次数上限**（`SYSTEM_RETRY`，退避放到 10 秒一次）：它跟对话无关，
   长期离线（NAS 关机、手机飞行模式）之后必须自己接上，否则更新提示与别的设备新建的对话
   永远收不到。**会话通道现在也是无限的**（`SESSION_RETRY`，同样的 10 秒上限）——曾经是

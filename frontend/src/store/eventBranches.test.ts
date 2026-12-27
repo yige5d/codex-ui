@@ -9,7 +9,7 @@
 //   - `git.changed`     零覆盖（`gitWatch.test` 只测了 `notifyGitChanged` 本身，
 //                       没走 `applyEvent`）。空 cwd 那条「不知道是哪个仓库，全都刷新一遍」
 //                       是旧后端 / 重连补刷的唯一入口。
-//   - `conversations.changed` / `claude.update`  零覆盖。两者都是「收到信号就去拉」，
+//   - `conversations.changed` / `codex.runtime.update`  零覆盖。两者都是「收到信号就去拉」，
 //                       失效症状是侧栏 / 部署页停在旧状态，且**永远不会自己好**。
 //   - `error`           零覆盖。它把后端报错追加成一条消息气泡。
 //   - `default`         零覆盖。占位分支存在的意义就是「未知 kind 必须什么都不写」
@@ -52,7 +52,7 @@ function reset() {
     perms: {},
     liveTasks: {},
     info: null,
-    claude: null,
+    codexRuntime: null,
     error: null,
   });
 }
@@ -129,7 +129,7 @@ describe("git.changed", () => {
   });
 });
 
-describe("收到信号就去拉（conversations.changed / claude.update）", () => {
+describe("收到信号就去拉（conversations.changed / codex.runtime.update）", () => {
   beforeEach(reset);
 
   // 定时任务可能在没人看屏幕时新建对话。不接这条推送，侧栏会停在旧列表上，
@@ -141,8 +141,8 @@ describe("收到信号就去拉（conversations.changed / claude.update）", () 
 
   // 后端每小时查一次新版本，有更新就通过系统通道推过来。不接的话部署页与侧栏那颗
   // 「有更新」标记永远不出现（要等用户自己打开部署页才会拉一次）。
-  it("claude.update 拉一次部署状态", async () => {
-    useAppStore.getState().applyEvent("", { kind: "claude.update", data: { latest: "2.1.326" } });
+  it("codex.runtime.update 拉一次部署状态", async () => {
+    useAppStore.getState().applyEvent("", { kind: "codex.runtime.update", data: { latest: "2.1.326" } });
     await vi.waitFor(() => expect(calls.some((p) => p.startsWith("/api/codex/runtime/status"))).toBe(true));
   });
 

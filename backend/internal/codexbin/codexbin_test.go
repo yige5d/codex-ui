@@ -17,8 +17,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"codexui/backend/internal/claudebin"
 )
 
 func TestCompareAndValidVersion(t *testing.T) {
@@ -156,7 +154,7 @@ func TestInstallFromFakeRegistry(t *testing.T) {
 	for {
 		st := m.Status()
 		if st.Job != nil && isFinal(st.Job.Phase) {
-			if st.Job.Phase != claudebin.PhaseDone {
+			if st.Job.Phase != PhaseDone {
 				t.Fatalf("安装失败: phase=%s error=%s", st.Job.Phase, st.Job.Error)
 			}
 			break
@@ -180,10 +178,10 @@ func TestInstallFromFakeRegistry(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, version, "codex-resources", "a")); err != nil {
 		t.Fatalf("平台包内其它资源也应解出: %v", err)
 	}
-	if err := m.StartInstall(version, SourceOfficial); err != claudebin.ErrInstalled {
+	if err := m.StartInstall(version, SourceOfficial); err != ErrInstalled {
 		t.Fatalf("重复安装应返回 ErrInstalled，实际 %v", err)
 	}
-	if err := m.Delete(version); err != claudebin.ErrActive {
+	if err := m.Delete(version); err != ErrActive {
 		t.Fatalf("删除生效版本应返回 ErrActive，实际 %v", err)
 	}
 }
@@ -228,7 +226,7 @@ func TestInstallRejectsBadIntegrity(t *testing.T) {
 	for {
 		st := m.Status()
 		if st.Job != nil && isFinal(st.Job.Phase) {
-			if st.Job.Phase != claudebin.PhaseError || !strings.Contains(st.Job.Error, "完整性校验失败") {
+			if st.Job.Phase != PhaseError || !strings.Contains(st.Job.Error, "完整性校验失败") {
 				t.Fatalf("应因校验失败报错，实际 phase=%s error=%q", st.Job.Phase, st.Job.Error)
 			}
 			break
@@ -278,7 +276,7 @@ func TestManagerInstalledAndActivation(t *testing.T) {
 	if err := m.SetActive("9.9.9"); err == nil {
 		t.Fatal("切换到未安装版本应报错")
 	}
-	if err := m.Delete("0.9.0"); err != claudebin.ErrActive {
+	if err := m.Delete("0.9.0"); err != ErrActive {
 		t.Fatalf("删除 active 应返回 ErrActive，实际 %v", err)
 	}
 	if err := m.Delete("0.2.0"); err != nil {

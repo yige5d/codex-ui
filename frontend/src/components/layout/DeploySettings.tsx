@@ -1,8 +1,8 @@
-// 「设置 → 部署」：claude 二进制的版本管理。
+// 「设置 → 部署」：Codex 运行时二进制（codex）的版本管理。
 //
-// 应用不再内置 claude：二进制按版本从 npm 平台包下载到数据目录，按版本号隔离
-// 存放，面板里可以切换生效版本。切换只影响之后新建的会话——已经在跑的 claude
-// 进程把二进制载入了内存，不会也不需要热替换。
+// 应用不再内置 Codex 运行时二进制：它按版本从 npm 平台包下载到数据目录，按版本号隔离
+// 存放，面板里可以切换生效版本。切换只影响之后新建的会话——已经在跑的会话进程
+// 把二进制载入了内存，不会也不需要热替换。
 //
 // 这一页回答的第一性问题只有一个：**现在能不能用、跑的是哪个版本、有没有更新**。
 // 所以顶部只在需要动手时给一块提示（没装任何版本 / 有更新），下面才是「能改什么」
@@ -32,12 +32,12 @@ import {
   IconRefresh,
   IconTrash,
 } from "../common/Icons";
-import type { ClaudeJobPhase, ClaudeVersion } from "../../transport/types";
+import type { CodexRuntimeJobPhase, CodexRuntimeVersion } from "../../transport/types";
 import { Section, SettingRow, SettingRows, SettingsPage } from "./settings/Section";
 import { SOURCES } from "./settings/sources";
 
 /** 阶段 → 文案。phase 是后端定义的字符串，映射不到时原样显示。 */
-function phaseLabel(phase: ClaudeJobPhase, t: (zh: string, en: string) => string): string {
+function phaseLabel(phase: CodexRuntimeJobPhase, t: (zh: string, en: string) => string): string {
   switch (phase) {
     case "downloading":
       return t("下载中", "Downloading");
@@ -86,16 +86,16 @@ function StatusPill({
 
 export function DeploySettings() {
   const t = useT();
-  const claude = useAppStore((s) => s.claude);
-  const claudeError = useAppStore((s) => s.claudeError);
-  const loadClaudeStatus = useAppStore((s) => s.loadClaudeStatus);
-  const checkClaudeUpdate = useAppStore((s) => s.checkClaudeUpdate);
-  const installClaude = useAppStore((s) => s.installClaude);
-  const cancelClaudeInstall = useAppStore((s) => s.cancelClaudeInstall);
-  const clearClaudeJob = useAppStore((s) => s.clearClaudeJob);
-  const deleteClaudeVersion = useAppStore((s) => s.deleteClaudeVersion);
-  const setClaudeActive = useAppStore((s) => s.setClaudeActive);
-  const setClaudeSource = useAppStore((s) => s.setClaudeSource);
+  const codexRuntime = useAppStore((s) => s.codexRuntime);
+  const codexRuntimeError = useAppStore((s) => s.codexRuntimeError);
+  const loadCodexRuntimeStatus = useAppStore((s) => s.loadCodexRuntimeStatus);
+  const checkCodexRuntimeUpdate = useAppStore((s) => s.checkCodexRuntimeUpdate);
+  const installCodexRuntime = useAppStore((s) => s.installCodexRuntime);
+  const cancelCodexRuntimeInstall = useAppStore((s) => s.cancelCodexRuntimeInstall);
+  const clearCodexRuntimeJob = useAppStore((s) => s.clearCodexRuntimeJob);
+  const deleteCodexRuntimeVersion = useAppStore((s) => s.deleteCodexRuntimeVersion);
+  const setCodexRuntimeActive = useAppStore((s) => s.setCodexRuntimeActive);
+  const setCodexRuntimeSource = useAppStore((s) => s.setCodexRuntimeSource);
   const [versions, setVersions] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [picked, setPicked] = useState("");
@@ -104,29 +104,29 @@ export function DeploySettings() {
   const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
-    void loadClaudeStatus();
-  }, [loadClaudeStatus]);
+    void loadCodexRuntimeStatus();
+  }, [loadCodexRuntimeStatus]);
 
   // 安装完成后刷新可用列表，避免"刚装完还是旧的最新版"。
   useEffect(() => {
-    if (claude?.job?.phase === "done" || claude?.job?.phase === "error" || claude?.job?.phase === "cancelled") {
+    if (codexRuntime?.job?.phase === "done" || codexRuntime?.job?.phase === "error" || codexRuntime?.job?.phase === "cancelled") {
       setInstalling(false);
     }
-  }, [claude?.job?.phase]);
+  }, [codexRuntime?.job?.phase]);
 
-  const installed = claude?.installed ?? [];
-  const active = claude?.active ?? "";
-  const latest = claude?.latest ?? "";
-  const job = claude?.job ?? null;
+  const installed = codexRuntime?.installed ?? [];
+  const active = codexRuntime?.active ?? "";
+  const latest = codexRuntime?.latest ?? "";
+  const job = codexRuntime?.job ?? null;
   const busy = installing || (job !== null && (job.phase === "downloading" || job.phase === "extracting" || job.phase === "verifying"));
-  const outdated = Boolean(claude?.update_available && latest && active);
+  const outdated = Boolean(codexRuntime?.update_available && latest && active);
   // 最新版已经下载好、只是还没切过去：按钮改成「切换到 xxx」并调切换，
   // 不能继续说「更新到 xxx」——那会再下载一遍同样的版本。
   const latestInstalled = Boolean(latest) && installed.some((v) => v.version === latest);
 
   const check = async () => {
     setChecking(true);
-    const res = await checkClaudeUpdate();
+    const res = await checkCodexRuntimeUpdate();
     setChecking(false);
     if (res) {
       setVersions(res.versions);
@@ -137,11 +137,11 @@ export function DeploySettings() {
   const install = async (version: string) => {
     if (!version) return;
     setInstalling(true);
-    await installClaude(version, claude?.source);
+    await installCodexRuntime(version, codexRuntime?.source);
     setInstalling(false);
   };
 
-  const removeVersion = async (v: ClaudeVersion) => {
+  const removeVersion = async (v: CodexRuntimeVersion) => {
     // 还有会话在这个二进制上跑时，删除会先把它们结束掉（后端会等进程退出再删目录），
     // 所以确认框必须把这个影响说清楚：那是用户正在跑的对话。
     const inUse = v.in_use ?? 0;
@@ -160,7 +160,7 @@ export function DeploySettings() {
       danger: true,
       confirmText: t("删除", "Delete"),
     });
-    if (ok) await deleteClaudeVersion(v.version);
+    if (ok) await deleteCodexRuntimeVersion(v.version);
   };
 
   const pct = job && job.total > 0 ? Math.min(100, Math.round((job.downloaded / job.total) * 100)) : 0;
@@ -172,7 +172,7 @@ export function DeploySettings() {
   const clearJob = async () => {
     setClearing(true);
     try {
-      await clearClaudeJob();
+      await clearCodexRuntimeJob();
     } finally {
       setClearing(false);
     }
@@ -225,7 +225,7 @@ export function DeploySettings() {
             variant="primary"
             size="sm"
             disabled={busy}
-            onClick={() => void (latestInstalled ? setClaudeActive(latest) : install(latest))}
+            onClick={() => void (latestInstalled ? setCodexRuntimeActive(latest) : install(latest))}
           >
             {latestInstalled
               ? t(`切换到 ${latest}`, `Switch to ${latest}`)
@@ -284,7 +284,7 @@ export function DeploySettings() {
                           variant="secondary"
                           disabled={busy}
                           aria-label={t("切换到此版本", "Use this version")}
-                          onClick={() => void setClaudeActive(v.version)}
+                          onClick={() => void setCodexRuntimeActive(v.version)}
                         >
                           {t("切换", "Switch")}
                         </Button>
@@ -332,9 +332,9 @@ export function DeploySettings() {
             >
               <Select
                 variant="pill"
-                value={claude?.source ?? "npmmirror"}
+                value={codexRuntime?.source ?? "npmmirror"}
                 ariaLabel={t("下载源", "Download source")}
-                onChange={(v) => void setClaudeSource(v)}
+                onChange={(v) => void setCodexRuntimeSource(v)}
                 options={SOURCES.map((s) => ({ value: s.value, label: t(s.zh, s.en) }))}
                 menuWidth={180}
               />
@@ -409,7 +409,7 @@ export function DeploySettings() {
                       variant="ghost"
                       size="sm"
                       icon={<IconClose size={13} />}
-                      onClick={() => void cancelClaudeInstall()}
+                      onClick={() => void cancelCodexRuntimeInstall()}
                     >
                       {t("取消安装", "Cancel")}
                     </Button>
@@ -449,10 +449,10 @@ export function DeploySettings() {
           )}
         </Section>
 
-        {claudeError && (
+        {codexRuntimeError && (
           <p className="flex items-start gap-1.5 rounded-lg border border-danger/30 bg-danger/[0.06] px-3 py-2 text-[11px] leading-relaxed text-danger">
             <IconAlert size={13} className="mt-[1px] shrink-0" />
-            <span className="min-w-0 break-words">{claudeError}</span>
+            <span className="min-w-0 break-words">{codexRuntimeError}</span>
           </p>
         )}
 

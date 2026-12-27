@@ -42,7 +42,7 @@
     [坑库 sandbox](pitfalls/sandbox.md)）。页头必须写明「默认会话模式、默认权限与子代理等只作用于新建会话」；
   - **附件**：服务端附件字节的查看与清理；**目录**：飞牛已授权目录的查看/撤销；
   - **加速**：HTTP 代理 + npm 镜像源（进程启动环境变量，保存走 `POST /api/settings/proxy` 重开全部会话）；
-  - **部署**：claude 版本的下载源 / 安装 / 切换；**运行时**：注册制两分区——**内置托管**
+  - **部署**：Codex 运行时版本的下载源 / 安装 / 切换；**运行时**：注册制两分区——**内置托管**
     统一管理 bubblewrap（沙箱）、Node.js、Python、Python 库、内置浏览器、Office 引擎、gh / glab、
     中文字体（共九项，统一走 `/api/runtimes/registry` 门面），**自定义添加**只展示并删除模型注册的
     第三方命令行工具（见 [坑库 runtimes](pitfalls/runtimes.md)）；
@@ -71,9 +71,10 @@
 - 品牌图标统一用 `frontend/src/assets/codex-ui.svg`（侧栏、TokenGate 的 `BrandMark`、
   `index.html` favicon 共用同一份）。
 
-部署约定：**只部署 `codexui` 本身**。`claude` 不随包分发、不回退 PATH、也不接受环境变量覆盖：
+部署约定：**只部署 `codexui` 本身**。Codex 运行时不随包分发、不回退 PATH、也不接受环境变量覆盖：
 只能由「设置 → 部署」从 npm 平台包按版本下载到
-`CODEXUI_DATA_DIR/claude/versions/<版本>/claude`，面板里切换生效版本。
+`CODEXUI_DATA_DIR/codex/versions/<版本>/bin/codex`，面板里切换生效版本；会话子进程由
+`codexui` 自身作为 `codex-shim` 承担，claude 协议层仅用于兼容转录与事件格式。
 
 ## 2. 分层架构
 
@@ -111,11 +112,11 @@ hub ── manager ── session ── process ── claude (NDJSON)
 | `agent/manager` | `agent/session`、`agent/process`、config、settings | 处理 HTTP / WS |
 | `agent/session` | `agent/protocol` | 知道文件系统布局、知道前端协议 |
 | `agent/process` | 标准库 | 启动会话、解析 NDJSON |
-| `claudebin` | 标准库 | 启动 claude、决定会话参数 |
+| `codexbin` | 标准库 | 启动会话、决定会话参数 |
 | `trimapi` | 标准库 | 知道 HTTP 路由 / 前端协议（只经飞牛 apiscope socket 出站） |
 | `schedule` | 标准库 | 起会话 / 发消息 / 建对话（只算时间、存任务、调 deliver 回调） |
 | `agent/protocol` | 标准库 | I/O、状态机 |
 
 `gateway` 对 manager 只依赖 `SessionManager` 接口（见 `gateway.go`），
-这样网关可以在没有 claude 二进制的机器上跑单测。
+这样网关可以在没有真实 CLI 二进制的机器上跑单测。
 

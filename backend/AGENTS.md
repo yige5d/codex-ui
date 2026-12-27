@@ -49,7 +49,7 @@ internal/timeline    时间线与任务树（schedule 等配套域见根 AGENTS 
 internal/terminal    Linux PTY 会话（/dev/ptmx + ioctl，零依赖）
 internal/authz       通道鉴权：令牌、密码摘要（PBKDF2）、TCP 登录会话
 internal/settings    持久化配置（第三方端点/密钥/模型）+ 端点探测
-internal/claudebin   claude 版本管理：npm 平台包下载、sha512 校验、按版本目录隔离与切换
+internal/codexbin    Codex 运行时版本管理：npm 平台包下载、sha512 校验、按版本目录隔离与切换
 internal/browserbin  内置浏览器运行时：固定版本 playwright 包与 Chromium 内核的下载、
                      启动自检、状态（`codexui mcp-browser` 用它启动 runner.mjs）
 internal/officebin   内置 Office 引擎：npm 装 libreoffice-kit + 预编译引擎，驱动
@@ -266,8 +266,8 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   自己的 `.npmrc`。`Public.NpmMirror` 永远是确定值（不是指针）。保存走
   `POST /api/settings/proxy`（与代理同一条：都是子进程启动环境变量，改完必须重开会话），
   请求里 `npm_mirror` 缺省 = 不改——别让只改代理的老调用方把镜像源重置成默认值。
-  **它跟「设置 → 部署」的下载源是两件事**：那边（`claudebin.Source*`）决定 claude
-  二进制从哪下载，这边决定 claude 里跑的 npm / npx 走哪个源；后端存的是地址而不是源标识，
+  **它跟「设置 → 部署」的下载源是两件事**：那边（`codexbin.Source*`）决定 Codex
+  运行时二进制从哪下载，这边决定 claude 里跑的 npm / npx 走哪个源；后端存的是地址而不是源标识，
   省得再抄第三份「标识 → 地址」表。
 - **SOCKS 代理不支持，而且必须在设置层挡掉**：claude 二进制是 **Bun 打包**的（`strings` 里
   全是 `oven-sh/bun` 与 `Bun.` 内建），Bun 的 fetch 只支持 `http://` / `https://` 代理——
@@ -285,11 +285,11 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   只注入 `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` 三个（大小写各一份）——`SOCKS_PROXY` 不再写，
   留着只会让人以为这里支持 SOCKS。
 - **代理要覆盖三类出站**：① claude 子进程（`Settings.Env()` → `process.CleanEnv` 后追加）；
-  ② 面板自己的 HTTP（拉模型列表 / 探测端点 / 验证模型 / 下载 claude）；③ 右侧栏的 git 子进程。
+  ② 面板自己的 HTTP（拉模型列表 / 探测端点 / 验证模型 / 下载 Codex 运行时）；③ 右侧栏的 git 子进程。
   后两者**不会**自动读设置：Go 的 `http.ProxyFromEnvironment` 只读进程启动时的环境变量，
   git 只看自己的环境。所以 `internal/netproxy` 把「当前代理」翻译成 `Transport.Proxy`
   与子进程环境两套形式，装配层（`cmd/codexui`）用 `SetProxySource` 把
-  `settings` / `claudebin` / `gitctl` 的取值函数接上。**新增任何出站请求都要接这一层**，
+  `settings` / `codexbin` / `gitctl` 的取值函数接上。**新增任何出站请求都要接这一层**，
   否则用户会看到「配了代理但没流量」。
 - 代理只在进程启动时生效：`POST /api/settings/proxy` 保存后关闭全部会话，再按原 id
   `Resume`（空对话没有转录时按原 id 走 `StartFresh`）；`Settings.Env()` 注入大小写两套 proxy 变量和 localhost `NO_PROXY`，
@@ -585,8 +585,8 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   `POST /api/mcp/probe`。项目级操作先过 `authorizedCwd`；探测只接受已保存的服务名
   （不许把命令塞进请求体，否则等于免审批执行任意命令）。细节见坑库 [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)。
 - 内置浏览器运行时路由：`GET /api/browser`、`POST /api/browser/install|cancel|prune`、
-  `DELETE /api/browser`。安装是后台任务（接口立即返回，进度靠轮询 status，和 claude 版本
-  下载同一形态）；`Deps.Browser` 为 nil 时 503。`prune` 只删升级后留下的**旧版本**运行时，
+  `DELETE /api/browser`。安装是后台任务（接口立即返回，进度靠轮询 status，和 Codex 运行时
+  版本下载同一形态）；`Deps.Browser` 为 nil 时 503。`prune` 只删升级后留下的**旧版本**运行时，
   `DELETE` 删整个 `playwright/`——两个动作不能合并（见坑库 [browser.md](../docs/pitfalls/browser.md)）。
 - 内置搜索路由：`GET /api/search`、`POST /api/search/config|test`。配置走
   `settings.Patch`（校验与密钥语义不重复实现）。**没有 attach/detach，也没有 `search_enabled`
@@ -613,11 +613,12 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   超预算在写任何字节前失败；任务只在内存里、过期清理）。
 - 新路由必须 `s.authed(...)`；WS 在 handler 内自行校验 token。
 - `GET /ws` 有两条语义：带 `?id=<session>` 是会话通道；**不带 id 是系统通道**
-  （订阅 `systemTopic`，收应用级事件，如 `claude.update`）。系统通道没有会话，
+  （订阅 `systemTopic`，收应用级事件，如 `codex.runtime.update`；为旧客户端同时双发
+  `claude.update`）。系统通道没有会话，
   `dispatch` 里只放行 ping 与 Git 订阅（`git.watch` / `git.unwatch`），其余命令回
   `error`——不能让它落到 nil 会话上（那是 panic）。
-  定时策略不在 gateway：`cmd/codexui` 的 `startClaudeUpdateWatch` 负责查，gateway 的
-  `BroadcastClaudeUpdate()` 只负责推。
+  定时策略不在 gateway：`cmd/codexui` 的 `startCodexRuntimeUpdateWatch` 负责查，gateway 的
+  `BroadcastCodexRuntimeUpdate()` 只负责推。
 - **Git 订阅键两侧必须同一套规范化**：`git.watch` 存的是 `authorizedCwd` 给的 realpath，
   所以 `git.unwatch` 也要过 `watchKey`（`project.Validate` + `EvalSymlinks`，不重做授权检查
   ——目录可能刚被撤销，那时更要能退掉）。只 `TrimSpace` 就 delete 的话，工作区本身是软链时
@@ -673,14 +674,16 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
   别把它做成第二个通用读文件口（那个需求是 `download`）。
 - `POST /api/settings/proxy` 是敏感路由；先 Apply 设置，再重启全部会话，并返回
   `{settings, sessions, warning}` 供前端直接切换。
-- 部署路由：`GET /api/claude/status`、`POST /api/claude/check|install|cancel|active|source`、
-  `DELETE /api/claude/version`。安装是后台任务，接口立即返回，进度靠轮询 status，
+- 部署路由：`GET /api/codex/runtime/status`、`POST /api/codex/runtime/check|install|cancel|active|source`、
+  `POST /api/codex/runtime/job/clear`、`DELETE /api/codex/runtime/version`；旧 `/api/claude/*`
+  路径保留为指向同一 handler 的兼容别名。安装是后台任务，接口立即返回，进度靠轮询 status，
   `cancel` 幂等取消进行中的安装并清理临时目录；全部挂 `s.authed`。
-  部署状态统一走 `s.claudeStatus()`（在 claudebin 的快照上补 `installed[].in_use`
-  ——运行中会话数只有 manager 答得出来），不要直接 `writeJSON(w, s.d.Claude.Status())`。
-  `DELETE` 的顺序是「挡生效版本 → `Manager.CloseSessionsUsing(bin)` → `claudebin.Delete`」：
+  部署状态统一走 `s.codexRuntimeStatus()`（在 `codexbin` 的快照上补 `installed[].in_use`
+  ——运行中会话数只有 manager 答得出来），不要直接 `writeJSON(w, s.d.CodexRuntime.Status())`。
+  `DELETE` 的顺序是「挡生效版本 → `Manager.CloseSessionsUsing(bin)` → `codexbin.Delete`」：
   有会话还在跑的旧版本允许删，但必须先把进程结束掉再删二进制（见坑库 [claudebin-skills-mcp.md](../docs/pitfalls/claudebin-skills-mcp.md)）。
-  `Deps.Claude` 为 nil 时返回 503，且 `/api/info` 不带 `claude_installed`。
+  `Deps.CodexRuntime` 为 nil 时返回 503，且 `/api/info` 不带 `codex_installed`（及兼容别名
+  `claude_installed`）。
 - `POST /api/session` 必须先 `project.Validate`，再
   `s.ensureCwdAuthorizedReal`；移除工作区时若仍有会话在用要返回 409。
 - SPA：`index.html` 注入 `<base href>`，缓存头用 **`no-store`**；`assets/**` 用 `immutable` 强缓存。
@@ -697,7 +700,7 @@ starting ──initialize 回包──> ready ──Prompt──> busy ──res
 - **状态机用假对端**：`session` 的测试用 `os.Pipe` 对（**不要用 `net.Pipe`**，无缓冲会自锁），
   假 CLI 按真实协议回包。
 - **网关用 fake manager**：`gateway_test.go` 里的 `fakeMgr` 实现 `SessionManager`
-  （含 `Resume` 等），这样不依赖 claude 二进制。
+  （含 `Resume` 等），这样不依赖真实 CLI 二进制。
 - `trimapi` 用**临时目录里的 unix socket + 假网关**测（`newFakeGateway`）：钉住外壳字段
   （`reqId`/`req`/`appName`/`data`）、`Authorization: Bearer`、`code != 0` 映射、缺 token、
   socket 不存在与「token 每次现读」。

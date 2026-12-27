@@ -46,7 +46,7 @@ export type WireEventKind =
   | "prompt.echo"
   | "error"
   | "closed"
-  | "claude.update"
+  | "codex.runtime.update"
   /**
    * 系统通道：某条对话的挂起审批条数变了（`{id, pending}`）。
    *
@@ -699,7 +699,7 @@ export interface PublicSettings {
    * 注入 claude 子进程的 npm 镜像源（`npm_config_registry`）。
    *
    * 永远给出确定取值：空串是**合法设置**（不注入，跟随 npm 自己的 .npmrc）。
-   * 与「设置 → 部署」的下载源无关——那边只管 claude 二进制从哪下载。
+   * 与「设置 → 部署」的下载源无关——那边只管 Codex 运行时二进制从哪下载。
    */
   npm_mirror?: string;
   /** 空闲会话回收阈值（分钟，默认 10，范围 5–60）。 */
@@ -1383,8 +1383,8 @@ export interface LostConversation {
   deleted?: boolean;
 }
 
-/** 一个已安装的 claude 版本（/api/codex/runtime/status）。 */
-export interface ClaudeVersion {
+/** 一个已安装的 Codex 运行时版本（/api/codex/runtime/status）。 */
+export interface CodexRuntimeVersion {
   version: string;
   path: string;
   size: number;
@@ -1394,12 +1394,12 @@ export interface ClaudeVersion {
 }
 
 /** 安装任务的阶段；字符串由后端定义，不要改成数字。 */
-export type ClaudeJobPhase = "downloading" | "extracting" | "verifying" | "done" | "error" | "cancelled";
+export type CodexRuntimeJobPhase = "downloading" | "extracting" | "verifying" | "done" | "error" | "cancelled";
 
-export interface ClaudeJob {
+export interface CodexRuntimeJob {
   version: string;
   source: string;
-  phase: ClaudeJobPhase;
+  phase: CodexRuntimeJobPhase;
   downloaded: number;
   total: number;
   error?: string;
@@ -1407,26 +1407,26 @@ export interface ClaudeJob {
   finished_at?: string;
 }
 
-/** claude 平台包的下载源标识（与后端 claudebin.Sources 一致）。 */
-export type ClaudeSource = "npmmirror" | "tencent" | "huawei" | "official";
+/** Codex 平台包的下载源标识（与后端 codexbin.Sources 一致）。 */
+export type CodexRuntimeSource = "npmmirror" | "tencent" | "huawei" | "official";
 
 /** 「设置 → 部署」的状态快照。 */
-export interface ClaudeStatus {
+export interface CodexRuntimeStatus {
   /** 本机对应的 npm 平台包后缀，例如 linux-x64、linux-arm64-musl。 */
   platform: string;
   /** 版本目录，方便在 NAS 上排查。 */
   dir: string;
-  installed: ClaudeVersion[];
+  installed: CodexRuntimeVersion[];
   /** 当前生效版本；空表示没有可用版本。 */
   active: string;
-  source: ClaudeSource;
+  source: CodexRuntimeSource;
   latest: string;
   update_available: boolean;
-  job: ClaudeJob | null;
+  job: CodexRuntimeJob | null;
 }
 
 /** /api/codex/runtime/check 的返回。 */
-export interface ClaudeCheck {
+export interface CodexRuntimeCheck {
   source: string;
   latest: string;
   versions: string[];

@@ -54,9 +54,6 @@ type Config struct {
 	CodexHome string
 	// CodexVersions 是托管 codex 二进制的版本目录（CODEXUI_CODEX_VERSIONS）。
 	CodexVersions string
-	// ClaudeVersions 是托管 claude 的版本目录（CODEXUI_CLAUDE_VERSIONS）。
-	// 每个版本一个子目录；磁盘紧张时可以直接删掉旧版本目录。
-	ClaudeVersions string
 	// ClaudeHome 是派给 claude 子进程的 HOME（CODEXUI_CLAUDE_HOME）。
 	// 默认落在数据目录下，使 claude 的会话转录、登录态与其它持久化文件集中可备份。
 	ClaudeHome string
@@ -288,7 +285,6 @@ func Load(version string) Config {
 		CodexVersions:     EnvOr("CODEX_VERSIONS", filepath.Join(dataDir, "codex", "versions")),
 		ClaudeHome:        claudeHome,
 		HistoryDir:        filepath.Join(claudeHome, ".claude", "projects"),
-		ClaudeVersions:    EnvOr("CLAUDE_VERSIONS", filepath.Join(dataDir, "claude", "versions")),
 		SettingsFile:      EnvOr("SETTINGS_FILE", filepath.Join(dataDir, "settings.json")),
 		WorkspacesFile:    EnvOr("WORKSPACES_FILE", filepath.Join(dataDir, "workspaces.json")),
 		ConversationsFile: EnvOr("CONVERSATIONS_FILE", filepath.Join(dataDir, "conversations.json")),

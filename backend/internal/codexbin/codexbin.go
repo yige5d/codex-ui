@@ -1,5 +1,5 @@
 // Package codexbin 管理托管 codex 二进制的版本目录：从 npm 平台包下载、按版本隔离、
-// 切换生效版本与删除。接口形状与 claudebin 对齐，网关的「设置 → 部署」页直接复用。
+// 切换生效版本与删除，供网关的「设置 → 部署」页直接使用。
 package codexbin
 
 import (
@@ -19,17 +19,86 @@ import (
 	"time"
 
 	"codexui/backend/internal/atomicfile"
-	"codexui/backend/internal/claudebin"
 	"codexui/backend/internal/netproxy"
 )
 
-// 下载源：与 claudebin 共用同一组常量（前端「设置 → 部署」的下拉是同一份）。
+// 支持的 npm 源标识。字符串直接落盘，改名会让老配置失效。
 const (
-	SourceNpmmirror = claudebin.SourceNpmmirror
-	SourceTencent   = claudebin.SourceTencent
-	SourceHuawei    = claudebin.SourceHuawei
-	SourceOfficial  = claudebin.SourceOfficial
+	SourceNpmmirror = "npmmirror"
+	SourceTencent   = "tencent"
+	SourceHuawei    = "huawei"
+	SourceOfficial  = "official"
 )
+
+// Sources 是允许选择的源，顺序即设置页展示顺序。
+var Sources = []string{SourceNpmmirror, SourceTencent, SourceHuawei, SourceOfficial}
+
+// 安装任务的阶段。前端按字符串映射文案，不要改成数字。
+const (
+	PhaseDownloading = "downloading"
+	PhaseExtracting  = "extracting"
+	PhaseVerifying   = "verifying"
+	PhaseDone        = "done"
+	PhaseError       = "error"
+	PhaseCancelled   = "cancelled"
+)
+
+var (
+	// ErrNotInstalled 表示还没有可用的托管版本。
+	ErrNotInstalled = errors.New("codexui: 未安装 Codex 运行时")
+	// ErrBusy 表示已有安装任务在跑：同一时刻只允许一个，避免抢带宽与写目录。
+	ErrBusy = errors.New("codexui: 已有安装任务在进行")
+	// ErrInstalled 表示该版本已经装好。
+	ErrInstalled = errors.New("codexui: 该版本已安装")
+	// ErrActive 表示要删除的版本正在生效。
+	ErrActive = errors.New("codexui: 正在使用的版本不能删除")
+)
+
+// Version 是已安装的一个版本。
+type Version struct {
+	Version     string    `json:"version"`
+	Path        string    `json:"path"`
+	Size        int64     `json:"size"`
+	InstalledAt time.Time `json:"installed_at"`
+	// InUse 是仍从这个二进制跑的会话数。codexbin 不知道会话，这一栏由网关
+	// （gateway.codexRuntimeStatus）装配后填充；前端据此在删除前说清会打断几个对话。
+	InUse int `json:"in_use"`
+}
+
+// Job 是一次安装任务的状态快照；前端轮询 /api/codex/runtime/status 拿它画进度条。
+type Job struct {
+	Version    string    `json:"version"`
+	Source     string    `json:"source"`
+	Phase      string    `json:"phase"`
+	Downloaded int64     `json:"downloaded"`
+	Total      int64     `json:"total"`
+	Error      string    `json:"error,omitempty"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at,omitzero"`
+}
+
+// Status 是「部署」页与启动检查共用的状态。
+type Status struct {
+	// Platform 是本机对应的 npm 平台包后缀（linux-x64 / linux-arm64）。
+	Platform  string    `json:"platform"`
+	Dir       string    `json:"dir"`
+	Installed []Version `json:"installed"`
+	Active    string    `json:"active"`
+	Source    string    `json:"source"`
+	// Latest 是最近一次检查得到的 registry 最新版本，空表示还没查过。
+	Latest string `json:"latest"`
+	// UpdateAvailable 表示最新版本高于当前生效版本。
+	UpdateAvailable bool `json:"update_available"`
+	// Job 为空表示没有正在跑或最近跑过的任务。
+	Job *Job `json:"job"`
+}
+
+// CheckResult 是「检查更新」的返回：最新版本 + 可安装的近期版本列表。
+type CheckResult struct {
+	Source   string   `json:"source"`
+	Latest   string   `json:"latest"`
+	Versions []string `json:"versions"`
+}
 
 var defaultRegistries = map[string]string{
 	SourceNpmmirror: "https://registry.npmmirror.com",
@@ -57,7 +126,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	st      state
-	job     *claudebin.Job
+	job     *Job
 	cancel  context.CancelFunc
 	avail   []string
 	availAt time.Time
@@ -126,18 +195,18 @@ func (m *Manager) persist() error {
 	return nil
 }
 
-// BinPath 返回当前生效版本的 codex 二进制；没有安装时返回 claudebin.ErrNotInstalled。
+// BinPath 返回当前生效版本的 codex 二进制；没有安装时返回 ErrNotInstalled。
 func (m *Manager) BinPath() (string, error) {
 	m.mu.Lock()
 	active := m.st.Active
 	m.mu.Unlock()
 	if active == "" {
-		return "", claudebin.ErrNotInstalled
+		return "", ErrNotInstalled
 	}
 	p := filepath.Join(m.root, active, "bin", "codex")
 	st, err := os.Stat(p)
 	if err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
-		return "", claudebin.ErrNotInstalled
+		return "", ErrNotInstalled
 	}
 	return p, nil
 }
@@ -150,12 +219,12 @@ func (m *Manager) Active() string {
 }
 
 // Installed 列出已安装版本，按版本号倒序。
-func (m *Manager) Installed() []claudebin.Version {
+func (m *Manager) Installed() []Version {
 	entries, err := os.ReadDir(m.root)
 	if err != nil {
-		return []claudebin.Version{}
+		return []Version{}
 	}
-	out := make([]claudebin.Version, 0, len(entries))
+	out := make([]Version, 0, len(entries))
 	for _, e := range entries {
 		if !e.IsDir() || !validVersion(e.Name()) {
 			continue
@@ -165,18 +234,18 @@ func (m *Manager) Installed() []claudebin.Version {
 		if err != nil || st.IsDir() {
 			continue
 		}
-		v := claudebin.Version{Version: e.Name(), Path: p, Size: st.Size()}
+		v := Version{Version: e.Name(), Path: p, Size: st.Size()}
 		if info, err := e.Info(); err == nil {
 			v.InstalledAt = info.ModTime()
 		}
 		out = append(out, v)
 	}
-	sort.Slice(out, func(i, j int) bool { return claudebin.Compare(out[i].Version, out[j].Version) > 0 })
+	sort.Slice(out, func(i, j int) bool { return Compare(out[i].Version, out[j].Version) > 0 })
 	return out
 }
 
 // Status 返回当前状态快照。
-func (m *Manager) Status() claudebin.Status {
+func (m *Manager) Status() Status {
 	installed := m.Installed()
 	m.mu.Lock()
 	active, source, latest := m.st.Active, m.st.Source, m.st.Latest
@@ -185,8 +254,8 @@ func (m *Manager) Status() claudebin.Status {
 	if active != "" && !hasVersion(installed, active) {
 		active = ""
 	}
-	update := active != "" && latest != "" && claudebin.Compare(latest, active) > 0
-	return claudebin.Status{
+	update := active != "" && latest != "" && Compare(latest, active) > 0
+	return Status{
 		Platform:        m.platform,
 		Dir:             m.root,
 		Installed:       installed,
@@ -231,7 +300,7 @@ func (m *Manager) ClearJob() error {
 		return nil
 	}
 	if !isFinal(m.job.Phase) {
-		return claudebin.ErrBusy
+		return ErrBusy
 	}
 	m.job = nil
 	return nil
@@ -249,7 +318,7 @@ func (m *Manager) Delete(version string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.st.Active == version {
-		return claudebin.ErrActive
+		return ErrActive
 	}
 	if err := os.RemoveAll(filepath.Join(m.root, version)); err != nil {
 		return fmt.Errorf("codexbin: 删除版本 %s: %w", version, err)
@@ -271,18 +340,18 @@ func (m *Manager) SetSource(source string) error {
 }
 
 // Check 查询 registry 的最新版本与近期版本列表（带 5 分钟缓存）。
-func (m *Manager) Check(ctx context.Context) (claudebin.CheckResult, error) {
+func (m *Manager) Check(ctx context.Context) (CheckResult, error) {
 	m.mu.Lock()
 	source := m.st.Source
 	cached := append([]string(nil), m.avail...)
 	at := m.availAt
 	m.mu.Unlock()
 	if len(cached) > 0 && time.Since(at) < 5*time.Minute {
-		return claudebin.CheckResult{Source: source, Latest: cached[0], Versions: cached}, nil
+		return CheckResult{Source: source, Latest: cached[0], Versions: cached}, nil
 	}
 	versions, latest, err := m.fetchVersions(ctx, source)
 	if err != nil {
-		return claudebin.CheckResult{}, err
+		return CheckResult{}, err
 	}
 	m.mu.Lock()
 	m.avail = versions
@@ -291,7 +360,7 @@ func (m *Manager) Check(ctx context.Context) (claudebin.CheckResult, error) {
 	m.st.LatestChecked = time.Now()
 	m.mu.Unlock()
 	_ = m.persist()
-	return claudebin.CheckResult{Source: source, Latest: latest, Versions: versions}, nil
+	return CheckResult{Source: source, Latest: latest, Versions: versions}, nil
 }
 
 // StartInstall 启动后台安装任务。
@@ -309,19 +378,19 @@ func (m *Manager) StartInstall(version, source string) error {
 		return fmt.Errorf("codexbin: 未知的下载源 %q", source)
 	}
 	if hasVersion(m.Installed(), version) {
-		return claudebin.ErrInstalled
+		return ErrInstalled
 	}
 	m.mu.Lock()
 	if m.job != nil && !isFinal(m.job.Phase) {
 		m.mu.Unlock()
-		return claudebin.ErrBusy
+		return ErrBusy
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
-	m.job = &claudebin.Job{
+	m.job = &Job{
 		Version:   version,
 		Source:    source,
-		Phase:     claudebin.PhaseDownloading,
+		Phase:     PhaseDownloading,
 		StartedAt: time.Now(),
 	}
 	m.mu.Unlock()
@@ -336,20 +405,20 @@ func (m *Manager) run(ctx context.Context, version, source string) {
 	err := m.install(ctx, version, source)
 	m.mu.Lock()
 	if m.job == nil {
-		m.job = &claudebin.Job{Version: version, Source: source}
+		m.job = &Job{Version: version, Source: source}
 	}
 	m.job.FinishedAt = time.Now()
 	m.cancel = nil
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			m.job.Phase = claudebin.PhaseCancelled
+			m.job.Phase = PhaseCancelled
 			m.job.Error = "已取消"
 		} else {
-			m.job.Phase = claudebin.PhaseError
+			m.job.Phase = PhaseError
 			m.job.Error = err.Error()
 		}
 	} else {
-		m.job.Phase = claudebin.PhaseDone
+		m.job.Phase = PhaseDone
 		m.job.Downloaded = m.job.Total
 		if prevActive == "" {
 			m.st.Active = version
@@ -388,7 +457,7 @@ func (m *Manager) addProgress(n int64) {
 	m.mu.Unlock()
 }
 
-func cloneJob(j *claudebin.Job) *claudebin.Job {
+func cloneJob(j *Job) *Job {
 	if j == nil {
 		return nil
 	}
@@ -397,10 +466,10 @@ func cloneJob(j *claudebin.Job) *claudebin.Job {
 }
 
 func isFinal(phase string) bool {
-	return phase == claudebin.PhaseDone || phase == claudebin.PhaseError || phase == claudebin.PhaseCancelled
+	return phase == PhaseDone || phase == PhaseError || phase == PhaseCancelled
 }
 
-func hasVersion(list []claudebin.Version, version string) bool {
+func hasVersion(list []Version, version string) bool {
 	for _, v := range list {
 		if v.Version == version {
 			return true
@@ -410,7 +479,7 @@ func hasVersion(list []claudebin.Version, version string) bool {
 }
 
 func validSource(s string) bool {
-	for _, v := range claudebin.Sources {
+	for _, v := range Sources {
 		if v == s {
 			return true
 		}

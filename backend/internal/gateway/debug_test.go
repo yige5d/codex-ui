@@ -185,10 +185,13 @@ func TestDebugInfoOnlyOnDebugChannel(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("解析 /_debug: %v（body=%s）", err, rec.Body.String())
 	}
-	for _, key := range []string{"version", "addr", "listening", "requests", "uptime_ms", "unix_socket", "data_dir", "claude_bin"} {
+	for _, key := range []string{"version", "addr", "listening", "requests", "uptime_ms", "unix_socket", "data_dir", "claude_bin", "codex_version", "claude_version"} {
 		if _, ok := body[key]; !ok {
 			t.Fatalf("/_debug 缺少字段 %q（body=%v）", key, body)
 		}
+	}
+	if body["codex_version"] != "2.1.325" || body["claude_version"] != "2.1.325" {
+		t.Fatalf("/_debug 版本字段 = %v / %v, want 2.1.325", body["codex_version"], body["claude_version"])
 	}
 	// 绝不回任何凭据类字段。
 	for _, key := range []string{"token", "password", "password_hash", "api_key"} {
@@ -221,7 +224,7 @@ func TestDebugInfoOnlyOnDebugChannel(t *testing.T) {
 // 回归用例（真实缺陷）：serveDebug 以前对 `/_debug` 直接调 handleDebugInfo，完全
 // 绕过 Guard.Check。于是配了 CODEXUI_AUTH_TOKEN 的部署上，同一进程的 /api/info 要
 // 401，而 /_debug 裸着回 200——NAS 是多用户宿主，「只绑回环」挡不住同机其它 uid
-// 去读工作区、数据目录与 claude 二进制位置。约定 1 第 ③ 条写的就是「免访问密码，
+// 去读工作区、数据目录与会话子进程二进制位置。约定 1 第 ③ 条写的就是「免访问密码，
 // 但仍校验 CODEXUI_AUTH_TOKEN」。
 func TestDebugInfoRequiresEnvToken(t *testing.T) {
 	srv, _ := newTestServer(t, "tok-123")

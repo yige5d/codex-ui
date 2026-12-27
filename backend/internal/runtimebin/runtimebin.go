@@ -27,7 +27,7 @@
 //
 // ## 为什么不回退系统
 //
-// 与 claude 二进制同一条口径（见 AGENTS.md 约定 15）：**用哪个版本必须能说出来**。
+// 与 Codex 运行时二进制同一条口径（见 AGENTS.md 约定 15）：**用哪个版本必须能说出来**。
 // 「系统 PATH 里正好有个 node」会让「跑的是 v24.11.0 还是 v20」变成一件没人知道的事，
 // 而 playwright 的内核与 npm 包的 ABI 都对版本敏感。
 package runtimebin
@@ -124,7 +124,7 @@ const (
 
 // nodeSHA256 / uvWheelSHA256 是各架构下载物的 SHA-256。
 //
-// **必须校验**：与 claudebin 的 dist.integrity、sandboxbin 的 debSHA256 同一条口径。
+// **必须校验**：与 codexbin 的 dist.integrity、sandboxbin 的 debSHA256 同一条口径。
 // 解出来的东西会被用来执行任意代码（node 跑 playwright 与 npm postinstall）。
 //
 // 升级版本时三张表一起改，runtimebin_test.go 会钉住「表里必须有本平台的项」。

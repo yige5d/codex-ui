@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"codexui/backend/internal/claudebin"
+	"codexui/backend/internal/codexbin"
 	"codexui/backend/internal/wsframe"
 )
 
@@ -138,7 +138,7 @@ func waitSubscribers(t *testing.T, srv *Server, topic string, want int) {
 
 // 不带 id 的 /ws 是系统通道：没有会话也要能连上，并收到应用级广播。
 func TestWSWithoutIDIsSystemChannel(t *testing.T) {
-	srv := withDeploy(t, &fakeDeploy{status: claudebin.Status{
+	srv := withDeploy(t, &fakeDeploy{status: codexbin.Status{
 		Active:          "2.1.325",
 		Latest:          "2.1.326",
 		UpdateAvailable: true,
@@ -150,21 +150,24 @@ func TestWSWithoutIDIsSystemChannel(t *testing.T) {
 	defer conn.Close()
 	waitSubscribers(t, srv, systemTopic, 1)
 
-	srv.BroadcastClaudeUpdate()
-	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	op, payload, err := wsframe.ReadMessage(r, wsframe.DefaultMaxMessageBytes)
-	if err != nil {
-		t.Fatalf("读帧: %v", err)
-	}
-	if op != wsframe.OpText {
-		t.Fatalf("opcode = %d, want text", op)
-	}
-	var ev WireEvent
-	if err := json.Unmarshal(payload, &ev); err != nil {
-		t.Fatalf("解析事件: %v", err)
-	}
-	if ev.Kind != "claude.update" {
-		t.Fatalf("事件 kind = %q, want claude.update", ev.Kind)
+	srv.BroadcastCodexRuntimeUpdate()
+	// canonical 与 legacy 双发，按顺序各收一帧。
+	for _, wantKind := range []string{"codex.runtime.update", "claude.update"} {
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		op, payload, err := wsframe.ReadMessage(r, wsframe.DefaultMaxMessageBytes)
+		if err != nil {
+			t.Fatalf("读帧 %s: %v", wantKind, err)
+		}
+		if op != wsframe.OpText {
+			t.Fatalf("opcode = %d, want text", op)
+		}
+		var ev WireEvent
+		if err := json.Unmarshal(payload, &ev); err != nil {
+			t.Fatalf("解析事件: %v", err)
+		}
+		if ev.Kind != wantKind {
+			t.Fatalf("事件 kind = %q, want %q", ev.Kind, wantKind)
+		}
 	}
 
 	// 系统通道没有会话：命令必须换回一条 error，而不是落到 nil 会话上 panic。
@@ -172,15 +175,16 @@ func TestWSWithoutIDIsSystemChannel(t *testing.T) {
 		t.Fatalf("写命令: %v", err)
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	if _, payload, err = wsframe.ReadMessage(r, wsframe.DefaultMaxMessageBytes); err != nil {
+	if _, payload, err := wsframe.ReadMessage(r, wsframe.DefaultMaxMessageBytes); err != nil {
 		t.Fatalf("读命令回包: %v", err)
-	}
-	var reply WireEvent
-	if err := json.Unmarshal(payload, &reply); err != nil {
-		t.Fatalf("解析命令回包: %v", err)
-	}
-	if reply.Kind != "error" {
-		t.Fatalf("系统通道上的 prompt 回包 kind = %q, want error", reply.Kind)
+	} else {
+		var reply WireEvent
+		if err := json.Unmarshal(payload, &reply); err != nil {
+			t.Fatalf("解析命令回包: %v", err)
+		}
+		if reply.Kind != "error" {
+			t.Fatalf("系统通道上的 prompt 回包 kind = %q, want error", reply.Kind)
+		}
 	}
 }
 

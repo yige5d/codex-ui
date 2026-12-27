@@ -816,7 +816,7 @@
   要靠它才对得上号——中英混写时光数字数看不出宽度；
   ③ `TurnTimer` **整行**（自定义文案 / 秒数 / 沉默提示）都用 `text-brand`：它说明「这一轮
   还在跑」，灰细字在深色底上几乎看不见，三种灰度叠一行还会像三块不同的信息。
-  「部署」页管 claude 版本（下载源 / 安装进度 / 切换生效版本），切换只影响之后新建的会话。
+  「部署」页管 Codex 运行时版本（下载源 / 安装进度 / 切换生效版本），切换只影响之后新建的会话。
   「技能」页有「导入」（`SkillImportDialog.tsx` + `store.importEntries / importFromPaths`）：
   一次多条，来源是本地文件/文件夹（内容在浏览器里，逐条 `PUT /api/skills/doc`）或飞牛选择器
   挑的 NAS 路径（交给后端 `POST /api/skills/import`，只认 SKILL.md）。飞牛选择器带

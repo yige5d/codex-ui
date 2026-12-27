@@ -92,7 +92,7 @@ func (s *Server) serveDebug() http.Handler {
 		// `CODEXUI_AUTH_TOKEN`**」。以前这里直接调 handleDebugInfo，于是配了令牌的部署
 		// 上同一进程的 `/api/info` 要 401，而 `/_debug` 裸着回 200——NAS 是多用户宿主，
 		// 「只绑回环」只挡住局域网，挡不住同机其它 uid 去读宿主路径、工作区、
-		// 数据目录与 claude 二进制位置。
+		// 数据目录与会话子进程二进制位置。
 		//
 		// 走的是 `s.authed` 同一条 Guard.Check：调试通道的 `Required` 只认环境变量
 		// 令牌（密码规则按通道判定，`authz.ChannelDebug` 不参与 TCP 的会话表）。
@@ -131,7 +131,7 @@ func (s *Server) logDebugBanner() {
 		s.log.Printf("          TCP 端口未开启")
 	}
 	s.log.Printf("数据目录  %s", s.d.Cfg.DataDir)
-	s.log.Printf("claude    %s（%s）", s.d.Manager.Binary(), s.d.ClaudeVersion)
+	s.log.Printf("codex     %s（%s）", s.d.Manager.Binary(), s.d.CodexVersion)
 	s.log.Printf("==============================")
 }
 
@@ -170,7 +170,8 @@ func (s *Server) handleDebugInfo(w http.ResponseWriter, r *http.Request) {
 		"claude_bin":    s.d.Manager.Binary(),
 		"projects_root": s.d.ProjectsRoot,
 		// 当前工作区与在跑的会话数：这两项一变，问题往往就能复现。
-		"claude_version": s.d.ClaudeVersion,
+		"codex_version":  s.d.CodexVersion,
+		"claude_version": s.d.CodexVersion,
 		"workspace": func() string {
 			if s.d.Workspaces == nil {
 				return ""

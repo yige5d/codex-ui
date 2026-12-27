@@ -1,6 +1,6 @@
 // Package process 负责拼装命令行参数、净化子进程环境。
 //
-// 该包不定位可执行文件、也不启动进程：路径只来自 internal/claudebin 的托管版本，
+// 该包不定位可执行文件、也不启动进程：路径只来自托管运行时（internal/codexbin / codex-shim），
 // 这里只产出「带什么参数、给什么环境」，便于单测。
 package process
 

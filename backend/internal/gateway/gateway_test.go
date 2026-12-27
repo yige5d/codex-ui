@@ -272,16 +272,16 @@ func newTestServerWith(t *testing.T, token, dataDir string) (*Server, *fakeMgr) 
 			Version:   "test-1",
 			DataDir:   dataDir,
 		},
-		Guard:         authz.New(token),
-		Hub:           hub.New(),
-		Manager:       mgr,
-		HistoryDir:    t.TempDir(),
-		ProjectsRoot:  root,
-		Settings:      store,
-		Workspaces:    ws,
-		Skills:        skills.New(filepath.Join(t.TempDir(), "skills")),
-		ClaudeVersion: "2.1.325",
-		StartedAt:     time.Now(),
+		Guard:        authz.New(token),
+		Hub:          hub.New(),
+		Manager:      mgr,
+		HistoryDir:   t.TempDir(),
+		ProjectsRoot: root,
+		Settings:     store,
+		Workspaces:   ws,
+		Skills:       skills.New(filepath.Join(t.TempDir(), "skills")),
+		CodexVersion: "2.1.325",
+		StartedAt:    time.Now(),
 	}
 	srv := New(deps, nil)
 	t.Cleanup(srv.CloseTerminals)
@@ -316,8 +316,8 @@ func TestInfoRequiresToken(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("解析: %v", err)
 	}
-	if body["claude_version"] != "2.1.325" {
-		t.Fatalf("claude_version = %v", body["claude_version"])
+	if body["codex_version"] != "2.1.325" || body["claude_version"] != "2.1.325" {
+		t.Fatalf("codex_version = %v, claude_version = %v", body["codex_version"], body["claude_version"])
 	}
 	if body["auth_required"] != true {
 		t.Fatal("auth_required 应为 true")

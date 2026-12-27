@@ -23,10 +23,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 // handleInfo 返回前端启动所需的环境信息。
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
-	// 前端第一屏要判断「有没有装 claude」，这里顺手带一份精简状态，
+	// 前端第一屏要判断「有没有装 Codex 运行时」，这里顺手带一份精简状态，
 	// 免得再发一次 /api/codex/runtime/status 才能决定弹不弹安装提示。
 	//
-	// 未装配部署管理时**不带这两个字段**：前端据此区分"确实没装"与"这套部署不
+	// 未装配部署管理时**不带安装状态字段**：前端据此区分"确实没装"与"这套部署不
 	// 走托管安装"，否则会误弹一个装不了东西的安装提示。
 	ch := channelOf(r)
 	tcpPort, tcpListening, tcpErr := s.TCPStatus()
@@ -34,10 +34,12 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{
 		"version": s.d.Cfg.Version,
 		// base_url 是本次请求的有效前缀：unix 通道是网关前缀，TCP 通道为空。
-		"base_url":       s.baseOf(r),
-		"socket":         s.d.Cfg.AdminSock,
-		"claude_bin":     s.d.Manager.Binary(),
-		"claude_version": s.d.ClaudeVersion,
+		"base_url":   s.baseOf(r),
+		"socket":     s.d.Cfg.AdminSock,
+		"claude_bin": s.d.Manager.Binary(),
+		// codex_version 是规范字段；claude_version 为旧前端保留兼容。
+		"codex_version":  s.d.CodexVersion,
+		"claude_version": s.d.CodexVersion,
 		"projects_root":  s.d.ProjectsRoot,
 		// trim_app 是飞牛里的 appname：前端打开授权页（openAppAuth）要带上它，
 		// 后端调用 trim API 用的是同一个值，所以只从配置派生一份。
@@ -84,11 +86,15 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"thinking_translation_max_chars": translate.MaxTextChars,
 		"started_at":                     s.d.StartedAt,
 	}
-	if s.d.Claude != nil {
-		st := s.d.Claude.Status()
-		// 现在部署页管理的是 Codex 二进制：一个版本都没装时如实报未安装，
+	if s.d.CodexRuntime != nil {
+		st := s.d.CodexRuntime.Status()
+		installed := len(st.Installed) > 0
+		// 部署页管理的是 Codex 二进制：一个版本都没装时如实报未安装，
 		// 首屏弹安装引导去「设置 → 部署」装一个 Codex 版本。
-		body["claude_installed"] = len(st.Installed) > 0
+		// codex_* 是规范字段；claude_* 同值保留给旧缓存前端。
+		body["codex_installed"] = installed
+		body["codex_active"] = st.Active
+		body["claude_installed"] = installed
 		body["claude_active"] = st.Active
 	}
 	writeJSON(w, body)

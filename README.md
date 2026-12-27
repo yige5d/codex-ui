@@ -180,7 +180,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   但外部 Codex CLI 创建的 Thread 不会自动导入侧栏；分叉已映射到 `thread/fork`，按回复分叉会
   用 `codex_turn_id` 定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
-- 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
+- 部署页二进制管理接口为 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部署更新走 WS 事件 `codex.runtime.update`（旧客户端同时收到兼容事件 `claude.update`）。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
 - 全量前端测试（`make test-frontend`，321 个文件约 10–12 分钟）：最近一次全量 4441/4442 通过（唯一失败是一个无关的 5 秒超时用例，单独复跑 62/62 通过）；改动后仍需定期全量回归。
 - 会话 app-server 默认仍是每会话一个 `codex app-server` 进程（约 150–200 MB/会话）；

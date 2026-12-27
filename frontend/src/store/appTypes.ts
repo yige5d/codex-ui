@@ -5,7 +5,7 @@ import type { Item } from "../lib/model";
 import type { SessionMode } from "../lib/sessionMode";
 import type { QueuedPrompt } from "../lib/queue";
 import type { UsageSnapshot } from "../lib/usage";
-import type { Selection, ThinkingTranslationSelection, BrowserStatus, ClaudeCheck, ClaudeStatus, CommandInfo, ConversationInfo, FsAccess, FsListing, FsPickListing, HostFile, InitPayload, LiveTask, OfficeStatus, PermissionPayload, PublicSettings, RuntimesStatus, SandboxStatus, SessionInfo, TurnOutline, WireAttachment, WireEvent, WorkspaceEntry } from "../transport/types";
+import type { Selection, ThinkingTranslationSelection, BrowserStatus, CodexRuntimeCheck, CodexRuntimeStatus, CommandInfo, ConversationInfo, FsAccess, FsListing, FsPickListing, HostFile, InitPayload, LiveTask, OfficeStatus, PermissionPayload, PublicSettings, RuntimesStatus, SandboxStatus, SessionInfo, TurnOutline, WireAttachment, WireEvent, WorkspaceEntry } from "../transport/types";
 export type { SessionInfo } from "../transport/types";
 
 export interface InfoResponse {
@@ -13,11 +13,11 @@ export interface InfoResponse {
   base_url: string;
   socket: string;
   claude_bin: string;
-  claude_version: string;
-  /** 是否有可用的托管 claude 版本（没有就弹安装引导）。 */
-  claude_installed?: boolean;
+  codex_version: string;
+  /** 是否有可用的托管 Codex 运行时（没有就弹安装引导）。 */
+  codex_installed?: boolean;
   /** 当前生效的托管版本号。 */
-  claude_active?: string;
+  codex_active?: string;
   projects_root: string;
   /** 本应用在飞牛里的 appname（后端由 TRIM_APPNAME 派生）：打开授权页要带上它。 */
   trim_app?: string;
@@ -148,10 +148,10 @@ export interface AppState {
   settings: PublicSettings | null;
   settingsSaving: boolean;
 
-  /** 「设置 → 部署」的状态；null 表示还没拉过。 */
-  claude: ClaudeStatus | null;
+  /** 「设置 → 部署」的 Codex 运行时状态；null 表示还没拉过。 */
+  codexRuntime: CodexRuntimeStatus | null;
   /** 部署页的局部错误（检查更新失败、安装失败），不占用全局错误条。 */
-  claudeError: string | null;
+  codexRuntimeError: string | null;
   /**
    * 命令沙箱依赖（bubblewrap）的状态；null 表示还没拉过。
    *
@@ -382,7 +382,7 @@ export interface AppState {
    *
    * 默认 false：弹窗里正在填表单时，一条两秒就消失的话浮在模态上面会挡住输入。
    * 只有「应用级状态提醒」才用它——目前只有附件占用（见 `lib/attachmentUsage`）：
-   * 那条提醒恰恰要盖过首屏可能出现的「claude 未安装」弹窗，否则用户根本看不见。
+   * 那条提醒恰恰要盖过首屏可能出现的「Codex 未安装」弹窗，否则用户根本看不见。
    * 它仍然是 `pointer-events-none`，不挡任何操作。
    */
   toast: { seq: number; text: string; aboveModal?: boolean } | null;
@@ -420,9 +420,9 @@ export interface AppState {
    */
   applyRestartAll: (path: string, body: unknown) => Promise<{ ok: boolean; warning?: string }>;
 
-  loadClaudeStatus: () => Promise<void>;
-  /** 查询 registry 最新版本；失败只写 claudeError。 */
-  checkClaudeUpdate: () => Promise<ClaudeCheck | null>;
+  loadCodexRuntimeStatus: () => Promise<void>;
+  /** 查询 registry 最新版本；失败只写 codexRuntimeError。 */
+  checkCodexRuntimeUpdate: () => Promise<CodexRuntimeCheck | null>;
   /** 拉一次沙箱依赖状态（启动时、运行时页打开时）。失败静默：它只影响菜单档位。 */
   loadSandboxStatus: () => Promise<void>;
   /** 查 Debian 索引里 bubblewrap 的最新版本。 */
@@ -453,20 +453,20 @@ export interface AppState {
   installSandbox: () => Promise<boolean>;
   /** 删除本应用托管的 bwrap（系统 PATH 里那份不动）；成功返回 true。 */
   removeSandbox: () => Promise<boolean>;
-  installClaude: (version: string, source?: string) => Promise<boolean>;
+  installCodexRuntime: (version: string, source?: string) => Promise<boolean>;
   /** 取消正在进行的安装；没有任务时后端幂等返回当前状态。 */
-  cancelClaudeInstall: () => Promise<boolean>;
+  cancelCodexRuntimeInstall: () => Promise<boolean>;
   /**
    * 清掉最近一次安装任务的记录（部署页「清除下载记录」）。
    *
    * 只清终态：任务还在跑时后端回 409，前端如实报出来——清掉那条进度等于把
    * 一次仍在进行的下载在界面上抹掉，用户既看不到进度也点不到「取消安装」。
    */
-  clearClaudeJob: () => Promise<boolean>;
+  clearCodexRuntimeJob: () => Promise<boolean>;
   /** 删除一个已安装且未生效的版本。 */
-  deleteClaudeVersion: (version: string) => Promise<boolean>;
-  setClaudeActive: (version: string) => Promise<boolean>;
-  setClaudeSource: (source: string) => Promise<boolean>;
+  deleteCodexRuntimeVersion: (version: string) => Promise<boolean>;
+  setCodexRuntimeActive: (version: string) => Promise<boolean>;
+  setCodexRuntimeSource: (source: string) => Promise<boolean>;
 
   refreshSessions: () => Promise<void>;
   /**

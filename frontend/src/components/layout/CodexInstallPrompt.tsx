@@ -1,6 +1,6 @@
-// 首屏的「claude 未安装」提示。
+// 首屏的「Codex 未安装」提示。
 //
-// 应用不再内置 claude，全新部署时后端能起来但一个会话都开不出来。这里只负责
+// 应用不再内置运行时二进制，全新部署时后端能起来但一个会话都开不出来。这里只负责
 // 把人送到「设置 → 部署」——真正的下载与进度都在那一页，避免两处各写一套安装逻辑。
 //
 // 版式刻意用居中的窄卡片（图标 / 标题 / 一句话 / 等宽按钮），而不是默认的
@@ -11,7 +11,7 @@ import { Dialog } from "../common/Dialog";
 import { Button } from "../common/Button";
 import { IconAlert, IconClose } from "../common/Icons";
 
-export function ClaudeInstallPrompt({
+export function CodexInstallPrompt({
   open,
   onClose,
   onGoDeploy,

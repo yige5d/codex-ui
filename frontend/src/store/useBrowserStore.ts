@@ -2,7 +2,7 @@
 //
 // 内置浏览器 = 本二进制的 `mcp-browser` 子命令（内置 MCP 服务）+ 托管下载的
 // playwright 运行时与 Chromium/Firefox 内核。这里只管三件事：读状态、触发安装、卸载。
-// 安装是后台任务：接口立即返回，进度靠轮询 status（和 claude 版本下载同一套形态）。
+// 安装是后台任务：接口立即返回，进度靠轮询 status（和 Codex 运行时下载同一套形态）。
 import { create } from "zustand";
 import { apiFetch } from "../lib/runtime";
 import { errText } from "../lib/errors";

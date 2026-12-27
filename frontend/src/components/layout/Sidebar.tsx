@@ -185,14 +185,14 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
   }, [githubEnabledForPR, gitlabEnabledForPR]);
   const prBadges = usePRBadges();
   const t = useT();
-  const claude = useAppStore((s) => s.claude);
+  const codexRuntime = useAppStore((s) => s.codexRuntime);
   const authRequired = useAppStore((s) => Boolean(s.info?.auth_required));
   const channel = useAppStore((s) => s.info?.channel);
   const logout = useAppStore((s) => s.logout);
   // 只有「已装过」才提示更新：一个版本都没装时走首屏的安装弹窗，
   // 否则左下角会同时出现两个入口，指向同一件事。
-  const updateAvailable = Boolean(claude?.update_available && claude.active);
-  const claudeLatest = claude?.latest ?? "";
+  const updateAvailable = Boolean(codexRuntime?.update_available && codexRuntime.active);
+  const codexLatest = codexRuntime?.latest ?? "";
   const locale = useLocale();
   const workspaces = useAppStore((s) => s.workspaces);
   const currentWorkspace = useAppStore((s) => s.currentWorkspace);
@@ -1462,7 +1462,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
             onClick={onOpenDeploy}
             className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg text-brand hover:bg-black/5"
             aria-label={t("有新版本可安装", "Update available")}
-            title={t(`有更新 ${claudeLatest}`, `Update ${claudeLatest}`)}
+            title={t(`有更新 ${codexLatest}`, `Update ${codexLatest}`)}
           >
             <IconDownload size={18} />
           </button>
@@ -1915,10 +1915,10 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
             type="button"
             onClick={onOpenDeploy}
             className="side-row text-brand hover:bg-brand/10"
-            title={t(`有更新 ${claudeLatest}，点击去部署页安装`, `Update ${claudeLatest} available — open deployment`)}
+            title={t(`有更新 ${codexLatest}，点击去部署页安装`, `Update ${codexLatest} available — open deployment`)}
           >
             <IconDownload size={15} className="pointer-coarse:h-[17px] pointer-coarse:w-[17px]" />
-            <span className="text-[12px] pointer-coarse:text-[13px]">{t(`有更新 ${claudeLatest}`, `Update ${claudeLatest}`)}</span>
+            <span className="text-[12px] pointer-coarse:text-[13px]">{t(`有更新 ${codexLatest}`, `Update ${codexLatest}`)}</span>
             <span className="ml-auto text-[10px] text-brand/80 pointer-coarse:text-[11px]">{t("去安装", "Install")}</span>
           </button>
         )}

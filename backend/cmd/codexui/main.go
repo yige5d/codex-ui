@@ -27,7 +27,6 @@ import (
 	"codexui/backend/internal/authz"
 	"codexui/backend/internal/bot"
 	"codexui/backend/internal/browserbin"
-	"codexui/backend/internal/claudebin"
 	"codexui/backend/internal/clitool"
 	"codexui/backend/internal/codex"
 	"codexui/backend/internal/codexbin"
@@ -231,17 +230,14 @@ func main() {
 	// 清理交给用户在「设置 → 附件」里做。
 	attachStore := attachstore.New(filepath.Join(cfg.DataDir, "attachments"), 0)
 
-	// claude 二进制只来自按版本下载到数据目录的托管版本，由设置页选择生效版本。
-	claudeMgr, err := claudebin.Open(cfg.ClaudeVersions)
-	if err != nil {
-		logger.Printf("启动失败: %v", err)
-		os.Exit(1)
-	}
-	resolveClaude := claudeMgr.BinPath
 	// 会话子进程由本二进制自己充当「claude CLI」（见 codexshim）：manager 仍然按
 	// claude 的方式拼参数、拉进程、说 stream-json，实际由 codex-shim 转给 Codex。
-	if selfExe, err := os.Executable(); err == nil {
-		resolveClaude = func() (string, error) { return selfExe, nil }
+	selfExe, selfErr := os.Executable()
+	resolveShim := func() (string, error) {
+		if selfErr != nil {
+			return "", selfErr
+		}
+		return selfExe, nil
 	}
 
 	// 托管 codex 二进制：设置 → 部署 页按版本从 npm 平台包下载，面板里切换生效版本。
@@ -273,11 +269,10 @@ func main() {
 	codexSvc.SetHistoryDir(cfg.HistoryDir)
 
 	// 代理设置要能覆盖三类出站：claude 子进程（manager 注入环境变量）、
-	// 面板自己的 HTTP（拉模型/探测/下载 claude）、以及 spawn 出来的 git。
+	// 面板自己的 HTTP（拉模型/探测/下载 Codex 运行时）、以及 spawn 出来的 git。
 	// 后两者不会自动读设置，必须在装配层把取值函数接进去。
 	proxyNow := func() string { return store.Get().ProxyURL }
 	settings.SetProxySource(proxyNow)
-	claudebin.SetProxySource(proxyNow)
 	codexbin.SetProxySource(proxyNow)
 	gitctl.SetProxySource(proxyNow)
 	// MCP 探测、内置搜索与浏览器运行时下载都是面板自己发的出站请求，
@@ -417,7 +412,7 @@ func main() {
 
 	var mgrRef atomic.Pointer[manager.Manager]
 	var srvRef atomic.Pointer[gateway.Server]
-	mgr := manager.New(cfg, resolveClaude, store, func(sid string, ev session.Event) {
+	mgr := manager.New(cfg, resolveShim, store, func(sid string, ev session.Event) {
 		srv := srvRef.Load()
 		if srv != nil {
 			srv.ObserveTimelineEvent(sid, ev)
@@ -704,10 +699,10 @@ func main() {
 		DirsProtected:         gateway.ProtectedDirs(cfg.DataDir, cfg.ClaudeHome),
 		Codex:                 codexSvc,
 		RestartCodexAppServer: sharedSrv.Restart,
-		// 设置 → 部署 页管理的是 Codex 版本：ClaudeDeployer 接口是同一形状，直接接上。
-		Claude:        codexMgr,
+		// 设置 → 部署 页管理的是 Codex 版本。
+		CodexRuntime:  codexMgr,
 		ProjectsRoot:  cfg.ProjectsRoot,
-		ClaudeVersion: claudeVersionForInfo(codexMgr, mgr.Binary()),
+		CodexVersion:  codexVersionForInfo(codexMgr, mgr.Binary()),
 		TerminalShell: cfg.TerminalShell,
 		StartedAt:     time.Now(),
 	}, logger)
@@ -815,11 +810,11 @@ func main() {
 	// 本来就会把磁盘上每一份转录列出来（`handleListConversations` 第 1 步），
 	// 不需要预热来顺手收养。
 
-	// 后台定时检查 claude 新版本：启动即查一次，之后每小时一次；有新版时
+	// 后台定时检查 Codex 新版本：启动即查一次，之后每小时一次；有新版时
 	// 通过系统通道推给打开的面板（侧栏点亮更新提示）。
 	watchCtx, stopWatch := context.WithCancel(context.Background())
 	defer stopWatch()
-	startClaudeUpdateWatch(watchCtx, codexMgr, srv, claudeUpdateInterval, logger)
+	startCodexRuntimeUpdateWatch(watchCtx, codexMgr, srv, codexRuntimeUpdateInterval, logger)
 
 	go scheduleRunner.Start(watchCtx)
 	// 自动化任务文件的变更监视：覆盖「别的设备改了」与「模型通过 mcp-codexui 建了任务」
@@ -915,17 +910,17 @@ func migrateConversationID(conv *conversation.Store, from, to string, notify fun
 	}
 }
 
-// claudeVersionForInfo 给 /api/info 的版本展示用：有生效的 codex 版本就报它，
+// codexVersionForInfo 给 /api/info 的版本展示用：有生效的 codex 版本就报它，
 // 否则退回 shim 自身的版本号。
-func claudeVersionForInfo(m *codexbin.Manager, shimBin string) string {
+func codexVersionForInfo(m *codexbin.Manager, shimBin string) string {
 	if v := m.Active(); v != "" {
 		return v
 	}
-	return probeClaudeVersion(shimBin)
+	return probeShimVersion(shimBin)
 }
 
-// probeClaudeVersion 取一次 `claude --version` 用于 /api/info 展示；失败不阻塞启动。
-func probeClaudeVersion(bin string) string {
+// probeShimVersion 取一次 shim 的 `--version` 用于 /api/info 展示；失败不阻塞启动。
+func probeShimVersion(bin string) string {
 	if bin == "" {
 		return ""
 	}

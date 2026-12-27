@@ -1,4 +1,4 @@
-// 首屏 bootstrap、设置保存、模型/沙箱/代理切换与托管 claude / bwrap 部署 action。
+// 首屏 bootstrap、设置保存、模型/沙箱/代理切换与托管 Codex 运行时 / bwrap 部署 action。
 import type { AppState, StoreSet } from "../appTypes";
 
 import { readActiveId, readDraftNewChat } from "../appStorage";
@@ -18,14 +18,14 @@ import { isNewChat } from "../../lib/newChat";
 import { normalizeSettings } from "../../lib/providerForm";
 import { apiFetch, setToken } from "../../lib/runtime";
 import { contentItemCount } from "../../lib/titles";
-import type { BrowserStatus, ClaudeCheck, ClaudeStatus, ConversationInfo, OfficeStatus, PublicSettings, RuntimesStatus, SandboxStatus, SessionInfo, SkillsPayload, WorkspacesPayload } from "../../transport/types";
+import type { BrowserStatus, CodexRuntimeCheck, CodexRuntimeStatus, ConversationInfo, OfficeStatus, PublicSettings, RuntimesStatus, SandboxStatus, SessionInfo, SkillsPayload, WorkspacesPayload } from "../../transport/types";
 
-export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<AppState, "bootstrap" | "loadSettings" | "loadInfo" | "logout" | "saveSettings" | "selectModel" | "applyProxy" | "applySandbox" | "applyRestartAll" | "loadSandboxStatus" | "checkSandboxUpdates" | "updateSandbox" | "loadRuntimesStatus" | "setRuntimesMissing" | "setBrowserRuntimeStatus" | "setOfficeRuntimeStatus" | "loadDiskSkills" | "removeSandbox" | "installSandbox" | "loadClaudeStatus" | "checkClaudeUpdate" | "installClaude" | "cancelClaudeInstall" | "clearClaudeJob" | "deleteClaudeVersion" | "setClaudeActive" | "setClaudeSource"> {
+export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<AppState, "bootstrap" | "loadSettings" | "loadInfo" | "logout" | "saveSettings" | "selectModel" | "applyProxy" | "applySandbox" | "applyRestartAll" | "loadSandboxStatus" | "checkSandboxUpdates" | "updateSandbox" | "loadRuntimesStatus" | "setRuntimesMissing" | "setBrowserRuntimeStatus" | "setOfficeRuntimeStatus" | "loadDiskSkills" | "removeSandbox" | "installSandbox" | "loadCodexRuntimeStatus" | "checkCodexRuntimeUpdate" | "installCodexRuntime" | "cancelCodexRuntimeInstall" | "clearCodexRuntimeJob" | "deleteCodexRuntimeVersion" | "setCodexRuntimeActive" | "setCodexRuntimeSource"> {
   return {
     bootstrap: async () => {
       if (runtimeBoxes.bootstrapPromise) return runtimeBoxes.bootstrapPromise;
       // 页面重新可见 / 网络恢复时的核对监听：**在首屏请求之前就挂**。
-      // 挂在下面对 `claude_installed === false` 的早退之后的话，那种部署里
+      // 挂在下面对 `codex_installed === false` 的早退之后的话，那种部署里
       // （以及首屏请求失败时）就再也没有入口把它装上了。
       bindLiveReconcile(get);
       runtimeBoxes.bootstrapPromise = (async () => {
@@ -83,7 +83,7 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
           for (const c of conversationList) serverConversations.add(c.id);
 
           // 部署状态独立拉取：失败不影响主流程（离线时只是拿不到「有更新」提示）。
-          void get().loadClaudeStatus();
+          void get().loadCodexRuntimeStatus();
           // 沙箱依赖同理：它决定权限菜单给哪一套档位，拿不到就按「不可用」处理，
           // 菜单会退回原生那几档（那是能跑的那一套）。
           void get().loadSandboxStatus();
@@ -93,9 +93,9 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
           // 后端每小时查一次新版本，有更新就通过系统通道推过来。
           openSystemChannel();
 
-          // 没有可用的 claude 时不要自动建会话：后端必然失败，只会弹一条红条，
+          // 没有可用的 Codex 运行时不要自动建会话：后端必然失败，只会弹一条红条，
           // 而首屏的安装引导已经把话说清楚了。
-          if (info.claude_installed === false) return;
+          if (info.codex_installed === false) return;
 
           // 只恢复**上次打开的那条**（`codexui-active-session`），且必须仍未归档。
           //
@@ -530,142 +530,142 @@ export function createSettingsActions(set: StoreSet, get: () => AppState): Pick<
       }
     },
 
-    loadClaudeStatus: async () => {
+    loadCodexRuntimeStatus: async () => {
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/status");
-        set({ claude: st, claudeError: null });
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/status");
+        set({ codexRuntime: st, codexRuntimeError: null });
         // /api/info 里的安装状态是启动时算的：装完/切版本后要同步，
         // 否则「未安装」弹窗和侧栏更新标记会一直停在旧值。
         const cur = get().info;
         const usable = st.installed.length > 0;
-        if (cur && (cur.claude_installed !== usable || cur.claude_active !== st.active)) {
+        if (cur && (cur.codex_installed !== usable || cur.codex_active !== st.active)) {
           set({
             info: {
               ...cur,
-              claude_installed: usable,
-              claude_active: st.active,
-              claude_version: st.active || cur.claude_version,
+              codex_installed: usable,
+              codex_active: st.active,
+              codex_version: st.active || cur.codex_version,
             },
           });
         }
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
       }
     },
 
-    checkClaudeUpdate: async () => {
-      set({ claudeError: null });
+    checkCodexRuntimeUpdate: async () => {
+      set({ codexRuntimeError: null });
       try {
-        const res = await apiFetch<ClaudeCheck>("/api/codex/runtime/check", { method: "POST" });
-        await get().loadClaudeStatus();
+        const res = await apiFetch<CodexRuntimeCheck>("/api/codex/runtime/check", { method: "POST" });
+        await get().loadCodexRuntimeStatus();
         return res;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return null;
       }
     },
 
-    installClaude: async (version, source) => {
-      set({ claudeError: null });
+    installCodexRuntime: async (version, source) => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/install", {
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/install", {
           method: "POST",
           body: JSON.stringify({ version, source: source ?? "" }),
         });
-        set({ claude: st });
+        set({ codexRuntime: st });
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
-      // 后台安装：轮询到终态为止。失败也停在 claude.job.error 上，由部署页展示。
+      // 后台安装：轮询到终态为止。失败也停在 codexRuntime.job.error 上，由部署页展示。
       return new Promise<boolean>((resolve) => {
-        if (runtimeBoxes.claudePollTimer !== null) window.clearTimeout(runtimeBoxes.claudePollTimer);
+        if (runtimeBoxes.codexRuntimePollTimer !== null) window.clearTimeout(runtimeBoxes.codexRuntimePollTimer);
         const tick = async () => {
-          runtimeBoxes.claudePollTimer = null;
+          runtimeBoxes.codexRuntimePollTimer = null;
           try {
-            const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/status");
-            set({ claude: st });
+            const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/status");
+            set({ codexRuntime: st });
             const phase = st.job?.phase;
             if (phase === "done" || phase === "error" || phase === "cancelled") {
-              await get().loadClaudeStatus();
-              if (phase === "error") set({ claudeError: st.job?.error ?? "安装失败" });
+              await get().loadCodexRuntimeStatus();
+              if (phase === "error") set({ codexRuntimeError: st.job?.error ?? "安装失败" });
               resolve(phase === "done");
               return;
             }
           } catch {
             // 轮询期间的网络抖动不当作失败，继续下一轮
           }
-          runtimeBoxes.claudePollTimer = window.setTimeout(() => void tick(), 800);
+          runtimeBoxes.codexRuntimePollTimer = window.setTimeout(() => void tick(), 800);
         };
-        runtimeBoxes.claudePollTimer = window.setTimeout(() => void tick(), 400);
+        runtimeBoxes.codexRuntimePollTimer = window.setTimeout(() => void tick(), 400);
       });
     },
 
-    cancelClaudeInstall: async () => {
-      set({ claudeError: null });
+    cancelCodexRuntimeInstall: async () => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/cancel", { method: "POST" });
-        set({ claude: st });
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/cancel", { method: "POST" });
+        set({ codexRuntime: st });
         return true;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
     },
 
-    clearClaudeJob: async () => {
-      set({ claudeError: null });
+    clearCodexRuntimeJob: async () => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/job/clear", { method: "POST" });
-        set({ claude: st });
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/job/clear", { method: "POST" });
+        set({ codexRuntime: st });
         return true;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
     },
 
-    deleteClaudeVersion: async (version) => {
-      set({ claudeError: null });
+    deleteCodexRuntimeVersion: async (version) => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>(`/api/codex/runtime/version?version=${encodeURIComponent(version)}`, {
+        const st = await apiFetch<CodexRuntimeStatus>(`/api/codex/runtime/version?version=${encodeURIComponent(version)}`, {
           method: "DELETE",
         });
-        set({ claude: st });
+        set({ codexRuntime: st });
         return true;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
     },
 
-    setClaudeActive: async (version) => {
-      set({ claudeError: null });
+    setCodexRuntimeActive: async (version) => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/active", {
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/active", {
           method: "POST",
           body: JSON.stringify({ version }),
         });
-        set({ claude: st });
-        await get().loadClaudeStatus();
+        set({ codexRuntime: st });
+        await get().loadCodexRuntimeStatus();
         return true;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
     },
 
-    setClaudeSource: async (source) => {
-      set({ claudeError: null });
+    setCodexRuntimeSource: async (source) => {
+      set({ codexRuntimeError: null });
       try {
-        const st = await apiFetch<ClaudeStatus>("/api/codex/runtime/source", {
+        const st = await apiFetch<CodexRuntimeStatus>("/api/codex/runtime/source", {
           method: "POST",
           body: JSON.stringify({ source }),
         });
-        set({ claude: st });
+        set({ codexRuntime: st });
         return true;
       } catch (e) {
-        set({ claudeError: errText(e) });
+        set({ codexRuntimeError: errText(e) });
         return false;
       }
     },

@@ -8,7 +8,7 @@ import { token } from "./appStorage";
 import { sysChanBox } from "./wsRegistry";
 import { runtimeSync, appStore } from "./sessionSync";
 
-/** 打开系统通道（幂等）。系统通道只收应用级事件（claude 更新、对话列表变化），事件交给 applyEvent 统一处理。 */
+/** 打开系统通道（幂等）。系统通道只收应用级事件（Codex 运行时更新、对话列表变化），事件交给 applyEvent 统一处理。 */
 export function openSystemChannel(): void {
   if (sysChanBox.client) return;
   let firstOpen = true;
@@ -18,7 +18,7 @@ export function openSystemChannel(): void {
       // 自动化任务可能在没人看屏幕时新建对话，这里收到就刷新列表。
       // `session.attention` 也要放行：那条载荷自带会话 id，与「打开着哪条」无关。
       if (
-        ev.kind === "claude.update" ||
+        ev.kind === "codex.runtime.update" ||
         ev.kind === "conversations.changed" ||
         ev.kind === "conversation.title" ||
         ev.kind === "conversation.worktree" ||
@@ -61,7 +61,7 @@ export function openSystemChannel(): void {
         firstOpen = false;
         return;
       }
-      void appStore.getState().loadClaudeStatus();
+      void appStore.getState().loadCodexRuntimeStatus();
       void appStore.getState().refreshConversations();
       // 断线期间别的设备改的设置（新增提供商 / 换模型）不会有推送补上，重连后补拉一次。
       void appStore.getState().loadSettings();
