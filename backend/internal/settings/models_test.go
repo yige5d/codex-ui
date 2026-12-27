@@ -50,6 +50,40 @@ func TestParseModelsStripsGeminiPrefix(t *testing.T) {
 	}
 }
 
+// 除 Gemini 的 models/ 前缀外，其他 "/" 前缀必须完整保留，并且只按完整 ID 去重。
+// 回归：曾经按最后一个 "/" 截断，导致 agentrouter/x 与 workbuddy/x 合并，
+// 后一条被当成重复项丢掉，先出现的那条也丢了真实前缀。
+func TestParseModelsKeepsProviderPrefixAndDedupesByFullID(t *testing.T) {
+	got, err := parseModels([]byte(`{"data":[
+	  {"id":"agentrouter/shared-model","display_name":"Shared A","owned_by":"agentrouter"},
+	  {"id":"workbuddy/shared-model","display_name":"Shared B","owned_by":"workbuddy"},
+	  {"id":"vendor/team/shared-model","display_name":"Shared C","owned_by":"vendor"},
+	  {"id":"agentrouter/shared-model","display_name":"Duplicate"},
+	  {"id":"models/gemini-1.5-pro","name":"models/gemini-1.5-pro"},
+	  {"id":"gemini-1.5-pro","display_name":"Duplicate Gemini"}
+	]}`))
+	if err != nil {
+		t.Fatalf("parseModels: %v", err)
+	}
+	wantIDs := []string{
+		"agentrouter/shared-model",
+		"workbuddy/shared-model",
+		"vendor/team/shared-model",
+		"gemini-1.5-pro",
+	}
+	if len(got) != len(wantIDs) {
+		t.Fatalf("应解析出 %d 个模型，实际 %+v", len(wantIDs), got)
+	}
+	for i, want := range wantIDs {
+		if got[i].ID != want {
+			t.Fatalf("第 %d 个模型 ID = %q，期望 %q", i, got[i].ID, want)
+		}
+	}
+	if got[0].Display != "Shared A" || got[1].Display != "Shared B" {
+		t.Fatalf("display_name 应保留：%+v", got)
+	}
+}
+
 // 真实中转的模型条目很大（description / modalities / context_window 全带），
 // 整份响应经常超过 4KB。曾经把小上限用于读取，导致合法 JSON 被截断后误报
 // 「不是合法 JSON」——这条是回归测试。

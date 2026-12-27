@@ -496,9 +496,12 @@ func decodeItems(items []any) []Model {
 	seen := make(map[string]bool, len(items))
 	add := func(id, display, owned string, ctxLen, maxOut int) {
 		id = strings.TrimSpace(id)
-		// Gemini 的条目名形如 models/gemini-1.5-pro，对外只留模型名。
-		if i := strings.LastIndex(id, "/"); i >= 0 {
-			id = id[i+1:]
+		// 只剥 Gemini 的 models/ 路径前缀（models/gemini-1.5-pro → gemini-1.5-pro）。
+		// 不能按最后一个 "/" 截断：中转/聚合网关用前缀区分来源，例如
+		// agentrouter/x 与 workbuddy/x 是两条不同的模型 ID，截断既会把后一条
+		// 当成重复项丢掉，也会让保存下来的模型 ID 丢失真实前缀。
+		if strings.HasPrefix(id, "models/") {
+			id = strings.TrimPrefix(id, "models/")
 		}
 		if id == "" || seen[id] {
 			return

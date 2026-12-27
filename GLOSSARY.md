@@ -37,4 +37,8 @@ _Avoid_: Claude plugin, 插件页
 向 Codex 提供插件目录的来源，例如本地路径、Git 仓库或远程目录；注册在用户级配置中，可添加、移除与刷新。
 _Avoid_: plugin store, 插件市场条目
 
+**Model ID**:
+端点请求里使用的完整模型标识，可带来源前缀（如 `provider/model`）；解析模型列表时必须原样保留，只有 Gemini 的 `models/` 路径前缀会剥掉。
+_Avoid_: 模型短名、按最后一个 `/` 截断的名字
+
 中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值；Plugin 显示为「插件」，Marketplace 显示为「市场」。旧 Claude 插件市场已移除，不作为本术语表的 Plugin。

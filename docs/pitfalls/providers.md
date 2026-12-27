@@ -56,6 +56,11 @@
   一次，结论经 `AuthInfo.SwitchedTo`（探测是 `ProbeResult.auth_switched_to`）带回界面，
   提示用户把「认证方式」改过来——对话没有重试的机会。
   Gemini 的 `x-goog-api-key` 随协议一起删掉了。
+- **模型 ID 只剥 Gemini 的 `models/` 路径前缀，不能按最后一个 `/` 截断**（`decodeItems`）：
+  中转/聚合网关用前缀区分来源，`agentrouter/x` 与 `workbuddy/x` 是两条不同的模型。
+  按最后一个 `/` 截断会把它俩归并成同一个 ID、后一条被 `seen` 当成重复项丢掉，先出现的
+  那条保存到配置时也丢了真实前缀。只有 `models/` 开头才剥掉这一段，其余完整保留；
+  去重键就是归一化后的完整模型 ID（完全相同的 ID 才合并）。
 - **`context_window` 是对象时取 `supported` 的最大值、不是 `default`**（`contextLengthOf`）：
   wb2api 这类网关对每个模型都回
   `"context_window":{"default":300000,"supported":[300000,1000000]}`，
