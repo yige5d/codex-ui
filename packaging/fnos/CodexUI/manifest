@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.7
+version                    = 0.1.8
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 插件页 UI 对齐上游：共享插件行、可收起的市场来源面板、专用安装确认弹窗与详情页骨架
+changelog                  = 修复获取模型列表时按最后一个 / 截断模型 ID，导致不同前缀同名模型被合并或丢弃；仅剥离 Gemini 的 models/ 前缀
