@@ -497,6 +497,9 @@ func TestCodexRuntimeActivatePerSessionModeKeepsSessions(t *testing.T) {
 	f := &fakeDeploy{}
 	srv := withDeploy(t, f)
 	mgr := srv.d.Manager.(*fakeMgr)
+	if _, err := srv.d.Settings.Apply(settings.Patch{CodexAppServerMode: stringPtr(settings.CodexAppServerPerSession)}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
 	mgr.listed = []manager.Info{{ID: "sess-1", Cwd: srv.d.ProjectsRoot, State: "ready"}}
 	restarted := 0
 	srv.d.RestartCodexAppServer = func(context.Context) error {

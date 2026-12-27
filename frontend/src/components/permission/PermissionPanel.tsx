@@ -73,9 +73,25 @@ export function PermissionPanel({ perm, onReply }: Props) {
   // Codex 命令审批可能带 proposedExecpolicyAmendment：以后匹配该前缀的命令免询问。
   const execpolicy = suggestions.find((s) => s.type === "execpolicy") as Extract<PermissionSuggestion, { type: "execpolicy" }> | undefined;
 
+  // Codex 网络策略修订（host + allow/deny）：可用时作为独立按钮，回包命中服务端
+  // 记录的允许集合才应用策略，否则退回普通允许。
+  const networkPolicies = suggestions.filter(
+    (s): s is Extract<PermissionSuggestion, { type: "networkPolicy" }> =>
+      s.type === "networkPolicy" &&
+      typeof (s as { amendment?: { host?: unknown; action?: unknown } }).amendment?.host === "string" &&
+      ((s as { amendment?: { host?: unknown; action?: unknown } }).amendment?.action === "allow" ||
+        (s as { amendment?: { host?: unknown; action?: unknown } }).amendment?.action === "deny"),
+  );
+
+  // availableDecisions 收窄时后端会给显式 can_allow / can_deny；缺省保持可用。
+  const canAllow = perm.can_allow !== false;
+  const canDeny = perm.can_deny !== false;
+
   const allowOnce = () => onReply({ allow: true });
   const allowForSession = () => onReply({ allow: true, updatedPermissions: { type: "allowSession" } });
   const allowExecpolicy = () => onReply({ allow: true, updatedPermissions: { type: "execpolicy" } });
+  const applyNetworkPolicy = (host: string, action: "allow" | "deny") =>
+    onReply({ allow: true, updatedPermissions: { type: "networkPolicy", amendment: { host, action } } });
   const switchMode = () => onReply({ allow: true, updatedPermissions: setMode });
   const deny = () => onReply({ allow: false, message: t("用户拒绝", "User denied") });
 
@@ -133,13 +149,15 @@ export function PermissionPanel({ perm, onReply }: Props) {
 
       {/* 底栏 `shrink-0`：正文再长也不许把它压扁（见外层 `max-h` 的注释）。 */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-amber-200/60 px-3.5 py-3 dark:border-amber-900/40">
-        <button
-          type="button"
-          onClick={allowOnce}
-          className="rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-medium text-canvas hover:opacity-90"
-        >
-          {t("允许", "Allow")}
-        </button>
+        {canAllow && (
+          <button
+            type="button"
+            onClick={allowOnce}
+            className="rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-medium text-canvas hover:opacity-90"
+          >
+            {t("允许", "Allow")}
+          </button>
+        )}
         {allowSession && (
           <button
             type="button"
@@ -159,6 +177,22 @@ export function PermissionPanel({ perm, onReply }: Props) {
             {t("始终允许此类命令", "Always allow commands like this")}
           </button>
         )}
+        {networkPolicies.map((s) => {
+          const host = s.amendment!.host!;
+          const action = s.amendment!.action!;
+          return (
+            <button
+              key={`network-${action}-${host}`}
+              type="button"
+              onClick={() => applyNetworkPolicy(host, action)}
+              className="max-w-full rounded-lg bg-emerald-50 px-3 py-1.5 text-left text-[11.5px] font-medium break-all text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800"
+            >
+              {action === "allow"
+                ? t(`始终允许访问 ${host}`, `Always allow ${host}`)
+                : t(`始终拒绝访问 ${host}`, `Always deny ${host}`)}
+            </button>
+          );
+        })}
         {setMode?.mode && (
           <button
             type="button"
@@ -168,13 +202,15 @@ export function PermissionPanel({ perm, onReply }: Props) {
             {t("切到", "Switch to")} {setMode.mode} {t("模式", "mode")}
           </button>
         )}
-        <button
-          type="button"
-          onClick={deny}
-          className="ml-auto rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-danger ring-1 ring-rose-300 hover:bg-rose-50 dark:ring-rose-900"
-        >
-          {t("拒绝", "Deny")}
-        </button>
+        {canDeny && (
+          <button
+            type="button"
+            onClick={deny}
+            className="ml-auto rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-danger ring-1 ring-rose-300 hover:bg-rose-50 dark:ring-rose-900"
+          >
+            {t("拒绝", "Deny")}
+          </button>
+        )}
       </div>
     </div>
   );

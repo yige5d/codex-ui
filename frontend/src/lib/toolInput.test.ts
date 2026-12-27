@@ -136,3 +136,19 @@ describe("URL 字段", () => {
     expect(describeToolInput({ url: "javascript:alert(1)" }, t)[0]).toMatchObject({ kind: "text" });
   });
 });
+
+describe("网络字段标签", () => {
+  it("中文 / 英文标签都有人话", () => {
+    const zh = describeToolInput({ network_host: "api.example.com", network_protocol: "https" }, t);
+    expect(zh).toEqual([
+      { kind: "text", key: "network_host", label: "网络主机", text: "api.example.com" },
+      { kind: "text", key: "network_protocol", label: "网络协议", text: "https" },
+    ]);
+    const tEn = (zhText: string, en?: string) => en ?? zhText;
+    const en = describeToolInput({ network_host: "api.example.com", network_protocol: "https" }, tEn, "en");
+    expect(en).toEqual([
+      { kind: "text", key: "network_host", label: "Network host", text: "api.example.com" },
+      { kind: "text", key: "network_protocol", label: "Network protocol", text: "https" },
+    ]);
+  });
+});

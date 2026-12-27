@@ -24,7 +24,7 @@ Apache-2.0）的 fork：保留了它的界面、右侧栏、飞牛宿主集成�
 gateway ── manager ── codexui（作为 claude CLI 拉起）
                          │  stdin/stdout: claude stream-json（兼容层）
                          ▼
-                    codex-shim  ──stdio JSON-RPC──▶  codex app-server（每会话一个）
+                    codex-shim  ──Unix WebSocket──▶  codex app-server（默认共享 daemon）
                          │                           ├─ Thread / Turn / Item
                          │                           └─ MCP servers（.claude.json 翻译而来）
                          └─ 追加 claude 格式转录到 $CODEXUI_CLAUDE_HOME/.claude/projects/
@@ -34,13 +34,13 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   是 `codexui` 自己的 `codex-shim` 子命令，它把 claude 协议翻成 Codex `app-server` 调用
   （`thread/start` / `thread/resume` / `turn/start` / `turn/steer` / `turn/interrupt` /
   `thread/compact/start` / `thread/delete` 等）。
-- **会话 app-server 模式**：默认每个会话一个 `codex app-server` 进程；可在
-  「设置 → 通用 → 会话 app-server」切到**共享 daemon**：由主进程托管唯一一个
+- **会话 app-server 模式**：默认使用**共享 daemon**：由主进程托管唯一一个
   `codex app-server --listen unix://...`，管理服务（账号/插件/状态）与所有会话 shim 经
-  Unix WebSocket 连接同一进程。提供商/密钥、MCP、cwd、模型、审批与沙箱通过 thread/turn
-  级参数或 `config` 覆盖隔离，广播通知与审批请求按 `threadId` 过滤；daemon 异常退出自动
-  重启并尝试 `thread/resume` 恢复，恢复失败回落本会话独立进程。该设置只影响之后新建的会话
-  （见 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）。
+  Unix WebSocket 连接同一进程。提供商/密钥、MCP、cwd、模型、上下文窗口、审批与沙箱通过
+  thread/turn 级参数或 `config` 覆盖隔离，广播通知与审批请求按 `threadId` 过滤；daemon 异常
+  退出自动重启并尝试 `thread/resume` 恢复，恢复失败回落本会话独立进程。可在
+  「设置 → 通用 → 会话 app-server」切回**每会话**模式作为应急回退（只影响之后新建的会话，
+  见 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）。
 - **Thread 映射**：会话 UUID ↔ Codex thread id 存在 `$CODEXUI_CODEX_HOME/codexui/threads/<id>.json`；
   续聊用 `thread/resume`，删除对话时同步 `thread/delete` 清掉 Codex rollout。shim 会在
   本轮转录行上标 `codex_turn_id`，分叉到某条回复时据此带 `thread/fork` 的 `lastTurnId`
@@ -163,8 +163,9 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 
 - 右栏（文件 / Git / 终端 / 执行轨迹 / 本轮改动）、MCP、设置、技能、自动化任务、BOT 与历史回放已做浏览器回归；自动化任务到 Codex 会话的真实投递已验证，BOT 实际投递仍待 IM 测试凭据后专项验证。
 - 文件补丁流（`patchUpdated`）已实时更新工具卡片；工具输出过长时会被 Codex 截断。
-- 审批支持「允许 / 拒绝 / 本会话始终允许 / 始终允许此类命令（execpolicy amendment）」；Codex 的网络策略修订与拒绝理由回传未映射；
-  审批回包不能替换输入，所以界面不再提供「编辑后运行」。
+- 审批支持「允许 / 拒绝 / 本会话始终允许 / 始终允许此类命令（execpolicy amendment）/ 网络策略修订（network policy amendment）」；
+  存在 `availableDecisions` 时界面只展示 Codex 允许的动作。旧版审批会把用户拒绝理由作为 `denied.rejection` 回传；
+  Codex v2 命令/文件审批协议没有拒绝理由字段，因此 v2 拒绝不伪造理由。审批回包不能替换输入，所以界面不再提供「编辑后运行」。
 - `/context` 只能报总占用（Codex 协议不提供按系统提示 / 工具 / 技能的归因，不计划实现）；
   `/usage` 在 Codex 官方账号且接口可用时补充当前对话费用估算（credits / USD）与账号额度窗口、
   套餐和 credits 信息；第三方提供商、未登录或官方接口失败时降级为现有会话 token 统计并说明原因，
@@ -182,10 +183,11 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口为 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部署更新走 WS 事件 `codex.runtime.update`（旧客户端同时收到兼容事件 `claude.update`）。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
-- 全量前端测试（`make test-frontend`，321 个文件约 10–12 分钟）：最近一次全量 4441/4442 通过（唯一失败是一个无关的 5 秒超时用例，单独复跑 62/62 通过）；改动后仍需定期全量回归。
-- 会话 app-server 默认仍是每会话一个 `codex app-server` 进程（约 150–200 MB/会话）；
-  可在「设置 → 通用 → 会话 app-server」切换为共享 daemon（主进程托管一个 `--listen unix://`
-  进程，见 [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）。共享模式为可选路径，默认暂不切换。
+- 全量前端测试（`make test-frontend`，321 个文件约 10–12 分钟）：最近一次全量 4447/4447 通过；改动后仍需定期全量回归。
+- 会话 app-server 默认使用共享 daemon（主进程托管一个 `--listen unix://` 进程，见
+  [ADR 0006](docs/adr/0006-shared-codex-app-server.md)）；实测空载约 86–88 MB、8 线程约 132–141 MB，
+  对比每会话 8 进程 RSS 总和约 1018–1027 MB。可在「设置 → 通用 → 会话 app-server」切回每会话作为
+  应急回退（设置只影响之后新建的会话）。
 
 ## 许可证与致谢
 

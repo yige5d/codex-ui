@@ -511,3 +511,251 @@ func TestCommandApprovalDecision(t *testing.T) {
 		t.Fatalf("无 amendment 时退回 accept: %#v", got)
 	}
 }
+
+func TestFilterNetworkPolicyAmendments(t *testing.T) {
+	in := []networkPolicyAmendment{
+		{Host: " api.example.com ", Action: "allow"},
+		{Host: "api.example.com", Action: "allow"}, // 重复
+		{Host: "", Action: "allow"},                // 空 host
+		{Host: "bad.example.com", Action: "maybe"}, // 非法 action
+		{Host: "api.example.com", Action: "deny"},
+		{Host: "b.example.com", Action: "allow"},
+	}
+	got := filterNetworkPolicyAmendments(in, 2)
+	want := []networkPolicyAmendment{
+		{Host: "api.example.com", Action: "allow"},
+		{Host: "api.example.com", Action: "deny"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("filtered = %#v, want %#v", got, want)
+	}
+}
+
+func TestNetworkPolicySuggestionsDedupAndCap(t *testing.T) {
+	var in []networkPolicyAmendment
+	for _, h := range []string{"a.example", "b.example", "c.example", "d.example", "e.example", "f.example", "g.example"} {
+		in = append(in, networkPolicyAmendment{Host: h, Action: "allow"})
+	}
+	in = append(in,
+		networkPolicyAmendment{Host: "a.example", Action: "allow"},
+		networkPolicyAmendment{Host: "a.example", Action: "deny"},
+		networkPolicyAmendment{Host: "", Action: "allow"},
+		networkPolicyAmendment{Host: "x.example", Action: "bogus"},
+	)
+	got := networkPolicySuggestions(in)
+	if len(got) != maxNetworkPolicySuggestions {
+		t.Fatalf("suggestions = %#v, want cap %d", got, maxNetworkPolicySuggestions)
+	}
+	seen := map[string]bool{}
+	for _, item := range got {
+		m, ok := item.(map[string]any)
+		if !ok || m["type"] != "networkPolicy" {
+			t.Fatalf("bad suggestion: %#v", item)
+		}
+		am, ok := m["amendment"].(map[string]any)
+		if !ok {
+			t.Fatalf("bad amendment: %#v", m)
+		}
+		host, _ := am["host"].(string)
+		action, _ := am["action"].(string)
+		if host == "" || (action != "allow" && action != "deny") {
+			t.Fatalf("invalid amendment: %#v", am)
+		}
+		key := host + "|" + action
+		if seen[key] {
+			t.Fatalf("duplicate suggestion: %#v", am)
+		}
+		seen[key] = true
+	}
+}
+
+func TestPlanCommandApprovalLegacyProposed(t *testing.T) {
+	var p commandApprovalParams
+	if err := json.Unmarshal([]byte(`{
+		"proposedExecpolicyAmendment": ["printf", "execpolicy-probe"],
+		"proposedNetworkPolicyAmendments": [
+			{"host": "api.example.com", "action": "allow"},
+			{"host": "api.example.com", "action": "allow"},
+			{"host": "api.example.com", "action": "deny"}
+		]
+	}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	plan := planCommandApproval(p)
+	if !plan.canAllow || !plan.canDeny {
+		t.Fatalf("缺省应可允许/拒绝: %#v", plan)
+	}
+	if plan.denyDecision != "decline" {
+		t.Fatalf("denyDecision = %q", plan.denyDecision)
+	}
+	if !reflect.DeepEqual(plan.execpolicy, []string{"printf", "execpolicy-probe"}) {
+		t.Fatalf("execpolicy = %#v", plan.execpolicy)
+	}
+	if len(plan.networkAmendments) != 2 {
+		t.Fatalf("networkAmendments = %#v", plan.networkAmendments)
+	}
+	types := map[string]int{}
+	for _, s := range plan.suggestions {
+		m := s.(map[string]any)
+		types[m["type"].(string)]++
+	}
+	if types["allowSession"] != 1 || types["execpolicy"] != 1 || types["networkPolicy"] != 2 {
+		t.Fatalf("suggestions = %#v", plan.suggestions)
+	}
+}
+
+func TestPlanCommandApprovalAvailableDecisionsAuthoritative(t *testing.T) {
+	var p commandApprovalParams
+	if err := json.Unmarshal([]byte(`{
+		"proposedExecpolicyAmendment": ["should", "ignore"],
+		"proposedNetworkPolicyAmendments": [{"host": "ignored.example", "action": "allow"}],
+		"availableDecisions": [
+			"accept",
+			{"acceptWithExecpolicyAmendment": {"execpolicy_amendment": ["git", "status"]}},
+			{"applyNetworkPolicyAmendment": {"network_policy_amendment": {"host": "api.example.com", "action": "allow"}}},
+			{"applyNetworkPolicyAmendment": {"network_policy_amendment": {"host": "api.example.com", "action": "deny"}}}
+		]
+	}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	plan := planCommandApproval(p)
+	if !plan.canAllow {
+		t.Fatal("availableDecisions 含 accept，应可允许")
+	}
+	if plan.canDeny {
+		t.Fatal("availableDecisions 不含 decline/cancel，不应可拒绝")
+	}
+	if !reflect.DeepEqual(plan.execpolicy, []string{"git", "status"}) {
+		t.Fatalf("execpolicy = %#v", plan.execpolicy)
+	}
+	if len(plan.networkAmendments) != 2 || plan.networkAmendments[0].Host != "api.example.com" {
+		t.Fatalf("networkAmendments = %#v", plan.networkAmendments)
+	}
+	types := map[string]int{}
+	hosts := map[string]bool{}
+	for _, s := range plan.suggestions {
+		m := s.(map[string]any)
+		types[m["type"].(string)]++
+		if m["type"] == "networkPolicy" {
+			am := m["amendment"].(map[string]any)
+			hosts[am["host"].(string)] = true
+		}
+	}
+	if types["allowSession"] != 0 {
+		t.Fatalf("不应凭空有 allowSession: %#v", plan.suggestions)
+	}
+	if types["execpolicy"] != 1 || types["networkPolicy"] != 2 {
+		t.Fatalf("suggestions = %#v", plan.suggestions)
+	}
+	if hosts["ignored.example"] {
+		t.Fatalf("availableDecisions 存在时不应采用 proposed 网络项: %#v", plan.suggestions)
+	}
+}
+
+func TestPlanCommandApprovalAvailableDecisionsCancelOnly(t *testing.T) {
+	var p commandApprovalParams
+	if err := json.Unmarshal([]byte(`{"availableDecisions":["cancel"]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	plan := planCommandApproval(p)
+	if plan.canAllow || !plan.canDeny {
+		t.Fatalf("仅 cancel 时应只可拒绝: %#v", plan)
+	}
+	if plan.denyDecision != "cancel" {
+		t.Fatalf("denyDecision = %q, want cancel", plan.denyDecision)
+	}
+	if len(plan.suggestions) != 0 {
+		t.Fatalf("仅 cancel 时不应有建议: %#v", plan.suggestions)
+	}
+
+	if err := json.Unmarshal([]byte(`{"availableDecisions":["decline","cancel"]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	plan = planCommandApproval(p)
+	if plan.denyDecision != "decline" {
+		t.Fatalf("同时有 decline 时应优先 decline: %q", plan.denyDecision)
+	}
+}
+
+func TestParseNetworkPolicyReply(t *testing.T) {
+	got, ok := parseNetworkPolicyReply(json.RawMessage(`{"type":"networkPolicy","amendment":{"host":" api.example.com ","action":"allow"}}`))
+	if !ok || got.Host != "api.example.com" || got.Action != "allow" {
+		t.Fatalf("parse = %#v ok=%v", got, ok)
+	}
+	for _, raw := range []string{
+		``,
+		`{"type":"allowSession"}`,
+		`{"type":"networkPolicy"}`,
+		`{"type":"networkPolicy","amendment":{"host":"","action":"allow"}}`,
+		`{"type":"networkPolicy","amendment":{"host":"a","action":"maybe"}}`,
+		`{"type":"networkPolicy","amendment":{"host":"a","action":"allow"} trailing}`,
+	} {
+		if _, ok := parseNetworkPolicyReply(json.RawMessage(raw)); ok {
+			t.Fatalf("应拒绝无效回包: %s", raw)
+		}
+	}
+}
+
+func TestResolveCommandApprovalDecisionNetworkPolicy(t *testing.T) {
+	perm := pendingPerm{
+		execpolicy:        []string{"printf", "probe"},
+		networkAmendments: []networkPolicyAmendment{{Host: "api.example.com", Action: "allow"}},
+		denyDecision:      "decline",
+		canAllow:          boolPtr(true),
+		canDeny:           boolPtr(true),
+	}
+	apply := json.RawMessage(`{"type":"networkPolicy","amendment":{"host":"api.example.com","action":"allow"}}`)
+	got := resolveCommandApprovalDecision(perm, true, false, apply)
+	want := map[string]any{
+		"applyNetworkPolicyAmendment": map[string]any{
+			"network_policy_amendment": map[string]any{
+				"host":   "api.example.com",
+				"action": "allow",
+			},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("network decision = %#v, want %#v", got, want)
+	}
+
+	// 不在允许集合里的网络修订不能应用，退回普通 accept。
+	notAllowed := json.RawMessage(`{"type":"networkPolicy","amendment":{"host":"evil.example.com","action":"allow"}}`)
+	if got := resolveCommandApprovalDecision(perm, true, false, notAllowed); got != "accept" {
+		t.Fatalf("不匹配的网络修订应退回 accept: %#v", got)
+	}
+
+	// 普通 execpolicy 回包仍然生效（包括 availableDecisions 提供的 execpolicy）。
+	if got := resolveCommandApprovalDecision(perm, true, false, json.RawMessage(`{"type":"execpolicy"}`)); !reflect.DeepEqual(got, map[string]any{
+		"acceptWithExecpolicyAmendment": map[string]any{"execpolicy_amendment": []string{"printf", "probe"}},
+	}) {
+		t.Fatalf("execpolicy decision = %#v", got)
+	}
+
+	// 拒绝走 denyDecision；availableDecisions 只给 cancel 时用 cancel。
+	if got := resolveCommandApprovalDecision(perm, false, false, nil); got != "decline" {
+		t.Fatalf("deny = %#v", got)
+	}
+	perm.denyDecision = "cancel"
+	if got := resolveCommandApprovalDecision(perm, false, false, nil); got != "cancel" {
+		t.Fatalf("cancel-only deny = %#v", got)
+	}
+
+	// can_allow=false 时即使前端强行回 allow 也不能放行。
+	perm.canAllow = boolPtr(false)
+	if got := resolveCommandApprovalDecision(perm, true, false, apply); got != "cancel" {
+		t.Fatalf("can_allow=false 应走拒绝: %#v", got)
+	}
+}
+
+func TestLegacyDenialDecision(t *testing.T) {
+	got := legacyDenialDecision("  用户拒绝  ")
+	want := map[string]any{"denied": map[string]any{"rejection": "用户拒绝"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy denial = %#v, want %#v", got, want)
+	}
+	got = legacyDenialDecision("   ")
+	want = map[string]any{"denied": map[string]any{"rejection": "User denied"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("empty reason fallback = %#v, want %#v", got, want)
+	}
+}

@@ -180,13 +180,13 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings(raw)!.selected).toEqual({ provider: "", model: "" });
   });
 
-  it("codex_app_server_mode 缺失或非法时回落 per-session，合法值保留", () => {
+  it("codex_app_server_mode 缺失或非法时回落 shared，显式 per-session 保留", () => {
     const raw = { ...sample, codex_app_server_mode: undefined };
-    expect(normalizeSettings(raw)!.codex_app_server_mode).toBe("per-session");
-    const bad = { ...sample, codex_app_server_mode: "bogus" as unknown as "per-session" };
-    expect(normalizeSettings(bad)!.codex_app_server_mode).toBe("per-session");
-    const shared = { ...sample, codex_app_server_mode: "shared" as const };
-    expect(normalizeSettings(shared)!.codex_app_server_mode).toBe("shared");
+    expect(normalizeSettings(raw)!.codex_app_server_mode).toBe("shared");
+    const bad = { ...sample, codex_app_server_mode: "bogus" as unknown as "shared" };
+    expect(normalizeSettings(bad)!.codex_app_server_mode).toBe("shared");
+    const perSession = { ...sample, codex_app_server_mode: "per-session" as const };
+    expect(normalizeSettings(perSession)!.codex_app_server_mode).toBe("per-session");
   });
 });
 

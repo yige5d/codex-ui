@@ -545,12 +545,12 @@ func ValidTitleCadence(v string) bool {
 }
 
 // 会话 app-server 运行方式：
-//   - per-session（默认）：每个会话各起一个 codex app-server 子进程，兼容旧行为；
-//   - shared：所有会话与管理服务共享主进程托管的 `codex app-server --listen unix://`。
+//   - shared（默认）：所有会话与管理服务共享主进程托管的 `codex app-server --listen unix://`；
+//   - per-session：每个会话各起一个 codex app-server 子进程，作为应急回退。
 const (
 	CodexAppServerPerSession  = "per-session"
 	CodexAppServerShared      = "shared"
-	DefaultCodexAppServerMode = CodexAppServerPerSession
+	DefaultCodexAppServerMode = CodexAppServerShared
 )
 
 // ValidCodexAppServerMode 判断 app-server 运行方式是否合法。

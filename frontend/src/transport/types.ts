@@ -349,6 +349,9 @@ export interface PermissionPayload {
   /** 非空表示这次调用来自子代理内部（审批面板据此标归属）。 */
   agent_id?: string;
   permission_suggestions?: PermissionSuggestion[];
+  /** availableDecisions 收窄后是否允许「允许」/「拒绝」基础按钮；缺省视为 true。 */
+  can_allow?: boolean;
+  can_deny?: boolean;
 }
 
 export type PermissionSuggestion =
@@ -357,6 +360,7 @@ export type PermissionSuggestion =
   | { type: "setMode"; mode?: string; destination?: string }
   | { type: "allowSession" }
   | { type: "execpolicy"; amendment?: string[] }
+  | { type: "networkPolicy"; amendment?: { host?: string; action?: "allow" | "deny" } }
   | { type: string; [k: string]: unknown };
 
 export interface SessionInfo {
@@ -689,7 +693,7 @@ export interface PublicSettings {
   disable_unknown_model_window: boolean;
   /** 会话标题生成节奏：first-prompt（默认）或 every-prompt。 */
   title_cadence?: string;
-  /** app-server 运行模式：per-session（默认，每会话独立进程）或 shared（共享 daemon）。 */
+  /** app-server 运行模式：shared（默认，共享 daemon）或 per-session（每会话独立进程）。 */
   codex_app_server_mode?: "per-session" | "shared";
   /** 主题不在服务端：只缓存在浏览器（localStorage）。 */
   locale?: "zh" | "en" | string;

@@ -32,7 +32,17 @@ func (s *shim) requestRPC(ctx context.Context, method string, params any) (json.
 	if c == nil {
 		return nil, errors.New("codex app-server 未连接")
 	}
-	return c.Request(ctx, method, params)
+	raw, err := c.Request(ctx, method, params)
+	// 共享 daemon 被杀的瞬间，Alive 可能还没来得及翻成 false，请求会撞上
+	// 「连接已关闭」。重连并恢复 thread 后重试一次；非共享模式保持原样。
+	if err != nil && s.sharedMode && ctx.Err() == nil && !c.Alive() {
+		if rerr := s.ensureConnected(ctx); rerr == nil {
+			if c2 := s.getClient(); c2 != nil {
+				return c2.Request(ctx, method, params)
+			}
+		}
+	}
+	return raw, err
 }
 
 // officialUsageInfo 是 /usage 期望从 Codex 官方账号拿到的可选信息。

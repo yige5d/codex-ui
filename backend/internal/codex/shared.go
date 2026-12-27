@@ -116,7 +116,12 @@ func (s *SharedServer) Ensure(ctx context.Context) error {
 			// 进程已退出：清掉残留后重启。
 			s.proc = nil
 		default:
-			return nil
+			// SIGKILL 之后 cmd.Wait 可能还没来得及关闭 done，而 socket 已经拒绝连接。
+			// 只看 done 会把空窗期当成“仍在运行”，调用方随后拨号旧 socket 直接失败。
+			if isUnixSocketAlive(s.socketPath) {
+				return nil
+			}
+			s.stopLocked()
 		}
 	}
 	return s.startLocked(ctx)

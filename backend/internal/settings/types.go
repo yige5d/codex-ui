@@ -193,8 +193,9 @@ type Settings struct {
 	// 空串按默认值处理（老配置）。
 	TitleCadence string `json:"title_cadence"`
 
-	// CodexAppServerMode 是会话使用 app-server 的方式：per-session（每会话独立进程，
-	// 默认）或 shared（主进程托管的共享 Unix WebSocket app-server）。空串按默认值处理。
+	// CodexAppServerMode 是会话使用 app-server 的方式：shared（主进程托管的共享
+	// Unix WebSocket app-server，默认）或 per-session（每会话独立进程，应急回退）。
+	// 空串按默认值处理。
 	CodexAppServerMode string `json:"codex_app_server_mode"`
 
 	// SandboxEnabled 是命令沙箱开关（见 DefaultSandboxEnabled）。

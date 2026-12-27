@@ -108,6 +108,14 @@ const KEY_LABELS: Record<string, string> = {
   output_path: "保存路径",
   image_path: "原图",
   mask_path: "蒙版",
+  network_host: "网络主机",
+  network_protocol: "网络协议",
+};
+
+/** 少数需要显式英文标签的字段；未收录时英文沿用字段名本身（等宽显示）。 */
+const KEY_LABELS_EN: Record<string, string> = {
+  network_host: "Network host",
+  network_protocol: "Network protocol",
 };
 
 /** 路径类字段名（值必须是字符串）。 */
@@ -130,7 +138,7 @@ function str(v: unknown): string {
 /** 字段名 → 人话标签；没有收录时原样返回（等宽显示，看得出是协议字段）。 */
 function labelOf(key: string, t: (zh: string, en?: string) => string): string {
   const zh = KEY_LABELS[key];
-  return zh ? t(zh, key) : key;
+  return zh ? t(zh, KEY_LABELS_EN[key] ?? key) : key;
 }
 
 /**

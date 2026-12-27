@@ -642,11 +642,14 @@ src/
 
 ## 5. 审批面板
 
-`PermissionPanel` 的按钮**由后端的 `permission_suggestions` 决定**，不要凭空生成：
+`PermissionPanel` 的按钮**由后端的 `permission_suggestions` 与 `can_allow` / `can_deny` 决定**，不要凭空生成：
 
-- 总有「允许」`{allow:true}`、或「拒绝」`{allow:false,message}`；
+- 默认有「允许」`{allow:true}`、或「拒绝」`{allow:false,message}`；载荷显式给 `can_allow:false` /
+  `can_deny:false` 时对应按钮隐藏（Codex `availableDecisions` 收窄了可选动作）；
 - 有 `setMode` → 显示「切到 xxx 模式」，同时发一条 `permission_mode`；
-- 「编辑后运行」：把 `input` 当 JSON 编辑，回包带 `updatedInput`（后端会透传给 CLI）。
+- `allowSession` / `execpolicy` / `networkPolicy` 建议分别渲染对应按钮；`networkPolicy` 回传
+  `updatedPermissions: {type:"networkPolicy", amendment:{host, action}}`；
+- **没有「编辑后运行」**：Codex 审批回包不能替换输入，后端发现内容被改会拒绝而不是照旧执行；
 - **`addRules`（「始终允许」）不渲染**，尽管后端仍会给这条建议。它写回的是
   `Bash(<这条命令>:*)` 这类规则，命令一改就又是另一条规则、照样弹审批——实际没人点，
   却给每张卡片多一个要判断的按钮。少弹审批的路径是权限档位 / 沙箱 / 设置里的

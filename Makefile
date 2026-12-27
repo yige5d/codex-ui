@@ -5,7 +5,7 @@
 #   make test            # 后端 go test + 前端 vitest
 #   make clean           # 清理产物（并把 embed 里的占位 index.html 还原）
 #
-# 部署约定：只部署 codexui 本身；claude 由「设置 → 部署」按版本下载到数据目录，
+# 部署约定：只部署 codexui 本身；Codex 运行时由「设置 → 部署」按版本下载到数据目录，
 # 不再随包分发、也不回退 PATH。服务只监听 unix socket，由网关按 baseurl 前缀反代。
 
 ROOT     := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
@@ -36,7 +36,7 @@ endif
 GO_BIN ?= $(shell if [ -x "$(ROOT)/.toolchain/go/bin/go" ]; then echo "$(ROOT)/.toolchain/go/bin/go"; else command -v go || echo go; fi)
 export PATH := $(NODE_BIN):$(dir $(GO_BIN)):$(PATH)
 
-.PHONY: all dev release diag build frontend test test-backend test-frontend vet fmt clean fpk-local
+.PHONY: all dev release diag build frontend test test-backend test-frontend test-codex-e2e vet fmt clean fpk-local
 
 .NOTPARALLEL:
 
@@ -108,6 +108,12 @@ test-backend:
 
 test-frontend:
 	cd "$(FRONTEND)" && npx vitest run
+
+# 真实 Codex + 本地 mock provider 的共享 app-server 端到端测试（默认 `make test` 不跑）。
+# 需要指定真实 codex 可执行文件；加 CODEXUI_CODEX_E2E_BENCH=1 同时跑内存基准。
+test-codex-e2e:
+	@test -n "$$CODEXUI_CODEX_E2E_BIN" || { echo "请设置 CODEXUI_CODEX_E2E_BIN=/path/to/codex" >&2; exit 2; }
+	cd "$(BACKEND)" && CODEXUI_CODEX_E2E_BIN="$$CODEXUI_CODEX_E2E_BIN" CODEXUI_CODEX_E2E_BENCH="$$CODEXUI_CODEX_E2E_BENCH" "$(GO_BIN)" test -count=1 -timeout 300s ./internal/codexshim -run 'TestSharedE2E' -v
 
 vet:
 	cd "$(BACKEND)" && "$(GO_BIN)" vet ./...

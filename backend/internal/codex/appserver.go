@@ -540,6 +540,14 @@ func (c *Client) Alive() bool {
 	}
 }
 
+// PID 返回该连接拉起的 stdio app-server 子进程 pid；共享连接或未启动时返回 0。
+func (c *Client) PID() int {
+	if c == nil || c.cmd == nil || c.cmd.Process == nil {
+		return 0
+	}
+	return c.cmd.Process.Pid
+}
+
 func trimQuotes(b []byte) []byte {
 	if len(b) >= 2 && b[0] == '"' && b[len(b)-1] == '"' {
 		return b[1 : len(b)-1]

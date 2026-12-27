@@ -208,9 +208,19 @@ type pendingPerm struct {
 	permissions json.RawMessage
 	// suggestions 非空时代替默认的空 permission_suggestions 发给前端。
 	suggestions []any
-	// execpolicy 仅在 command 审批带 proposedExecpolicyAmendment 时使用：
+	// execpolicy 仅在 command 审批带 proposedExecpolicyAmendment（或
+	// availableDecisions 的 acceptWithExecpolicyAmendment）时使用：
 	// 用户回「始终允许此类命令」时原样作为 acceptWithExecpolicyAmendment 的规则。
 	execpolicy []string
+	// networkAmendments 是本次命令审批允许应用的网络策略修订（host+action）：
+	// 用户回 networkPolicy 建议且命中这里时，回 applyNetworkPolicyAmendment。
+	networkAmendments []networkPolicyAmendment
+	// denyDecision 是拒绝时回给 Codex 的 decision：默认 decline；若
+	// availableDecisions 只给了 cancel，则用 cancel。
+	denyDecision string
+	// canAllow / canDeny 仅在 availableDecisions 明确收窄时写入；nil 表示默认可行。
+	canAllow *bool
+	canDeny  *bool
 }
 
 type tokenUsage struct {
@@ -2312,6 +2322,217 @@ func commandApprovalSuggestions(execpolicy []string) []any {
 	return out
 }
 
+// networkPolicyAmendment 对应 Codex 的 NetworkPolicyAmendment。
+type networkPolicyAmendment struct {
+	Host   string `json:"host"`
+	Action string `json:"action"`
+}
+
+func validNetworkPolicyAmendment(a networkPolicyAmendment) bool {
+	a.Host = strings.TrimSpace(a.Host)
+	return a.Host != "" && (a.Action == "allow" || a.Action == "deny")
+}
+
+// maxNetworkPolicySuggestions 限制网络策略按钮数量，避免异常/膨胀的
+// availableDecisions 把审批卡底栏挤爆。
+const maxNetworkPolicySuggestions = 6
+
+// filterNetworkPolicyAmendments 去重（host+action）、丢弃非法项，并限制数量。
+func filterNetworkPolicyAmendments(in []networkPolicyAmendment, limit int) []networkPolicyAmendment {
+	out := make([]networkPolicyAmendment, 0, len(in))
+	seen := map[string]bool{}
+	for _, a := range in {
+		a.Host = strings.TrimSpace(a.Host)
+		if !validNetworkPolicyAmendment(a) {
+			continue
+		}
+		key := a.Host + "\x00" + a.Action
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, a)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
+func networkPolicySuggestions(amendments []networkPolicyAmendment) []any {
+	filtered := filterNetworkPolicyAmendments(amendments, maxNetworkPolicySuggestions)
+	out := make([]any, 0, len(filtered))
+	for _, a := range filtered {
+		out = append(out, map[string]any{
+			"type": "networkPolicy",
+			"amendment": map[string]any{
+				"host":   a.Host,
+				"action": a.Action,
+			},
+		})
+	}
+	return out
+}
+
+// parseNetworkPolicyReply 从 updatedPermissions 里解析网络策略建议回包。
+func parseNetworkPolicyReply(raw json.RawMessage) (networkPolicyAmendment, bool) {
+	if len(raw) == 0 {
+		return networkPolicyAmendment{}, false
+	}
+	var v struct {
+		Type      string                  `json:"type"`
+		Amendment *networkPolicyAmendment `json:"amendment"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.Type != "networkPolicy" || v.Amendment == nil {
+		return networkPolicyAmendment{}, false
+	}
+	a := *v.Amendment
+	a.Host = strings.TrimSpace(a.Host)
+	if !validNetworkPolicyAmendment(a) {
+		return networkPolicyAmendment{}, false
+	}
+	return a, true
+}
+
+func networkAmendmentAllowed(allowed []networkPolicyAmendment, a networkPolicyAmendment) bool {
+	for _, x := range allowed {
+		if strings.TrimSpace(x.Host) == a.Host && x.Action == a.Action {
+			return true
+		}
+	}
+	return false
+}
+
+// networkApprovalContext 对应 item/commandExecution/requestApproval 的网络上下文。
+type networkApprovalContext struct {
+	Host     string `json:"host"`
+	Protocol string `json:"protocol"`
+}
+
+// commandApprovalParams 是 item/commandExecution/requestApproval 里与审批决策
+// 相关的字段（其余展示字段由 onServerRequest 另外解析）。
+type commandApprovalParams struct {
+	ProposedExecpolicyAmendment     []string                 `json:"proposedExecpolicyAmendment"`
+	ProposedNetworkPolicyAmendments []networkPolicyAmendment `json:"proposedNetworkPolicyAmendments"`
+	NetworkApprovalContext          *networkApprovalContext  `json:"networkApprovalContext"`
+	AvailableDecisions              []json.RawMessage        `json:"availableDecisions"`
+}
+
+// commandApprovalPlan 是从审批参数推导出的「可选项 / 允许的动作集合」。
+type commandApprovalPlan struct {
+	suggestions       []any
+	execpolicy        []string
+	networkAmendments []networkPolicyAmendment
+	canAllow          bool
+	canDeny           bool
+	denyDecision      string
+}
+
+// availableDecisionFlags 汇总 availableDecisions 里的枚举/对象形态。
+type availableDecisionFlags struct {
+	accept                 bool
+	acceptForSession       bool
+	acceptWithExecpolicy   []string
+	applyNetworkAmendments []networkPolicyAmendment
+	decline                bool
+	cancel                 bool
+}
+
+func parseAvailableDecisions(raw []json.RawMessage) availableDecisionFlags {
+	var f availableDecisionFlags
+	for _, item := range raw {
+		var s string
+		if json.Unmarshal(item, &s) == nil {
+			switch s {
+			case "accept":
+				f.accept = true
+			case "acceptForSession":
+				f.acceptForSession = true
+			case "decline":
+				f.decline = true
+			case "cancel":
+				f.cancel = true
+			}
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(item, &obj) != nil {
+			continue
+		}
+		if v, ok := obj["acceptWithExecpolicyAmendment"]; ok && len(f.acceptWithExecpolicy) == 0 {
+			var payload struct {
+				ExecpolicyAmendment []string `json:"execpolicy_amendment"`
+			}
+			if json.Unmarshal(v, &payload) == nil && len(payload.ExecpolicyAmendment) > 0 {
+				f.acceptWithExecpolicy = payload.ExecpolicyAmendment
+			}
+		}
+		if v, ok := obj["applyNetworkPolicyAmendment"]; ok {
+			var payload struct {
+				NetworkPolicyAmendment networkPolicyAmendment `json:"network_policy_amendment"`
+			}
+			if json.Unmarshal(v, &payload) == nil && validNetworkPolicyAmendment(payload.NetworkPolicyAmendment) {
+				f.applyNetworkAmendments = append(f.applyNetworkAmendments, payload.NetworkPolicyAmendment)
+			}
+		}
+	}
+	return f
+}
+
+// planCommandApproval 按 Codex 的审批参数决定建议项与允许的动作。
+//
+// availableDecisions 非空时是权威集合：只按它列出的 decision 生成建议与放行/拒绝权限；
+// 缺失（或为 null / 空数组）时维持原有行为（can_allow/can_deny 均为 true，
+// 建议来自 proposedExecpolicyAmendment / proposedNetworkPolicyAmendments）。
+func planCommandApproval(p commandApprovalParams) commandApprovalPlan {
+	if len(p.AvailableDecisions) > 0 {
+		f := parseAvailableDecisions(p.AvailableDecisions)
+		plan := commandApprovalPlan{
+			canAllow:     f.accept,
+			canDeny:      f.decline || f.cancel,
+			denyDecision: "decline",
+		}
+		if !f.decline && f.cancel {
+			plan.denyDecision = "cancel"
+		}
+		if f.acceptForSession {
+			plan.suggestions = append(plan.suggestions, map[string]any{"type": "allowSession"})
+		}
+		if len(f.acceptWithExecpolicy) > 0 {
+			plan.execpolicy = append([]string(nil), f.acceptWithExecpolicy...)
+			plan.suggestions = append(plan.suggestions, map[string]any{
+				"type":      "execpolicy",
+				"amendment": plan.execpolicy,
+			})
+		}
+		plan.networkAmendments = filterNetworkPolicyAmendments(f.applyNetworkAmendments, 0)
+		plan.suggestions = append(plan.suggestions, networkPolicySuggestions(f.applyNetworkAmendments)...)
+		if plan.suggestions == nil {
+			plan.suggestions = []any{}
+		}
+		return plan
+	}
+
+	plan := commandApprovalPlan{
+		canAllow:          true,
+		canDeny:           true,
+		denyDecision:      "decline",
+		execpolicy:        append([]string(nil), p.ProposedExecpolicyAmendment...),
+		networkAmendments: filterNetworkPolicyAmendments(p.ProposedNetworkPolicyAmendments, 0),
+	}
+	plan.suggestions = allowSessionSuggestions()
+	if len(plan.execpolicy) > 0 {
+		plan.suggestions = append(plan.suggestions, map[string]any{
+			"type":      "execpolicy",
+			"amendment": plan.execpolicy,
+		})
+	}
+	plan.suggestions = append(plan.suggestions, networkPolicySuggestions(p.ProposedNetworkPolicyAmendments)...)
+	return plan
+}
+
+func boolPtr(v bool) *bool { return &v }
+
 // isExecpolicyReply 判断回包里的 updatedPermissions 是否是「始终允许此类命令」。
 func isExecpolicyReply(raw json.RawMessage) bool {
 	if len(raw) == 0 {
@@ -2378,6 +2599,14 @@ func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displa
 	if suggestions == nil {
 		suggestions = []any{}
 	}
+	canAllow := true
+	if perm.canAllow != nil {
+		canAllow = *perm.canAllow
+	}
+	canDeny := true
+	if perm.canDeny != nil {
+		canDeny = *perm.canDeny
+	}
 	s.emit(map[string]any{
 		"type":       "control_request",
 		"request_id": requestID,
@@ -2389,6 +2618,8 @@ func (s *shim) emitApproval(requestID string, perm pendingPerm, toolName, displa
 			"input":                  input,
 			"tool_use_id":            toolUseID,
 			"permission_suggestions": suggestions,
+			"can_allow":              canAllow,
+			"can_deny":               canDeny,
 		},
 	})
 }
@@ -2407,11 +2638,11 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 	switch method {
 	case "item/commandExecution/requestApproval":
 		var p struct {
-			ItemID                      string   `json:"itemId"`
-			Command                     *string  `json:"command"`
-			Cwd                         string   `json:"cwd"`
-			Reason                      *string  `json:"reason"`
-			ProposedExecpolicyAmendment []string `json:"proposedExecpolicyAmendment"`
+			ItemID  string  `json:"itemId"`
+			Command *string `json:"command"`
+			Cwd     string  `json:"cwd"`
+			Reason  *string `json:"reason"`
+			commandApprovalParams
 		}
 		_ = json.Unmarshal(params, &p)
 		reason := ptrString(p.Reason)
@@ -2419,12 +2650,21 @@ func (s *shim) onServerRequest(id json.RawMessage, method string, params json.Ra
 		if p.Command != nil {
 			cmd = *p.Command
 		}
+		plan := planCommandApproval(p.commandApprovalParams)
+		input := map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}
+		if p.NetworkApprovalContext != nil {
+			input["network_host"] = p.NetworkApprovalContext.Host
+			input["network_protocol"] = p.NetworkApprovalContext.Protocol
+		}
 		s.emitApproval(requestID, pendingPerm{
-			codexID:     cloneRaw(id),
-			suggestions: commandApprovalSuggestions(p.ProposedExecpolicyAmendment),
-			execpolicy:  p.ProposedExecpolicyAmendment,
-		}, "Bash", "Bash", reason,
-			map[string]any{"command": cmd, "cwd": p.Cwd, "description": reason}, p.ItemID)
+			codexID:           cloneRaw(id),
+			suggestions:       plan.suggestions,
+			execpolicy:        plan.execpolicy,
+			networkAmendments: plan.networkAmendments,
+			denyDecision:      plan.denyDecision,
+			canAllow:          boolPtr(plan.canAllow),
+			canDeny:           boolPtr(plan.canDeny),
+		}, "Bash", "Bash", reason, input, p.ItemID)
 	case "item/fileChange/requestApproval":
 		var p struct {
 			ItemID    string  `json:"itemId"`
@@ -3303,6 +3543,46 @@ func sameJSON(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(av, bv)
 }
 
+// legacyDenialDecision 构造旧版 ReviewDecision 的拒绝回包（带用户理由）。
+// 仅 legacy_exec / legacy_patch 使用：v2 的 FileChangeApprovalDecision 等没有
+// rejection 字段，不能把这套字段塞进去。
+func legacyDenialDecision(message string) any {
+	msg := strings.TrimSpace(message)
+	if msg == "" {
+		msg = "User denied"
+	}
+	return map[string]any{"denied": map[string]any{"rejection": msg}}
+}
+
+// resolveCommandApprovalDecision 把前端 can_use_tool 回包折成 Codex 的
+// CommandExecutionApprovalDecision / FileChangeApprovalDecision。
+func resolveCommandApprovalDecision(perm pendingPerm, allow, forSession bool, updatedPermissions json.RawMessage) any {
+	canAllow := true
+	if perm.canAllow != nil {
+		canAllow = *perm.canAllow
+	}
+	if !allow || !canAllow {
+		if perm.denyDecision != "" {
+			return perm.denyDecision
+		}
+		return "decline"
+	}
+	if forSession {
+		return "acceptForSession"
+	}
+	if a, ok := parseNetworkPolicyReply(updatedPermissions); ok && networkAmendmentAllowed(perm.networkAmendments, a) {
+		return map[string]any{
+			"applyNetworkPolicyAmendment": map[string]any{
+				"network_policy_amendment": map[string]any{
+					"host":   a.Host,
+					"action": a.Action,
+				},
+			},
+		}
+	}
+	return commandApprovalDecision(true, false, isExecpolicyReply(updatedPermissions), perm.execpolicy)
+}
+
 func (s *shim) handleControlResponse(line string) {
 	var frame struct {
 		Response struct {
@@ -3384,7 +3664,7 @@ func (s *shim) handleControlResponse(line string) {
 		}
 		_ = s.respondClient(perm.codexID, map[string]any{"permissions": perms, "scope": scope})
 	case "legacy_exec", "legacy_patch":
-		decision := any(map[string]any{"denied": map[string]any{"rejection": "User denied"}})
+		decision := legacyDenialDecision(resp.Message)
 		if allow {
 			decision = "approved"
 			if forSession {
@@ -3393,7 +3673,7 @@ func (s *shim) handleControlResponse(line string) {
 		}
 		_ = s.respondClient(perm.codexID, map[string]any{"decision": decision})
 	default:
-		decision := commandApprovalDecision(allow, forSession, isExecpolicyReply(resp.UpdatedPermissions), perm.execpolicy)
+		decision := resolveCommandApprovalDecision(perm, allow, forSession, resp.UpdatedPermissions)
 		_ = s.respondClient(perm.codexID, map[string]any{"decision": decision})
 	}
 }

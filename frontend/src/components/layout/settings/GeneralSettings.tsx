@@ -347,18 +347,18 @@ export function GeneralSettings() {
         <SettingRow
           title={t("会话 app-server", "Session app-server")}
           desc={t(
-            "每会话：每个对话启动独立的 app-server 进程。共享 daemon：所有会话共用一个 app-server 进程。只对之后新建的会话生效。",
-            "Per-session: each conversation starts its own app-server process. Shared daemon: one app-server process serves all sessions. Affects newly started sessions only.",
+            "共享 daemon（默认）：所有会话共用一个 app-server 进程。每会话：每个对话启动独立进程（应急回退）。只对之后新建的会话生效。",
+            "Shared daemon (default): one app-server process serves all sessions. Per-session: each conversation starts its own process (emergency fallback). Affects newly started sessions only.",
           )}
         >
           <Select
             variant="pill"
             ariaLabel={t("会话 app-server", "Session app-server")}
-            value={settings?.codex_app_server_mode === "shared" ? "shared" : "per-session"}
+            value={settings?.codex_app_server_mode === "per-session" ? "per-session" : "shared"}
             onChange={(next) => void save({ codex_app_server_mode: next as "per-session" | "shared" })}
             options={[
-              { value: "per-session", label: t("每会话（默认）", "Per-session (default)") },
-              { value: "shared", label: t("共享 daemon", "Shared daemon") },
+              { value: "shared", label: t("共享 daemon（默认）", "Shared daemon (default)") },
+              { value: "per-session", label: t("每会话", "Per-session") },
             ]}
             menuWidth={200}
           />

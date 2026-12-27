@@ -1,8 +1,8 @@
 # 架构与功能说明
 
 > **Codex UI fork 说明**：本文档继承自上游 ccweb，正文多处仍以 claude CLI 为默认进程。
-> 当前实现已改为 `codex-shim`（说 claude stream-json）+ 默认每会话一个 `codex app-server`
-> （可在设置中切换为共享 app-server，见 ADR 0006）；
+> 当前实现已改为 `codex-shim`（说 claude stream-json）+ 默认共享 `codex app-server`
+> （可在设置中切回每会话独立进程，见 ADR 0006）；
 > 会话模式、CLI 设置页等 Claude 专属功能已移除，插件市场已改为 Codex 原生 plugin /
 > marketplace 管理（见 ADR 0005）。协议适配与差异以根
 > [`README.md`](../README.md)、[`GLOSSARY.md`](../GLOSSARY.md) 与 `docs/adr/` 为准。

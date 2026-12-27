@@ -321,3 +321,71 @@ describe("PermissionPanel · execpolicy amendment", () => {
     expect(screen.queryByRole("button", { name: "始终允许此类命令" })).toBeNull();
   });
 });
+
+describe("PermissionPanel · networkPolicy amendment", () => {
+  it("渲染 allow / deny 网络策略按钮并带回对应 amendment", () => {
+    const onReply = vi.fn();
+    render(
+      <PermissionPanel
+        perm={perm({
+          permission_suggestions: [
+            { type: "networkPolicy", amendment: { host: "api.example.com", action: "allow" } },
+            { type: "networkPolicy", amendment: { host: "tracker.example.com", action: "deny" } },
+          ],
+        })}
+        onReply={onReply}
+      />,
+    );
+    const allowBtn = screen.getByRole("button", { name: "始终允许访问 api.example.com" });
+    const denyBtn = screen.getByRole("button", { name: "始终拒绝访问 tracker.example.com" });
+    expect(allowBtn).toBeInTheDocument();
+    expect(denyBtn).toBeInTheDocument();
+    fireEvent.click(allowBtn);
+    expect(onReply).toHaveBeenLastCalledWith({
+      allow: true,
+      updatedPermissions: { type: "networkPolicy", amendment: { host: "api.example.com", action: "allow" } },
+    });
+    fireEvent.click(denyBtn);
+    expect(onReply).toHaveBeenLastCalledWith({
+      allow: true,
+      updatedPermissions: { type: "networkPolicy", amendment: { host: "tracker.example.com", action: "deny" } },
+    });
+  });
+
+  it("can_allow=false 时隐藏允许按钮，保留可用的拒绝/网络按钮", () => {
+    const onReply = vi.fn();
+    render(
+      <PermissionPanel
+        perm={perm({
+          can_allow: false,
+          can_deny: true,
+          permission_suggestions: [{ type: "networkPolicy", amendment: { host: "api.example.com", action: "allow" } }],
+        })}
+        onReply={onReply}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "允许" })).toBeNull();
+    expect(screen.getByRole("button", { name: "拒绝" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "始终允许访问 api.example.com" })).toBeInTheDocument();
+  });
+
+  it("can_deny=false 时隐藏拒绝按钮", () => {
+    render(<PermissionPanel perm={perm({ can_allow: true, can_deny: false })} onReply={() => {}} />);
+    expect(screen.getByRole("button", { name: "允许" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "拒绝" })).toBeNull();
+  });
+
+  it("网络字段走中英文标签", () => {
+    const { container } = render(
+      <PermissionPanel
+        perm={perm({ input: { command: "curl https://api.example.com", network_host: "api.example.com", network_protocol: "https" } })}
+        onReply={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain("网络主机");
+    expect(container.textContent).toContain("网络协议");
+    expect(container.textContent).toContain("api.example.com");
+    expect(container.textContent).toContain("https");
+    expect(container.textContent).not.toContain("network_host");
+  });
+});

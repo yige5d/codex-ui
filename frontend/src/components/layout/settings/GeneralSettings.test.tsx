@@ -94,17 +94,17 @@ describe("设置 → 通用", () => {
     expect(saveSettings).toHaveBeenCalledWith({ title_cadence: "every-prompt" });
   });
 
-  it("会话 app-server 默认每会话，选中共享 daemon 落 codex_app_server_mode", async () => {
+  it("会话 app-server 默认共享 daemon，可切回每会话落 codex_app_server_mode", async () => {
     render(<GeneralSettings />);
-    expect(screen.getByRole("button", { name: "会话 app-server" })).toHaveTextContent("每会话（默认）");
+    expect(screen.getByRole("button", { name: "会话 app-server" })).toHaveTextContent("共享 daemon（默认）");
 
     await act(async () => {
       screen.getByRole("button", { name: "会话 app-server" }).click();
     });
     await act(async () => {
-      screen.getByRole("option", { name: "共享 daemon" }).click();
+      screen.getByRole("option", { name: "每会话" }).click();
     });
-    expect(saveSettings).toHaveBeenCalledWith({ codex_app_server_mode: "shared" });
+    expect(saveSettings).toHaveBeenCalledWith({ codex_app_server_mode: "per-session" });
   });
 
   it("字号用 ± 按钮，落的是 font_size 补丁", async () => {

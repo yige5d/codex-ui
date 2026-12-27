@@ -216,6 +216,25 @@ func (s *Service) ensure(ctx context.Context) error {
 		client = NewClient(s.currentBin(), s.home)
 	}
 	init, err := client.Start(startCtx)
+	if err != nil && s.shared != nil {
+		// 共享 daemon 刚崩/刚重启时，第一次拨号可能撞上旧 socket 已拒绝的窗口；
+		// 再 Ensure 一次（会等新进程就绪）后重试，不把瞬态窗口暴露成管理接口失败。
+		_ = client.Close()
+		if err2 := s.shared.Ensure(startCtx); err2 == nil {
+			client = NewUnixClient(s.shared.SocketPath())
+			client.SetRequestHandler(func(id json.RawMessage, method string, params json.RawMessage) {
+				var route struct {
+					ThreadID string `json:"threadId"`
+				}
+				_ = json.Unmarshal(params, &route)
+				if route.ThreadID != "" {
+					return
+				}
+				_ = client.RespondError(id, -32601, "unsupported request method: "+method)
+			})
+			init, err = client.Start(startCtx)
+		}
+	}
 	if err != nil {
 		s.lastErr = err
 		s.started = false
