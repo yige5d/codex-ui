@@ -51,7 +51,7 @@ const CodexuiMCPServer = mcpCodexuiServer
 // 两个入口——MCP 页能删、搜索面板能注册，删完 search_enabled 还是 true、会话规则还放行
 // 那两个工具，服务却不存在。现在统一由 EnsureSearchMCP 接管。
 var builtinUserMcpServers = map[string]bool{
-	mcpCodexuiServer:   true,
+	mcpCodexuiServer: true,
 	BrowserMCPServer: true,
 	mcpSearchServer:  true,
 	// 内置 Office：与另三条同一档（配置由 EnsureOfficeMCP 维护，界面不给删除），
