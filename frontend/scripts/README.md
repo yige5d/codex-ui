@@ -13,11 +13,11 @@
 
 ```bash
 # ① 把立绘放到脚本能取到的位置（同源，避免 canvas 被跨域污染导致 getImageData 抛错）
-cp <立绘>.webp /tmp/herosrv/hero.webp
+cp <立绘>.jpg /tmp/herosrv/hero.jpg
 cp scripts/sample-hero.html /tmp/herosrv/gen.html
 cd /tmp/herosrv && python3 -m http.server 8899
 
-# ② 浏览器打开 http://127.0.0.1:8899/gen.html
+# ② 浏览器打开 http://127.0.0.1:8899/gen.html?src=hero.jpg
 #    页面里的 <pre> 是 JSON：{ STEP, cols, rows, pts: [[gx, gy, coverage%], …] }
 
 # ③ 按 pts 里的三个数打包：覆盖率量化成 8 档、每点 3 bit、base64
@@ -26,11 +26,12 @@ cd /tmp/herosrv && python3 -m http.server 8899
 
 ## 3. 采样口径（改参数前先读）
 
-- **不能用二值 alpha**：立绘是白底，衣料是米白，两者亮度只差十几个点。
-  判「不透明」会把整条裙子连同背景一起吃掉。这里用「离白多远」当权重：
-  `(252 - luminance) / 90`，再夹到 `[0, 1]`。
-- **网格步长 1.9**（viewBox 宽 100 的坐标系里）。步长大于 2.5 时头部的椭圆会被
-  采样成方块——点距必须小于最细结构的宽度。
+- **不能用二值 alpha**：当前立绘是黑底，发丝与衣料是银白/淡紫，黑底 JPEG 还有
+  暗部噪点。这里用「离黑多远」当权重：`(luminance - 12) / 220`，再夹到 `[0, 1]`；
+  阈值 12 用来压掉 JPEG 暗部噪点。
+- **采样宽度 100px**：配合步长 1.9 得到 52 列（当前 52×93 网格、3389 个点）。
+  网格太稀会把头部采样成方块，太密只会徒增数据体积与 SVG 节点数。
+- **网格步长 1.9**（viewBox 宽 100 的坐标系里）。点距必须小于最细结构的宽度。
 - **3×3 覆盖率**：边缘那一圈点取周围 9 个采样点的平均，按覆盖比例收缩半径与
   不透明度。只判格点中心在不在形状里，斜边就是台阶。
 - **忽略颜色**。这一步是有意的：运行时只用品牌色 `--c-brand` 画圆点，

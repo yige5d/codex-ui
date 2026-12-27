@@ -47,7 +47,7 @@ describe("新对话页的人像点阵", () => {
     act(() => {
       vi.advanceTimersByTime(HERO_DOTS_LIFE.fadeOut);
     });
-    // 渐出之后**真的移除**：2959 个 circle 留在不可见的 SVG 里没有意义
+    // 渐出之后**真的移除**：3389 个 circle 留在不可见的 SVG 里没有意义
     expect(screen.queryByTestId("hero-dots")).not.toBeInTheDocument();
   });
 

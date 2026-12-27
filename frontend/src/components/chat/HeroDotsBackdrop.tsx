@@ -8,7 +8,7 @@ import { HERO_DOTS_HEIGHT, HERO_DOTS_WIDTH, heroDots } from "../../lib/heroDots"
  * - `delay`：新对话刚建好时先让页面安静一下。输入框出现的同时就浮出一张人像，
  *   读起来像「页面还在加载」；隔一秒半再出来，才像它自己慢慢浮现。
  * - `hold`：停够让人看清是一个人的长度（约 2.6s），太短只看到「有东西闪了一下」。
- * - 渐出之后**真的从 DOM 移除**（`phase === "gone"`）：2959 个 `<circle>` 一直留在
+ * - 渐出之后**真的从 DOM 移除**（`phase === "gone"`）：3389 个 `<circle>` 一直留在
  *   不可见的 SVG 里没有意义，而且新对话页随时会变成正常对话页。
  */
 export const HERO_DOTS_LIFE = {
@@ -39,7 +39,7 @@ interface Props {
  *
  * ## 为什么用 SVG 而不是 canvas
  *
- * 2959 个圆点用 CSS 画不出来（那得 2959 个 DOM 节点），但 SVG 的 `<circle>` 是
+ * 3389 个圆点用 CSS 画不出来（那得 3389 个 DOM 节点），但 SVG 的 `<circle>` 是
  * 单节点内的图元，一屏的绘制成本与一张图相当；canvas 要自己管 DPR、尺寸变化、
  * 重绘时机，主题切换时 `currentColor` 也拿不到。SVG 里 `fill` 直接用 CSS 变量，
  * 换主题自动跟着变。

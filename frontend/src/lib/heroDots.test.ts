@@ -12,14 +12,14 @@ import { heroDotsBitmap } from "./heroDots.data";
 
 describe("新对话页的人像点阵", () => {
   it("解码出全部点", () => {
-    // 采样自立绘：53 × 95 个格子里 2959 个有覆盖
-    expect(decodeHeroDots(heroDotsBitmap)).toHaveLength(2959);
+    // 采样自立绘：53 × 94 个格子里 3389 个有覆盖
+    expect(decodeHeroDots(heroDotsBitmap)).toHaveLength(3389);
   });
 
   it("坐标落在声明的画布内", () => {
     const dots = decodeHeroDots(heroDotsBitmap);
     expect(HERO_DOTS_WIDTH).toBeCloseTo(52 * 1.9, 5);
-    expect(HERO_DOTS_HEIGHT).toBeCloseTo(94 * 1.9, 5);
+    expect(HERO_DOTS_HEIGHT).toBeCloseTo(93 * 1.9, 5);
     for (const d of dots) {
       expect(d.x).toBeGreaterThanOrEqual(0);
       expect(d.y).toBeGreaterThanOrEqual(0);
@@ -56,7 +56,7 @@ describe("新对话页的人像点阵", () => {
     try {
       // @ts-expect-error 故意造出「没有 atob」的环境
       globalThis.atob = undefined;
-      expect(decodeHeroDots(heroDotsBitmap)).toHaveLength(2959);
+      expect(decodeHeroDots(heroDotsBitmap)).toHaveLength(3389);
     } finally {
       globalThis.atob = original;
     }
