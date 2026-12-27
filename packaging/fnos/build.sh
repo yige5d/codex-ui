@@ -5,11 +5,11 @@
 #   ./packaging/fnos/build.sh --nosign   # 本机调试用签名跳过（不要分发）
 #
 # 产物：packaging/fnos/dist/CodexUI-<版本>.fpk
-# 版本：可用环境变量 V=0.1.9 覆盖，manifest 里的 version 会同步改写。
+# 版本：可用环境变量 V=0.1.10 覆盖，manifest 里的 version 会同步改写。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-V="${V:-0.1.9}"
+V="${V:-0.1.10}"
 NOSIGN=0
 if [[ "${1:-}" == "--nosign" ]]; then NOSIGN=1; fi
 if ! command -v fnpack >/dev/null 2>&1; then
