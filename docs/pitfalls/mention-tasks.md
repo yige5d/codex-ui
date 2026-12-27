@@ -44,7 +44,7 @@
   `initialize` 回包会报几十条内置命令（2.1.337 实测 52 条），绝大多数对这个部署没意义
   （cloud 会话 / design / plugin 作者工具 / workflow 脚本），而且**清单随版本漂移**。
   界面已经自带专门入口的东西不该在这里重复：模型与推理档位有胶囊、改名有自动标题、
-  MCP 有设置页（插件页已在 Codex fork 移除）。白名单是四条——`compact` / `context` / `usage` / `goal`。
+  MCP 有设置页，插件也有独立插件管理页（Codex 原生协议）。白名单是四条——`compact` / `context` / `usage` / `goal`。
   前三条实测是 **CLI 本地处理**（不发模型请求、不写盘、不换会话 id、不改 manager meta），
   且界面上没有等价入口（`/context` 的价值是**归因**：谁在吃上下文，底栏的用量只给总数）。
   `goal` 是**唯一的例外**（会话级 Stop hook，每轮都发请求），收它只因为界面上没有等价

@@ -28,4 +28,13 @@ _Avoid_: permission mode, safety level
 Codex 执行命令时的文件与网络边界：`read-only`、`workspace-write` 或 `danger-full-access`。
 _Avoid_: sandbox toggle, permission level
 
-中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值。
+**Plugin**:
+Codex 侧的插件包，标识为 `<name>@<marketplace>`，可声明技能、hooks、MCP servers、apps 与定时任务，
+安装在用户的 `CODEX_HOME` 下，在会话启动时加载。
+_Avoid_: Claude plugin, 插件页
+
+**Marketplace**:
+向 Codex 提供插件目录的来源，例如本地路径、Git 仓库或远程目录；注册在用户级配置中，可添加、移除与刷新。
+_Avoid_: plugin store, 插件市场条目
+
+中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值；Plugin 显示为「插件」，Marketplace 显示为「市场」。旧 Claude 插件市场已移除，不作为本术语表的 Plugin。

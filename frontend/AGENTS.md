@@ -144,6 +144,7 @@ src/
   lib/labels.ts        界面词汇表 / claude 指令中文说明与行首短名（conversationTitle 等）
   lib/titles.ts        侧栏的消息流投影（items → 每会话一行签名，避免订阅整份 items）
   lib/mcpForm.ts       MCP 表单转换：参数/环境变量的文本互转、校验、一行摘要
+  lib/codexPlugins.ts  Codex 原生插件页纯函数：响应归一化、显示名/来源标签、安装禁用原因与安全外链
   lib/skillsImport.ts  技能导入：从文件/相对路径推断技能名、文件类型判定、名字合法性（镜像后端）
   lib/fnos.ts          飞牛宿主桥接：目录授权（authorizeUserFile）+ 回包归一化（纯函数部分可测）；
                        侧栏页头「在新标签页独立打开」的判据（fnosInFrame / canOpenStandalone /
@@ -178,7 +179,7 @@ src/
   store/gitWatch.ts    系统通道上的 Git 订阅集合（watch/unwatch、`git.changed` 转达、
                        切前台补刷）。连接由 useAppStore 管，这里只借一条发命令的路径
   store/useSidebarStore.ts 右侧栏数据（文件树/Git/预览，所有 fetch 收敛在这里）
-  store/useSkillsStore.ts / useMcpStore.ts / useSearchStore.ts / useBrowserStore.ts /
+  store/useSkillsStore.ts / useMcpStore.ts / useCodexPluginStore.ts / useSearchStore.ts / useBrowserStore.ts /
                        useDirsStore.ts / useModelsStore.ts  各功能区页面的独立 store
   components/common/   共享 UI 原语：Dialog / SystemDialogs / Select / Menu / Button / Switch（设置页的开关，只有这一份）/ Icons / StateDot
                        / Collapsible（折叠块）/ FileIcon（按扩展名给颜色的文件图标 + 文件夹图标）
@@ -190,7 +191,7 @@ src/
                        / FeaturePage（功能区整页视图的外壳与分派：模型 / MCP / 技能三页自己渲染
                        PageShell，调度页与历史页各自渲染）
                        / SchedulePage（自动化任务）/ HistoryPage（历史记录）
-                       / WorkspaceDialog / ModelsSettings / SkillsSettings / McpSettings / SearchSettings / BrowserSettings / OfficeSettings / RuntimesSettings（设置 → 运行时改注册制两分区：**内置托管**按 `BUILTIN_REGISTRY` 描述符渲染七行，统一走 `/api/runtimes/registry` 与 `/api/runtimes/builtin/{action}`，保留安装/取消/检查更新/行内更新/清理旧版本/删除；**自定义添加**由 `useRuntimeRegistryStore` 拉 `custom` 清单展示模型注册的命令行工具，只显示信息 + 删除按钮，不提供安装/重装/更新。内置行文案/警告映射改在 `BUILTIN_REGISTRY`，别拆回旧 store 拼） / DeploySettings
+                       / WorkspaceDialog / PluginsSettings / ModelsSettings / SkillsSettings / McpSettings / SearchSettings / BrowserSettings / OfficeSettings / RuntimesSettings（设置 → 运行时改注册制两分区：**内置托管**按 `BUILTIN_REGISTRY` 描述符渲染七行，统一走 `/api/runtimes/registry` 与 `/api/runtimes/builtin/{action}`，保留安装/取消/检查更新/行内更新/清理旧版本/删除；**自定义添加**由 `useRuntimeRegistryStore` 拉 `custom` 清单展示模型注册的命令行工具，只显示信息 + 删除按钮，不提供安装/重装/更新。内置行文案/警告映射改在 `BUILTIN_REGISTRY`，别拆回旧 store 拼） / DeploySettings
                        / ClaudeInstallPrompt
   components/layout/settings/  设置页分区：GeneralSettings / DirsSettings（飞牛已授权目录）/ AccelerateSettings（「加速」页：代理 + npm 镜像源，两项都是会话启动环境变量）/ AccessSettings（TCP 端口与访问密码）/ BashPrefixDialog（免审批命令前缀的编辑弹窗：一行一项 + 标题区三颗按钮）/ Section（设置页的公共骨架与控件：SettingsPage 页头 / SettingRow·SettingRows 行式设置项 / Section 分区 / Segmented 分段 / Stepper 步进器 / SETTINGS_INPUT 输入框类名——**新增设置页先看这里有没有现成的**，别再各写一份）/ SettingsToast（弹窗内容区顶部的保存回执：useSettingsSaveToast 保存中→已保存、useSettingsNotice 一句话说明；没有宿主时自动退回全局 Toast）
   components/chat/     ChatPane / MessageList / Composer / bubbles / ThinkingBlock / ModelMenu

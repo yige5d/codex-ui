@@ -11,6 +11,7 @@ import type { FeatureKey } from "../../lib/sidebarFeatures";
 import { IconClose, IconPanel } from "../common/Icons";
 
 const ModelsSettings = lazy(() => import("./settings/ModelsSettings").then((m) => ({ default: m.ModelsSettings })));
+const PluginsSettings = lazy(() => import("./PluginsSettings").then((m) => ({ default: m.PluginsSettings })));
 const McpSettings = lazy(() => import("./McpSettings").then((m) => ({ default: m.McpSettings })));
 const BotPage = lazy(() => import("./BotPage").then((m) => ({ default: m.BotPage })));
 const SkillsSettings = lazy(() => import("./SkillsSettings").then((m) => ({ default: m.SkillsSettings })));
@@ -128,6 +129,13 @@ export function FeaturePage({
     return (
       <Suspense fallback={null}>
         <ModelsSettings onClose={onClose} onOpenSidebar={onOpenSidebar} />
+      </Suspense>
+    );
+  }
+  if (view === "plugins") {
+    return (
+      <Suspense fallback={null}>
+        <PluginsSettings cwd={cwd} onClose={onClose} onOpenSidebar={onOpenSidebar} />
       </Suspense>
     );
   }

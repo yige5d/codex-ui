@@ -65,6 +65,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   与登出；仅在未选择第三方提供商、使用默认 Codex 配置时生效。`/usage` 在官方账号接口可用时
   还会并发查询当前对话费用估算与账号额度窗口，失败或第三方提供商下自动降级。
 - **语音朗读**：通用设置提供免费语音朗读开关，使用浏览器自带语音逐段朗读最终回答，不调用额外服务。
+- **插件市场**：通过 Codex app-server 的原生 `plugin/*` / `marketplace/*` 协议管理插件与市场来源（本地路径 / Git）；支持已安装列表、市场浏览、详情、搜索、安装/卸载、启用/禁用与市场添加/移除/刷新。插件在会话启动时加载，变更后需重开对话；写入操作采用单槽后台任务并需要确认。
 - **托管工作树**：Git 面板 / 新对话的托管工作树统一建在 `<主仓>/.codex/worktrees/`。
 - **实时输出与用量**：命令执行输出增量（`item/commandExecution/outputDelta`）、MCP 进度与
   文件补丁流（`item/fileChange/patchUpdated`）实时更新到工具卡片；Codex 每次请求的 tokenUsage
@@ -80,7 +81,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 | 会话模式（标准 / 极简 / 聊天） | 移除（Codex 没有 `--bare` / `--tools` 等价语义） |
 | 设置 → CLI 页（沙箱/bwrap、子代理并发、免审批前缀等 Claude 专属项） | 移除 |
 | 权限档位（Claude 的 default/acceptEdits/dontAsk/bypassPermissions/workspaceEdit/readOnly） | 改为 Codex 两轴 `codex:<approval>:<sandbox>`，旧值自动映射展示 |
-| 插件市场（`claude plugin`） | 页面与后端接口已移除 |
+| 插件市场（`claude plugin`） | 改为 Codex 原生 `plugin/*` / `marketplace/*` 管理；旧 Claude 实现已移除 |
 | 技能中心 | 保留，目录改为 `$CODEXUI_CODEX_HOME/skills` 与 `<cwd>/.codex/skills` |
 | MCP 管理（用户级 `.claude.json`） | 保留配置格式，会话启动时翻成 Codex `mcp_servers.*` |
 | `CLAUDE.md` | 由 Codex 自己读 `AGENTS.md`（本仓库根目录有 `AGENTS.md`） |
@@ -162,6 +163,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   套餐和 credits 信息；第三方提供商、未登录或官方接口失败时降级为现有会话 token 统计并说明原因，
   不会让命令报错。内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；
   音频与其它二进制一样作为普通文件附件走路径引用，Codex 没有原生音频输入块）。
+- 插件市场首版只管理用户级（`CODEX_HOME`）市场与插件，不含 `plugin/share` 分享、应用 OAuth 授权引导和项目级工作区市场；安装、启停、卸载或市场变更后需重开对话生效。
 - 标准 MCP `form` 与 `url` elicitation 已映射；`openai/form` / `openaiForm` 仍自动拒绝并提示。MCP OAuth
   采用「打开授权页 → 复制 127.0.0.1 回调链接粘贴回面板」流程（Codex 只监听本机 loopback），
   已添加的 http/sse MCP 服务在「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），

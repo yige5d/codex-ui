@@ -21,8 +21,8 @@ describe("侧栏功能区偏好", () => {
     resetHiddenFeaturesCache();
   });
 
-  // 首次安装只收起低频的四项；用户一改偏好（盘上有键，哪怕是 []）就完全按他的来。
-  it("默认收起技能中心 / 自动化任务 / 用量 / 代码评审", () => {
+  // 首次安装只收起低频的五项；用户一改偏好（盘上有键，哪怕是 []）就完全按他的来。
+  it("默认收起插件 / 技能中心 / 自动化任务 / 用量 / 代码评审", () => {
     expect(new Set(loadHiddenFeatures())).toEqual(new Set(DEFAULT_HIDDEN));
     saveHiddenFeatures([]);
     expect([...loadHiddenFeatures()]).toEqual([]);
@@ -52,11 +52,11 @@ describe("侧栏功能区偏好", () => {
 
   it("isFeatureKey 只认清单里的入口", () => {
     for (const key of FEATURE_KEYS) expect(isFeatureKey(key)).toBe(true);
-    expect(isFeatureKey("plugins")).toBe(false);
+    expect(isFeatureKey("plugins")).toBe(true);
     expect(isFeatureKey("general")).toBe(false);
   });
 
-  // BOT 是新增的入口，且**不在默认收起名单里**：收起的四项都是低频维护页，
+  // BOT 是新增的入口，且**不在默认收起名单里**：收起的五项都是低频维护页，
   // 而 BOT 是新功能，第一次进来就得看得见（用户否则永远找不到它）。
   it("BOT 是功能区入口，且默认露在外面", () => {
     expect(FEATURE_KEYS).toContain("bots");

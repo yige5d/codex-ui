@@ -1,0 +1,689 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Codex 原生插件管理接口。
+//
+// 三个结构约束：
+//  1. 只调用共享 codex.Service（app-server JSON-RPC），不启 `codex plugin` 子进程；
+//  2. 所有写操作串行进入单槽后台任务，返回 job 让前端轮询，避免长 Git 操作
+//     撞上 HTTP 超时，也避免并发读改写 Codex 的配置与插件缓存；
+//  3. 失败文案按操作翻译成人话，原始 RPC 错误只记服务日志，不直接糊到界面。
+
+const (
+	pluginJobRunning = "running"
+	pluginJobDone    = "done"
+	pluginJobError   = "error"
+)
+
+// 变量而非常量：单测可以缩短它验证任务超时路径。
+var pluginJobTimeout = 5 * time.Minute
+
+var errPluginBusy = errors.New("已有插件任务在进行，等它结束再试")
+
+var pluginURLCredentialsRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
+
+// redactPluginDiagnostics 去掉 URL 中的 userinfo，避免来源凭据进日志或任务展示。
+func redactPluginDiagnostics(s string) string {
+	return pluginURLCredentialsRE.ReplaceAllString(s, "${1}***@")
+}
+
+// pluginJobView 是插件后台任务的公开状态。
+type pluginJobView struct {
+	ID              string               `json:"id"`
+	Kind            string               `json:"kind"`
+	Target          string               `json:"target,omitempty"`
+	Phase           string               `json:"phase"`
+	Message         string               `json:"message,omitempty"`
+	Warning         string               `json:"warning,omitempty"`
+	Error           string               `json:"error,omitempty"`
+	AuthPolicy      string               `json:"auth_policy,omitempty"`
+	AppsNeedingAuth []codexPluginAppView `json:"apps_needing_auth,omitempty"`
+	MarketplaceName string               `json:"marketplace_name,omitempty"`
+	StartedAt       time.Time            `json:"started_at"`
+	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
+}
+
+type pluginJobResult struct {
+	Message         string
+	Warning         string
+	AuthPolicy      string
+	AppsNeedingAuth []codexPluginAppView
+	MarketplaceName string
+}
+
+func (s *Server) pluginUnavailable(w http.ResponseWriter) bool {
+	if s.d.Codex == nil {
+		writeErr(w, "Codex 服务未装配", http.StatusServiceUnavailable)
+		return true
+	}
+	return false
+}
+
+func pluginUnsupported(err error) bool {
+	if err == nil {
+		return false
+	}
+	low := strings.ToLower(err.Error())
+	return strings.Contains(low, "method not found") ||
+		strings.Contains(low, "unsupported request method") ||
+		strings.Contains(low, "unknown method") ||
+		strings.Contains(low, "-32601")
+}
+
+// pluginErrorMessage 返回界面可读的错误与 HTTP 状态。
+func pluginErrorMessage(err error, fallback string) (string, int) {
+	if pluginUnsupported(err) {
+		return "当前 Codex 版本不支持插件管理，请在部署页升级 Codex", http.StatusNotImplemented
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "操作超时，请稍后重试", http.StatusGatewayTimeout
+	}
+	return fallback, http.StatusBadGateway
+}
+
+func pluginJobErrorMessage(err error) string {
+	msg, _ := pluginErrorMessage(err, "插件操作失败，请检查来源、网络或 Codex 配置后重试")
+	return msg
+}
+
+func (s *Server) writePluginReadError(w http.ResponseWriter, err error, fallback string) {
+	s.log.Printf("%s: %v", fallback, err)
+	msg, status := pluginErrorMessage(err, fallback)
+	writeErr(w, msg, status)
+}
+
+// handleCodexPlugins 返回市场目录 + 已安装插件 + 当前任务状态。
+// 手动刷新用 ?refresh=1，让 Codex 重新拉取远程目录。
+func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	force := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+
+	type rpcResult struct {
+		raw json.RawMessage
+		err error
+	}
+	listCh := make(chan rpcResult, 1)
+	installedCh := make(chan rpcResult, 1)
+	go func() {
+		raw, err := s.d.Codex.PluginList(ctx, force)
+		listCh <- rpcResult{raw: raw, err: err}
+	}()
+	go func() {
+		raw, err := s.d.Codex.PluginInstalled(ctx)
+		installedCh <- rpcResult{raw: raw, err: err}
+	}()
+	listRes := <-listCh
+	installedRes := <-installedCh
+
+	var listPayload, installedPayload codexPluginsPayload
+	var listErr, installedErr error
+	if listRes.err != nil {
+		listErr = listRes.err
+	} else {
+		listPayload, listErr = parseCodexPluginList(listRes.raw)
+	}
+	if installedRes.err != nil {
+		installedErr = installedRes.err
+	} else {
+		installedPayload, installedErr = parseCodexPluginInstalled(installedRes.raw)
+	}
+	if listErr != nil && installedErr != nil {
+		preferred := listErr
+		if pluginUnsupported(installedErr) {
+			preferred = installedErr
+		}
+		s.writePluginReadError(w, preferred, "读取 Codex 插件列表失败，请稍后重试")
+		return
+	}
+
+	payload := codexPluginsPayload{
+		Marketplaces:          []codexPluginMarketplaceView{},
+		Installed:             []codexPluginView{},
+		MarketplaceLoadErrors: []codexMarketplaceLoadError{},
+		FeaturedPluginIDs:     []string{},
+		Job:                   s.pluginJobSnapshot(),
+	}
+	if listErr == nil {
+		payload.Marketplaces = listPayload.Marketplaces
+		payload.MarketplaceLoadErrors = listPayload.MarketplaceLoadErrors
+		payload.FeaturedPluginIDs = listPayload.FeaturedPluginIDs
+	} else {
+		s.log.Printf("读取 Codex 插件市场列表失败，退回已安装视图: %v", listErr)
+		payload.Marketplaces = installedPayload.Marketplaces
+		payload.MarketplaceLoadErrors = installedPayload.MarketplaceLoadErrors
+	}
+	if installedErr == nil {
+		payload.Installed = installedPayload.Installed
+	} else if listErr == nil {
+		payload.Installed = installedFromMarketplaces(listPayload.Marketplaces)
+	}
+	writeJSON(w, payload)
+}
+
+func installedFromMarketplaces(marketplaces []codexPluginMarketplaceView) []codexPluginView {
+	out := make([]codexPluginView, 0)
+	seen := map[string]bool{}
+	for _, m := range marketplaces {
+		for _, p := range m.Plugins {
+			if !p.Installed || seen[p.ID] {
+				continue
+			}
+			seen[p.ID] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// handleCodexPluginDetail 读取单个插件详情。
+func (s *Server) handleCodexPluginDetail(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	q := r.URL.Query()
+	pluginName := strings.TrimSpace(q.Get("plugin"))
+	marketplacePath := strings.TrimSpace(q.Get("marketplace_path"))
+	remoteMarketplaceName := strings.TrimSpace(q.Get("remote_marketplace_name"))
+	if !validPluginName(pluginName) {
+		writeErr(w, "缺少合法的插件名", http.StatusBadRequest)
+		return
+	}
+	if !validPluginSource(marketplacePath, remoteMarketplaceName) {
+		writeErr(w, "marketplace_path 与 remote_marketplace_name 必须二选一；本地路径必须是绝对路径", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	raw, err := s.d.Codex.PluginRead(ctx, marketplacePath, remoteMarketplaceName, pluginName)
+	if err != nil {
+		s.writePluginReadError(w, err, "读取插件详情失败，请稍后重试")
+		return
+	}
+	payload, err := parseCodexPluginDetail(raw)
+	if err != nil {
+		s.writePluginReadError(w, err, "读取插件详情失败，请稍后重试")
+		return
+	}
+	writeJSON(w, payload)
+}
+
+// handleCodexPluginSearch 搜索插件目录。
+func (s *Server) handleCodexPluginSearch(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, codexPluginSearchPayload{Items: []codexPluginSearchResultView{}})
+		return
+	}
+	if len(q) > 500 {
+		writeErr(w, "搜索词过长", http.StatusBadRequest)
+		return
+	}
+	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
+	if len(cursor) > 4096 {
+		writeErr(w, "cursor 过长", http.StatusBadRequest)
+		return
+	}
+	limit := 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 50 {
+			writeErr(w, "limit 必须是 1 到 50 之间的整数", http.StatusBadRequest)
+			return
+		}
+		limit = n
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	raw, err := s.d.Codex.PluginSearch(ctx, q, cursor, limit)
+	if err != nil {
+		s.writePluginReadError(w, err, "搜索插件失败，请稍后重试")
+		return
+	}
+	payload, err := parseCodexPluginSearch(raw)
+	if err != nil {
+		s.writePluginReadError(w, err, "搜索插件失败，请稍后重试")
+		return
+	}
+	writeJSON(w, payload)
+}
+
+func (s *Server) handleCodexPluginJob(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"job": s.pluginJobSnapshot()})
+}
+
+type pluginInstallRequest struct {
+	PluginName            string `json:"plugin_name"`
+	MarketplacePath       string `json:"marketplace_path"`
+	RemoteMarketplaceName string `json:"remote_marketplace_name"`
+}
+
+func (s *Server) handleCodexPluginInstall(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	var req pluginInstallRequest
+	if !decodePluginBody(w, r, &req) {
+		return
+	}
+	pluginName := strings.TrimSpace(req.PluginName)
+	path := strings.TrimSpace(req.MarketplacePath)
+	remote := strings.TrimSpace(req.RemoteMarketplaceName)
+	if !validPluginName(pluginName) {
+		writeErr(w, "缺少合法的插件名", http.StatusBadRequest)
+		return
+	}
+	if !validPluginSource(path, remote) {
+		writeErr(w, "marketplace_path 与 remote_marketplace_name 必须二选一；本地路径必须是绝对路径", http.StatusBadRequest)
+		return
+	}
+	job, err := s.startPluginJob("install", pluginName, func(ctx context.Context) (*pluginJobResult, error) {
+		raw, err := s.d.Codex.PluginInstall(ctx, path, remote, pluginName)
+		if err != nil {
+			return nil, err
+		}
+		res, err := parseCodexPluginInstall(raw)
+		if err != nil {
+			return nil, err
+		}
+		result := &pluginJobResult{
+			Message:         "插件已安装",
+			AuthPolicy:      res.AuthPolicy,
+			AppsNeedingAuth: res.AppsNeedingAuth,
+		}
+		if len(res.AppsNeedingAuth) > 0 {
+			result.Warning = fmt.Sprintf("有 %d 个应用仍需在 Codex 中完成授权", len(res.AppsNeedingAuth))
+		}
+		return result, nil
+	})
+	if err != nil {
+		s.writePluginJobStartError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"job": job})
+}
+
+type pluginUninstallRequest struct {
+	PluginID string `json:"plugin_id"`
+}
+
+func (s *Server) handleCodexPluginUninstall(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	var req pluginUninstallRequest
+	if !decodePluginBody(w, r, &req) {
+		return
+	}
+	pluginID := strings.TrimSpace(req.PluginID)
+	if !validPluginID(pluginID) {
+		writeErr(w, "缺少合法的 plugin_id", http.StatusBadRequest)
+		return
+	}
+	job, err := s.startPluginJob("uninstall", pluginID, func(ctx context.Context) (*pluginJobResult, error) {
+		if _, err := s.d.Codex.PluginUninstall(ctx, pluginID); err != nil {
+			return nil, err
+		}
+		return &pluginJobResult{Message: "插件已卸载"}, nil
+	})
+	if err != nil {
+		s.writePluginJobStartError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"job": job})
+}
+
+type pluginEnabledRequest struct {
+	PluginID string `json:"plugin_id"`
+	Enabled  *bool  `json:"enabled"`
+}
+
+func (s *Server) handleCodexPluginEnabled(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	var req pluginEnabledRequest
+	if !decodePluginBody(w, r, &req) {
+		return
+	}
+	pluginID := strings.TrimSpace(req.PluginID)
+	if !validPluginID(pluginID) {
+		writeErr(w, "缺少合法的 plugin_id", http.StatusBadRequest)
+		return
+	}
+	if req.Enabled == nil {
+		writeErr(w, "缺少 enabled 字段", http.StatusBadRequest)
+		return
+	}
+	desired := *req.Enabled
+	kind := "disable"
+	message := "插件已停用"
+	if desired {
+		kind = "enable"
+		message = "插件已启用"
+	}
+	job, err := s.startPluginJob(kind, pluginID, func(ctx context.Context) (*pluginJobResult, error) {
+		if err := s.d.Codex.PluginSetEnabled(ctx, pluginID, desired); err != nil {
+			return nil, err
+		}
+		// 写回 config.toml 后重新读列表，确认 Codex 真正按这个值生效。
+		raw, err := s.d.Codex.PluginList(ctx, false)
+		if err != nil {
+			return nil, err
+		}
+		list, err := parseCodexPluginList(raw)
+		if err != nil {
+			return nil, err
+		}
+		found := findPluginInMarketplaces(list.Marketplaces, pluginID)
+		if found == nil {
+			return nil, errors.New("写入配置后在插件列表中找不到该插件")
+		}
+		if found.Enabled != desired {
+			return nil, errors.New("写入配置后插件启用状态未生效")
+		}
+		return &pluginJobResult{Message: message}, nil
+	})
+	if err != nil {
+		s.writePluginJobStartError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"job": job})
+}
+
+func findPluginInMarketplaces(marketplaces []codexPluginMarketplaceView, pluginID string) *codexPluginView {
+	for i := range marketplaces {
+		for j := range marketplaces[i].Plugins {
+			if marketplaces[i].Plugins[j].ID == pluginID {
+				return &marketplaces[i].Plugins[j]
+			}
+		}
+	}
+	return nil
+}
+
+type pluginMarketplaceRequest struct {
+	Action      string   `json:"action"`
+	Source      string   `json:"source"`
+	Ref         string   `json:"ref"`
+	SparsePaths []string `json:"sparse_paths"`
+	Name        string   `json:"name"`
+}
+
+func (s *Server) handleCodexPluginMarketplace(w http.ResponseWriter, r *http.Request) {
+	if s.pluginUnavailable(w) {
+		return
+	}
+	var req pluginMarketplaceRequest
+	if !decodePluginBody(w, r, &req) {
+		return
+	}
+	action := strings.TrimSpace(strings.ToLower(req.Action))
+	var (
+		kind   string
+		target string
+		fn     func(context.Context) (*pluginJobResult, error)
+	)
+	switch action {
+	case "add":
+		source := strings.TrimSpace(req.Source)
+		ref := strings.TrimSpace(req.Ref)
+		if !validMarketplaceSourceInput(source) {
+			writeErr(w, "请输入合法的 marketplace 来源（本地绝对路径、owner/repo 或 Git URL）", http.StatusBadRequest)
+			return
+		}
+		if !validOptionalText(ref, 256) {
+			writeErr(w, "ref 不合法或过长", http.StatusBadRequest)
+			return
+		}
+		sparse, ok := cleanSparsePaths(req.SparsePaths)
+		if !ok {
+			writeErr(w, "sparse_paths 格式不合法", http.StatusBadRequest)
+			return
+		}
+		kind, target = "marketplace-add", redactPluginDiagnostics(source)
+		fn = func(ctx context.Context) (*pluginJobResult, error) {
+			raw, err := s.d.Codex.MarketplaceAdd(ctx, source, ref, sparse)
+			if err != nil {
+				return nil, err
+			}
+			res, err := parseCodexMarketplaceAdd(raw)
+			if err != nil {
+				return nil, err
+			}
+			msg := "市场已添加"
+			if res.AlreadyAdded {
+				msg = "市场已存在，未重复添加"
+			}
+			return &pluginJobResult{Message: msg, MarketplaceName: res.MarketplaceName}, nil
+		}
+	case "remove":
+		name := strings.TrimSpace(req.Name)
+		if !validName(name, 256) {
+			writeErr(w, "缺少合法的市场名称", http.StatusBadRequest)
+			return
+		}
+		kind, target = "marketplace-remove", name
+		fn = func(ctx context.Context) (*pluginJobResult, error) {
+			if _, err := s.d.Codex.MarketplaceRemove(ctx, name); err != nil {
+				return nil, err
+			}
+			return &pluginJobResult{Message: "市场已移除", MarketplaceName: name}, nil
+		}
+	case "upgrade":
+		name := strings.TrimSpace(req.Name)
+		if name != "" && !validName(name, 256) {
+			writeErr(w, "市场名称不合法或过长", http.StatusBadRequest)
+			return
+		}
+		target = name
+		if target == "" {
+			target = "全部"
+		}
+		kind = "marketplace-upgrade"
+		fn = func(ctx context.Context) (*pluginJobResult, error) {
+			raw, err := s.d.Codex.MarketplaceUpgrade(ctx, name)
+			if err != nil {
+				return nil, err
+			}
+			res, err := parseCodexMarketplaceUpgrade(raw)
+			if err != nil {
+				return nil, err
+			}
+			result := &pluginJobResult{
+				Message: fmt.Sprintf("市场刷新完成（选中 %d 个，更新 %d 个）", len(res.SelectedMarketplaces), len(res.UpgradedRoots)),
+			}
+			if len(res.Errors) > 0 {
+				result.Warning = fmt.Sprintf("有 %d 个市场刷新失败", len(res.Errors))
+			}
+			return result, nil
+		}
+	default:
+		writeErr(w, "未知的 action（支持 add / remove / upgrade）", http.StatusBadRequest)
+		return
+	}
+
+	job, err := s.startPluginJob(kind, target, fn)
+	if err != nil {
+		s.writePluginJobStartError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"job": job})
+}
+
+func (s *Server) writePluginJobStartError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errPluginBusy) {
+		writeErr(w, err.Error(), http.StatusConflict)
+		return
+	}
+	writeErr(w, "启动插件任务失败: "+err.Error(), http.StatusInternalServerError)
+}
+
+// startPluginJob 启动单槽插件后台任务；返回的 view 是任务初始状态。
+func (s *Server) startPluginJob(kind, target string, fn func(context.Context) (*pluginJobResult, error)) (pluginJobView, error) {
+	s.pluginMu.Lock()
+	if s.pluginJob != nil && s.pluginJob.Phase == pluginJobRunning {
+		s.pluginMu.Unlock()
+		return pluginJobView{}, errPluginBusy
+	}
+	s.pluginJobSeq++
+	job := &pluginJobView{
+		ID:        fmt.Sprintf("plugin-job-%d", s.pluginJobSeq),
+		Kind:      kind,
+		Target:    target,
+		Phase:     pluginJobRunning,
+		StartedAt: time.Now(),
+	}
+	s.pluginJob = job
+	view := *job
+	s.pluginMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), pluginJobTimeout)
+		defer cancel()
+		res, err := fn(ctx)
+		now := time.Now()
+		if err != nil {
+			s.log.Printf("插件任务失败（%s）: %s", kind, redactPluginDiagnostics(err.Error()))
+			s.pluginMu.Lock()
+			job.Phase = pluginJobError
+			job.Error = pluginJobErrorMessage(err)
+			job.FinishedAt = &now
+			s.pluginMu.Unlock()
+			return
+		}
+		s.pluginMu.Lock()
+		job.Phase = pluginJobDone
+		job.FinishedAt = &now
+		if res != nil {
+			job.Message = res.Message
+			job.Warning = res.Warning
+			job.AuthPolicy = res.AuthPolicy
+			job.MarketplaceName = res.MarketplaceName
+			if len(res.AppsNeedingAuth) > 0 {
+				job.AppsNeedingAuth = append([]codexPluginAppView(nil), res.AppsNeedingAuth...)
+			}
+		}
+		s.pluginMu.Unlock()
+	}()
+	return view, nil
+}
+
+func (s *Server) pluginJobSnapshot() *pluginJobView {
+	s.pluginMu.Lock()
+	defer s.pluginMu.Unlock()
+	if s.pluginJob == nil {
+		return nil
+	}
+	cp := *s.pluginJob
+	if cp.AppsNeedingAuth != nil {
+		cp.AppsNeedingAuth = append([]codexPluginAppView(nil), cp.AppsNeedingAuth...)
+	}
+	return &cp
+}
+
+func decodePluginBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(dst); err != nil {
+		writeErr(w, "请求格式错误", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func validPluginName(s string) bool {
+	s = strings.TrimSpace(s)
+	return s != "" && len(s) <= 256 && !strings.ContainsAny(s, " \t\r\n") && !hasControl(s)
+}
+
+func validPluginID(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > 300 || strings.ContainsAny(s, " \t\r\n") || hasControl(s) {
+		return false
+	}
+	at := strings.IndexByte(s, '@')
+	return at > 0 && at < len(s)-1 && strings.Count(s, "@") == 1
+}
+
+func validName(s string, max int) bool {
+	s = strings.TrimSpace(s)
+	return s != "" && len(s) <= max && !hasControl(s)
+}
+
+func validOptionalText(s string, max int) bool {
+	return len(s) <= max && !hasControl(s)
+}
+
+func hasControl(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func validPluginSource(marketplacePath, remoteMarketplaceName string) bool {
+	path := strings.TrimSpace(marketplacePath)
+	remote := strings.TrimSpace(remoteMarketplaceName)
+	if (path == "") == (remote == "") {
+		return false
+	}
+	if path != "" {
+		return len(path) <= 4096 && !hasControl(path) && filepath.IsAbs(path)
+	}
+	return len(remote) <= 256 && !hasControl(remote) && !strings.ContainsAny(remote, " \t\r\n")
+}
+
+func validMarketplaceSourceInput(source string) bool {
+	source = strings.TrimSpace(source)
+	if source == "" || len(source) > 4096 || hasControl(source) {
+		return false
+	}
+	// 相对路径会被 Codex 按它自己的 cwd 解析，语义不明确；要求写绝对路径。
+	if strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../") || strings.HasPrefix(source, "~") {
+		return false
+	}
+	return true
+}
+
+func cleanSparsePaths(in []string) ([]string, bool) {
+	if len(in) == 0 {
+		return nil, true
+	}
+	if len(in) > 20 {
+		return nil, false
+	}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		if len(p) > 512 || hasControl(p) {
+			return nil, false
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, true
+	}
+	return out, true
+}

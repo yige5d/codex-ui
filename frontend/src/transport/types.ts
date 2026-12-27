@@ -1999,3 +1999,137 @@ export interface CodexDeviceLogin {
   verification_url: string;
   user_code: string;
 }
+
+// ── Codex 原生插件市场（/api/codex/plugins*） ────────────────────────────────
+
+export interface CodexPluginSource {
+  type: string;
+  path?: string;
+  url?: string;
+  ref?: string;
+  sha?: string;
+  package?: string;
+  version?: string;
+  registry?: string;
+}
+
+export interface CodexPluginInterface {
+  display_name?: string;
+  short_description?: string;
+  long_description?: string;
+  developer_name?: string;
+  category?: string;
+  capabilities: string[];
+  website_url?: string;
+  privacy_policy_url?: string;
+  terms_of_service_url?: string;
+  default_prompt?: string[];
+  brand_color?: string;
+}
+
+export interface CodexPlugin {
+  id: string;
+  name: string;
+  version?: string;
+  local_version?: string;
+  installed: boolean;
+  enabled: boolean;
+  installed_at?: number;
+  install_policy: string;
+  install_policy_source?: string;
+  must_show_installation_interstitial?: boolean;
+  auth_policy: string;
+  availability: string;
+  disabled_reason?: string;
+  eligible_plan_types?: string[];
+  source: CodexPluginSource;
+  interface?: CodexPluginInterface;
+  keywords: string[];
+  marketplace_name?: string;
+  marketplace_path?: string;
+}
+
+export interface CodexPluginMarketplace {
+  name: string;
+  path?: string;
+  display_name?: string;
+  plugins: CodexPlugin[];
+}
+
+export interface CodexPluginLoadError {
+  marketplace_path: string;
+  message: string;
+}
+
+export interface CodexPluginApp {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  install_url?: string;
+}
+
+export interface CodexPluginJob {
+  id: string;
+  kind: string;
+  target?: string;
+  phase: "running" | "done" | "error";
+  message?: string;
+  warning?: string;
+  error?: string;
+  auth_policy?: string;
+  apps_needing_auth?: CodexPluginApp[];
+  marketplace_name?: string;
+  started_at: string;
+  finished_at?: string;
+}
+
+export interface CodexPluginsPayload {
+  marketplaces: CodexPluginMarketplace[];
+  installed: CodexPlugin[];
+  marketplace_load_errors: CodexPluginLoadError[];
+  featured_plugin_ids: string[];
+  job: CodexPluginJob | null;
+}
+
+export interface CodexPluginSearchItem {
+  plugin: CodexPlugin;
+  marketplace_name: string;
+  marketplace_path?: string;
+}
+
+export interface CodexPluginSearchPayload {
+  items: CodexPluginSearchItem[];
+  next_cursor?: string;
+}
+
+export interface CodexPluginSkill {
+  name: string;
+  description: string;
+  short_description?: string;
+  enabled: boolean;
+}
+
+export interface CodexPluginHook {
+  key: string;
+  event_name: string;
+}
+
+export interface CodexPluginScheduledTask {
+  key: string;
+  name: string;
+}
+
+export interface CodexPluginDetail {
+  marketplace_name: string;
+  marketplace_path?: string;
+  plugin: CodexPlugin;
+  share_url?: string;
+  description?: string;
+  skills: CodexPluginSkill[];
+  onboarding_skill?: CodexPluginSkill;
+  hooks: CodexPluginHook[];
+  apps: CodexPluginApp[];
+  mcp_servers: string[];
+  scheduled_tasks: CodexPluginScheduledTask[];
+}

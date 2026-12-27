@@ -205,6 +205,13 @@ type Server struct {
 	// 不去重的话首次全扫会被叠两遍（3.8 秒变成 7.6 秒，且两遍都在算同一批文件）。
 	usageScanning bool
 
+	// pluginMu 保护单槽插件后台任务（安装/卸载/启停/市场来源变更）。
+	// 插件写操作共享 Codex 的配置与缓存，同一时刻只放一个任务；
+	// 任务状态留在内存里，页面刷新后可继续轮询。
+	pluginMu     sync.Mutex
+	pluginJob    *pluginJobView
+	pluginJobSeq uint64
+
 	// mcpAuth 是「刚发起、还没回调」的 MCP 授权，按 CLI 给的 state 索引。
 	// 回调页凭 state 找回会话 id —— 授权常常在另一台设备上完成，发起方拿不到它。
 	mcpAuth mcpAuthTable
@@ -365,6 +372,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/codex/account/login", s.authed(s.handleCodexAccountLogin))
 	s.mux.HandleFunc("POST /api/codex/account/cancel", s.authed(s.handleCodexAccountCancel))
 	s.mux.HandleFunc("POST /api/codex/account/logout", s.authed(s.handleCodexAccountLogout))
+	// Codex 原生插件市场：读走共享 app-server 的 plugin/*、marketplace/* RPC，
+	// 写操作进单槽后台任务（见 plugins_api.go）。旧 Claude 插件市场已移除。
+	s.mux.HandleFunc("GET /api/codex/plugins", s.authed(s.handleCodexPlugins))
+	s.mux.HandleFunc("GET /api/codex/plugins/detail", s.authed(s.handleCodexPluginDetail))
+	s.mux.HandleFunc("GET /api/codex/plugins/search", s.authed(s.handleCodexPluginSearch))
+	s.mux.HandleFunc("GET /api/codex/plugins/job", s.authed(s.handleCodexPluginJob))
+	s.mux.HandleFunc("POST /api/codex/plugins/install", s.authed(s.handleCodexPluginInstall))
+	s.mux.HandleFunc("POST /api/codex/plugins/uninstall", s.authed(s.handleCodexPluginUninstall))
+	s.mux.HandleFunc("POST /api/codex/plugins/enabled", s.authed(s.handleCodexPluginEnabled))
+	s.mux.HandleFunc("POST /api/codex/plugins/marketplace", s.authed(s.handleCodexPluginMarketplace))
 	s.mux.HandleFunc("GET /api/sessions", s.authed(s.handleListSessions))
 	s.mux.HandleFunc("POST /api/session", s.authed(s.handleCreateSession))
 	s.mux.HandleFunc("DELETE /api/session", s.authed(s.handleCloseSession))

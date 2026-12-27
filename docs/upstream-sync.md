@@ -20,7 +20,7 @@
 ### 跳过
 
 - 只服务原版 `claude` CLI 的改动。
-- 本 fork 已移除的功能，例如插件市场、CLI 设置页、Claude 会话模式、官方 Anthropic 预设。
+- 本 fork 已移除的功能，例如旧 Claude 插件市场（已由 Codex 原生插件市场替代）、CLI 设置页、Claude 会话模式、官方 Anthropic 预设。
 - 纯上游 README / 项目品牌描述。
 - 依赖主版本升级（report only，见第 6 节）。
 

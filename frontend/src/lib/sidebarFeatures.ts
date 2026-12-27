@@ -1,4 +1,4 @@
-// 左侧栏功能区的入口清单与「固定 / 取消固定」偏好（对齐 DSH：模型 / MCP /
+// 左侧栏功能区的入口清单与「固定 / 取消固定」偏好（对齐 DSH：模型 / 插件 / MCP /
 // 技能中心 / 自动化任务 / 历史记录都在「新对话」与工作区之间的功能区里）。
 //
 // 偏好只缓存**本机**（localStorage），不进 settings.json：和主题、侧栏视图偏好
@@ -8,23 +8,23 @@
 // 而不是让老用户的侧栏永远少几项。
 import { useSyncExternalStore } from "react";
 
-export type FeatureKey = "models" | "mcp" | "bots" | "skills" | "schedules" | "usage" | "history" | "review";
+export type FeatureKey = "models" | "plugins" | "mcp" | "bots" | "skills" | "schedules" | "usage" | "history" | "review";
 
 /** 功能区与「更多」菜单的顺序。 */
-export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "mcp", "bots", "skills", "schedules", "usage", "history", "review"];
+export const FEATURE_KEYS: readonly FeatureKey[] = ["models", "plugins", "mcp", "bots", "skills", "schedules", "usage", "history", "review"];
 
 /**
  * 默认收起进「更多」的入口。
  *
- * 侧栏功能区已经有 8 项，桌面上还算克制，手机上 8 行入口加工作区列表会把对话
- * 列表挤到视口之外。这四项使用频率低、又都能从「更多」点开（且能一颗图钉固定
+ * 侧栏功能区已经有 9 项，桌面上还算克制，手机上 9 行入口加工作区列表会把对话
+ * 列表挤到视口之外。这五项使用频率低、又都能从「更多」点开（且能一颗图钉固定
  * 回来），所以**首次安装**就收起来。
  *
  * **只对新用户生效**：用户一旦动过固定偏好（localStorage 里有这份名单），就以
  * 他存的为准——升级时不能把用户显式固定回来的入口又收回去。判据是「键不存在」，
  * 见 loadHiddenFeatures。
  */
-export const DEFAULT_HIDDEN: readonly FeatureKey[] = ["skills", "schedules", "usage", "review"];
+export const DEFAULT_HIDDEN: readonly FeatureKey[] = ["plugins", "skills", "schedules", "usage", "review"];
 
 /** 取消固定的偏好键（值是被隐藏的入口 id 数组）。 */
 const HIDDEN_KEY = "codexui-sidebar-feature-hidden";

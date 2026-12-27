@@ -1420,21 +1420,20 @@ describe("Sidebar 功能区入口", () => {
     useAppStore.setState({ conversations: [], workspaces: [], currentWorkspace: "", activeId: null });
   });
 
-  // 模型 / MCP / 技能中心原来在「设置」页签里，现在和 DSH 一样摆到侧栏功能区。
-  // 插件页是 Claude 插件市场专属（ADR-0003 移除），不再出现在功能区。
-  it("模型 / MCP / 技能中心都在功能区，点击打开对应的整页视图", () => {
+  // 模型 / 插件 / MCP / 技能中心原来在「设置」页签里，现在和 DSH 一样摆到侧栏功能区。
+  it("模型 / 插件 / MCP / 技能中心都在功能区，点击打开对应的整页视图", () => {
     const onOpenFeature = vi.fn();
-    // 默认只露模型 / MCP / BOT / 历史记录；技能中心 / 自动化任务 / 用量在
+    // 默认只露模型 / MCP / BOT / 历史记录；插件 / 技能中心 / 自动化任务 / 用量在
     // 「更多」里，先逐项固定回来（与用户的操作路径一致）。
     renderSidebar({ onOpenFeature });
-    for (const name of ["技能中心", "自动化任务"]) {
+    for (const name of ["插件", "技能中心", "自动化任务"]) {
       fireEvent.click(screen.getByRole("button", { name: "更多" }));
       fireEvent.click(screen.getByRole("menuitem", { name: `固定 ${name}` }));
     }
-    expect(screen.queryByRole("button", { name: "插件" })).toBeNull();
-
     fireEvent.click(screen.getByRole("button", { name: "模型" }));
     expect(onOpenFeature).toHaveBeenLastCalledWith("models");
+    fireEvent.click(screen.getByRole("button", { name: "插件" }));
+    expect(onOpenFeature).toHaveBeenLastCalledWith("plugins");
     fireEvent.click(screen.getByRole("button", { name: "MCP" }));
     expect(onOpenFeature).toHaveBeenLastCalledWith("mcp");
     fireEvent.click(screen.getByRole("button", { name: "技能中心" }));
@@ -1442,16 +1441,16 @@ describe("Sidebar 功能区入口", () => {
 
     // 都在工作区列表之上（功能区在「新对话」与工作区之间），模型排第一。
     const workspaces = screen.getByText("工作区");
-    for (const name of ["模型", "MCP", "技能中心", "自动化任务", "历史记录"]) {
+    for (const name of ["模型", "插件", "MCP", "技能中心", "自动化任务", "历史记录"]) {
       const button = screen.getByRole("button", { name });
       expect(button.compareDocumentPosition(workspaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     const models = screen.getByRole("button", { name: "模型" });
-    for (const name of ["MCP", "技能中心", "自动化任务", "历史记录"]) {
+    for (const name of ["插件", "MCP", "技能中心", "自动化任务", "历史记录"]) {
       const other = screen.getByRole("button", { name });
       expect(models.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    // 固定完上面两项后，只剩默认收起的「用量」，所以「更多」还在。
+    // 固定完上面三项后，只剩默认收起的「用量」，所以「更多」还在。
     expect(screen.getByRole("button", { name: "更多" })).toBeInTheDocument();
   });
 

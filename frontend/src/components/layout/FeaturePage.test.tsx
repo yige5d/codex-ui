@@ -31,6 +31,12 @@ describe("功能区整页视图", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     // 技能页也自己渲染 PageShell（页头右侧是刷新/导入/新建），同样是懒加载的 chunk。
     expect(await screen.findByRole("heading", { name: "技能中心" }, { timeout: 5000 })).toBeInTheDocument();
+    unmount();
+
+    render(<FeaturePage view="plugins" cwd="" onClose={() => {}} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // 插件页同样自己渲染 PageShell，页头是「插件」。
+    expect(await screen.findByRole("heading", { name: "插件" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   // 模型页从设置页签整页搬过来：页面自己不再画「模型」标题，标题只由 PageShell 给一份。
