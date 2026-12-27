@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.4
+version                    = 0.1.5
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 新增浏览器语音朗读、改进工作区权限提示、修复交付卡路径解析，并加入基础 CI
+changelog                  = /usage 增加官方账号费用与额度（失败自动降级），修复 MCP 探测退出时 stderr 丢失

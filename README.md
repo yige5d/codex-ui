@@ -1,5 +1,7 @@
 # Codex UI（codexui）
 
+[![CI](https://github.com/yige5d/codex-ui/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/yige5d/codex-ui/actions/workflows/ci.yml)
+
 把本地 Codex CLI 包成可视化 Web 控制台：**单 Go 二进制**（前端产物 `go:embed` 打进去），
 后端用常驻 `codex app-server` 驱动对话，主对话区结构化渲染（消息流 / thinking / 工具卡片 /
 diff / 审批面板），不做终端模拟。
@@ -54,12 +56,15 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   与 plan 条目、标准 MCP `form` 表单（含布尔/数字/枚举/多选）与 `url` 授权（可点链接 +
   允许/拒绝）；`/compact` 转 `thread/compact/start`、`/goal` 转 `thread/goal/*` 并把
   `thread/goal/updated` 折成目标状态横条（complete / blocked / paused / usageLimited /
-  budgetLimited），`/context` / `/usage` 用 Codex 的 tokenUsage 在本地生成摘要；同一提供商内
+  budgetLimited），`/context` 用 Codex 的 tokenUsage 在本地生成摘要；`/usage` 输出会话 token
+  统计，并在官方账号接口可用时补充当前对话费用与额度（见下）；同一提供商内
   切换模型会作为下一轮 `turn/start` 的 override 生效，无需重启会话。会话重命名（含自动标题）
   / 归档也会尽力同步到 Codex Thread（`thread/name/set`、`thread/archive|unarchive`）。
 - **官方账号**：模型页提供 ChatGPT 设备码登录（`account/login/start` 的
   `chatgptDeviceCode`，远程浏览器输入一次性码即可）、账号状态、额度概要（`account/rateLimits/read`）
-  与登出；仅在未选择第三方提供商、使用默认 Codex 配置时生效。
+  与登出；仅在未选择第三方提供商、使用默认 Codex 配置时生效。`/usage` 在官方账号接口可用时
+  还会并发查询当前对话费用估算与账号额度窗口，失败或第三方提供商下自动降级。
+- **语音朗读**：通用设置提供免费语音朗读开关，使用浏览器自带语音逐段朗读最终回答，不调用额外服务。
 - **托管工作树**：Git 面板 / 新对话的托管工作树统一建在 `<主仓>/.codex/worktrees/`。
 - **实时输出与用量**：命令执行输出增量（`item/commandExecution/outputDelta`）、MCP 进度与
   文件补丁流（`item/fileChange/patchUpdated`）实时更新到工具卡片；Codex 每次请求的 tokenUsage
@@ -89,7 +94,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 # 依赖：Go 1.27+（仓库本地工具链在 .toolchain/go 时 make 会自动使用）、Node.js 22+
 make dev                 # 构建前端 → 内嵌 → 产出 bin/codexui
 make release V=1.0.0     # 发布构建（-s -w）
-make fpk-local V=0.1.2   # 个人自用未签名飞牛包（见 packaging/fnos/README.md）
+make fpk-local V=0.1.5   # 个人自用未签名飞牛包（见 packaging/fnos/README.md）
 make test                # 后端 go test + 前端 vitest
 make vet && make fmt
 ```
@@ -167,7 +172,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   用 `codex_turn_id` 定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
-- 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
+- 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。
 - 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4399 条用例全部通过；改动后仍需定期全量回归。
 - 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。共享 daemon 已评估：技术上可行（WS-over-unix、per-thread config 可隔离 provider/密钥），但需重写 shim 传输层与配置模型、增加审批按 threadId 过滤、处理 daemon 托管包（约 417MB）与 updater/生命周期，短期保持每会话 app-server，后续如要多会话降内存再立项。
 
