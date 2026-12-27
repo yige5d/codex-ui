@@ -193,6 +193,7 @@ src/
                        / SchedulePage（自动化任务）/ HistoryPage（历史记录）
                        / WorkspaceDialog / PluginsSettings / ModelsSettings / SkillsSettings / McpSettings / SearchSettings / BrowserSettings / OfficeSettings / RuntimesSettings（设置 → 运行时改注册制两分区：**内置托管**按 `BUILTIN_REGISTRY` 描述符渲染七行，统一走 `/api/runtimes/registry` 与 `/api/runtimes/builtin/{action}`，保留安装/取消/检查更新/行内更新/清理旧版本/删除；**自定义添加**由 `useRuntimeRegistryStore` 拉 `custom` 清单展示模型注册的命令行工具，只显示信息 + 删除按钮，不提供安装/重装/更新。内置行文案/警告映射改在 `BUILTIN_REGISTRY`，别拆回旧 store 拼） / DeploySettings
                        / ClaudeInstallPrompt
+  components/layout/plugins/  插件页子组件（PluginRow / InstalledTab / MarketTab / PluginDetailsView / InstallDialog；Codex 版只保留用户级，安装确认弹窗是只读落点说明，启停只在已安装列表行）
   components/layout/settings/  设置页分区：GeneralSettings / DirsSettings（飞牛已授权目录）/ AccelerateSettings（「加速」页：代理 + npm 镜像源，两项都是会话启动环境变量）/ AccessSettings（TCP 端口与访问密码）/ BashPrefixDialog（免审批命令前缀的编辑弹窗：一行一项 + 标题区三颗按钮）/ Section（设置页的公共骨架与控件：SettingsPage 页头 / SettingRow·SettingRows 行式设置项 / Section 分区 / Segmented 分段 / Stepper 步进器 / SETTINGS_INPUT 输入框类名——**新增设置页先看这里有没有现成的**，别再各写一份）/ SettingsToast（弹窗内容区顶部的保存回执：useSettingsSaveToast 保存中→已保存、useSettingsNotice 一句话说明；没有宿主时自动退回全局 Toast）
   components/chat/     ChatPane / MessageList / Composer / bubbles / ThinkingBlock / ModelMenu
                        / ChangedFilesCard（**最新一轮**轮末的「已编辑 N 个文件」卡，历史轮不画；

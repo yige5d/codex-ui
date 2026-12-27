@@ -146,7 +146,8 @@ describe("PluginsSettings", () => {
     renderPage();
     expect(await screen.findByRole("tab", { name: /已安装/ })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText("Installed Plugin")).toBeTruthy();
-    expect(screen.getByText("installed@probe-market")).toBeTruthy();
+    expect(screen.getByTitle("installed@probe-market")).toBeTruthy();
+    expect(screen.getByText("@probe-market")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "停用「Installed Plugin」" }));
     const dialog = await screen.findByRole("dialog");
@@ -164,12 +165,18 @@ describe("PluginsSettings", () => {
     });
   });
 
-  it("市场页签展示来源、搜索与安装确认；安装后提示需授权的应用", async () => {
+  it("市场页签默认收起来源，搜索后可安装并提示需授权的应用", async () => {
     renderPage();
     await screen.findByText("Installed Plugin");
     fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
-    expect(await screen.findByText("Probe Market")).toBeTruthy();
     expect(screen.getByPlaceholderText("搜索插件名或说明")).toBeTruthy();
+    expect(screen.queryByText("Probe Market")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "安装" })).toHaveLength(1);
+
+    fireEvent.click(await screen.findByRole("button", { name: "市场来源（1）" }));
+    expect(await screen.findByText("Probe Market")).toBeTruthy();
+    expect(screen.getByPlaceholderText("例如 /vol1/plugins/market 或 owner/repo")).toBeTruthy();
+    expect(screen.getByLabelText("Git ref（可选）")).toBeTruthy();
 
     const search = screen.getByPlaceholderText("搜索插件名或说明");
     fireEvent.change(search, { target: { value: "sam" } });
@@ -183,8 +190,10 @@ describe("PluginsSettings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "安装" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("安装插件「Sample Plugin」？")).toBeTruthy();
-    fireEvent.click(within(dialog).getByText("安装"));
+    expect(within(dialog).getByText("sample@probe-market")).toBeTruthy();
+    expect(within(dialog).getByText("Codex 用户配置")).toBeTruthy();
+    expect(within(dialog).getByText(/只装你信任的来源/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "安装" }));
 
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledWith(
@@ -206,10 +215,10 @@ describe("PluginsSettings", () => {
     renderPage();
     await screen.findByText("Installed Plugin");
     fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
-    const openButtons = await screen.findAllByRole("button", { name: "详情" });
-    fireEvent.click(openButtons[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "查看「Sample Plugin」详情" }));
 
     expect(await screen.findByText("Full plugin description")).toBeTruthy();
+    expect(screen.getByText("sample@probe-market")).toBeTruthy();
     expect(screen.getByText("sample:hello")).toBeTruthy();
     expect(screen.getByText("hook-1")).toBeTruthy();
     expect(screen.getByText("probe-mcp")).toBeTruthy();
@@ -221,13 +230,24 @@ describe("PluginsSettings", () => {
     expect(await screen.findByRole("tab", { name: /已安装/ })).toBeTruthy();
   });
 
-  it("已安装插件可确认卸载", async () => {
+  it("已安装插件从详情页确认卸载，详情页不提供启停与更新", async () => {
+    detailData = {
+      ...DETAIL,
+      plugin: installed,
+      marketplace_name: "probe-market",
+      marketplace_path: installed.marketplace_path,
+    };
     renderPage();
     await screen.findByText("Installed Plugin");
-    fireEvent.click(screen.getByRole("button", { name: "卸载「Installed Plugin」" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看「Installed Plugin」详情" }));
+    expect(await screen.findByText("installed@probe-market")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("button", { name: /停用|启用|更新|重装/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "卸载" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("卸载插件「Installed Plugin」？")).toBeTruthy();
-    fireEvent.click(within(dialog).getByText("卸载"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "卸载" }));
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledWith(
         "/api/codex/plugins/uninstall",
@@ -236,16 +256,15 @@ describe("PluginsSettings", () => {
     });
   });
 
-  it("添加非本地市场需要二次确认", async () => {
+  it("添加非本地市场需要二次确认，并保留可选 Git ref", async () => {
     renderPage();
     await screen.findByText("Installed Plugin");
     fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "添加市场" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByPlaceholderText("例如 /vol1/plugins/market 或 owner/repo"), {
-      target: { value: "owner/repo" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+    fireEvent.click(await screen.findByRole("button", { name: "市场来源（1）" }));
+    const source = screen.getByPlaceholderText("例如 /vol1/plugins/market 或 owner/repo");
+    fireEvent.change(source, { target: { value: "owner/repo" } });
+    fireEvent.change(screen.getByLabelText("Git ref（可选）"), { target: { value: "dev" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
     const confirm = await screen.findByText("添加非本地插件市场？");
     const confirmDialog = confirm.closest("[role='dialog']");
     expect(confirmDialog).not.toBeNull();
@@ -254,7 +273,7 @@ describe("PluginsSettings", () => {
       expect(apiFetch).toHaveBeenCalledWith(
         "/api/codex/plugins/marketplace",
         expect.objectContaining({
-          body: JSON.stringify({ action: "add", source: "owner/repo", ref: "", sparse_paths: [] }),
+          body: JSON.stringify({ action: "add", source: "owner/repo", ref: "dev", sparse_paths: [] }),
         }),
       );
     });
