@@ -23,7 +23,7 @@ V=0.1.2 ./packaging/fnos/build.sh --nosign
 `LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。
 飞牛应用中心 → 手动安装 → 选择该 fpk 即可安装。
 
-> 当前版本为 `0.1.2`；旧的 `0.1.0.fpk` 已过期并移除；`--nosign` 包仅用于自己设备测试，不要对外分发。
+> 当前版本为 `0.1.3`；旧的 `0.1.0.fpk` 已过期并移除；`--nosign` 包仅用于自己设备测试，不要对外分发。
 > 正式发布前仍需用 fnpack 开发者证书签名（不带 `--nosign`）。
 
 ## 个人自用：未签名安装与升级

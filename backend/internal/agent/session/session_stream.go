@@ -59,7 +59,7 @@ func (s *Session) handleLine(line []byte) {
 			s.pmu.Unlock()
 			if pending {
 				select {
-				case call.ch <- controlResponse{subtype: "error", errText: "claude 撤回了这条请求"}:
+				case call.ch <- controlResponse{subtype: "error", errText: "Codex 撤回了这条请求"}:
 				case <-call.done:
 				}
 			}

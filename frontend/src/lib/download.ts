@@ -78,7 +78,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
 
 /** 会话日志导出的文件名（与后端 Content-Disposition 保持一致）。 */
 export function sessionLogName(id: string): string {
-  return `claude-session-${id}.zip`;
+  return `codexui-session-${id}.zip`;
 }
 
 /** 目录打包任务的阶段：扫描清单 → 就绪 → 流式压缩 → 完成 / 失败。 */

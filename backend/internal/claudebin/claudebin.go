@@ -70,13 +70,13 @@ const (
 
 var (
 	// ErrNotInstalled 表示还没有可用的托管版本。
-	ErrNotInstalled = errors.New("claudebin: 未安装 claude")
+	ErrNotInstalled = errors.New("codexui: 未安装 Codex 运行时")
 	// ErrBusy 表示已有安装任务在跑：同一时刻只允许一个，避免抢带宽与写目录。
-	ErrBusy = errors.New("claudebin: 已有安装任务在进行")
+	ErrBusy = errors.New("codexui: 已有安装任务在进行")
 	// ErrInstalled 表示该版本已经装好。
-	ErrInstalled = errors.New("claudebin: 该版本已安装")
+	ErrInstalled = errors.New("codexui: 该版本已安装")
 	// ErrActive 表示要删除的版本正在生效。
-	ErrActive = errors.New("claudebin: 正在使用的版本不能删除")
+	ErrActive = errors.New("codexui: 正在使用的版本不能删除")
 )
 
 // Version 是已安装的一个版本。

@@ -665,7 +665,7 @@ function TreeNode({ entry, depth, levels, loading, errors, loadDir, reveal, onOp
   // 目标行可能在祖先的目录加载完之后才挂载：挂载时滚一次，别让用户自己翻。
   useEffect(() => {
     if (!reveal || reveal.path !== entry.path) return;
-    const timer = window.setTimeout(() => rowRef.current?.scrollIntoView({ block: "center" }), 16);
+    const timer = window.setTimeout(() => rowRef.current?.scrollIntoView?.({ block: "center" }), 16);
     return () => window.clearTimeout(timer);
   }, [reveal, entry.path, children]);
 

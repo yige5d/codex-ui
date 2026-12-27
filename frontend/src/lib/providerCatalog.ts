@@ -20,17 +20,11 @@
 // 或密钥时的本地候选清单」——那种状态下端点只会回 401，目录比一次注定失败的
 // 请求有用；填好之后就会改为问端点，拿它自己报的列表。
 //
-// 收录标准只有一个：**端点说 Anthropic Messages**。claude CLI 只会发
-// `POST {base}/v1/messages`，没有任何开关能让它改说 OpenAI Chat Completions、
-// OpenAI Responses 或 Gemini——所以原生 API 是那些协议的服务（OpenAI / xAI /
-// Groq / Mistral / Gemini / Bedrock 等）在这个应用里**注定用不了**，它们的
-// 「获取模型列表」再顺畅也换不来一次能跑通的对话。那些条目已整批删除
-// （19 个），不是标灰：留一个选中后必然 404 的下拉项只会制造误判。
-//
-// 留在目录里的两类：
-//   - 已填好 Anthropic 兼容地址的（DeepSeek / Z.AI / Kimi / Qwen / MiniMax /
-//     小米等的 `/anthropic` 路径，加 OpenRouter / Vercel / Fireworks 等）；
-//   - 原生就是 Anthropic Messages、但地址要用户自己补的（needsBaseUrl）。
+// 说明：本目录早期按 Claude/Anthropic Messages 协议整理，因此保留了一批
+// `/anthropic` 兼容端点与第三方网关中的真实 Claude 模型条目。Codex 后端现在
+// 支持 OpenAI Responses / Chat Completions，并新增了 OpenAI 官方预置；
+// 官方 Anthropic 预置已移除（Codex 后端不直连 Anthropic 原生 API）。
+// 第三方网关的 Claude 模型 ID 是真实可调用的模型名，不要当作品牌残留删除。
 
 import type { AuthMethod, ModelSpec } from "../transport/types";
 
@@ -62,115 +56,29 @@ export interface ProviderPreset {
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
-    "id": "anthropic",
-    "name": "Anthropic",
-    "baseUrl": "https://api.anthropic.com",
+    "id": "openai",
+    "name": "OpenAI",
+    "baseUrl": "https://api.openai.com/v1",
+    "auth": "bearer",
+    "note": "OpenAI 官方 API（Responses API）；也可直接使用「设置 → 模型」里的 Codex 官方账号登录。",
     "models": [
-      {
-        "id": "claude-fable-5",
-        "name": "Claude Fable 5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-fable-5-1",
-        "name": "Claude Fable 5.1",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-fable-5-2",
-        "name": "Claude Fable 5.2",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-haiku-4-5",
-        "name": "Claude Haiku 4.5 (latest)",
-        "context_window": 200000,
-        "max_output_tokens": 64000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-haiku-5-5",
-        "name": "Claude Haiku 5.5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-4-5",
-        "name": "Claude Opus 4.5 (latest)",
-        "context_window": 200000,
-        "max_output_tokens": 64000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-4-6",
-        "name": "Claude Opus 4.6",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-4-7",
-        "name": "Claude Opus 4.7",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-4-8",
-        "name": "Claude Opus 4.8",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-5",
-        "name": "Claude Opus 5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-opus-5-5",
-        "name": "Claude Opus 5.5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-sonnet-4-5",
-        "name": "Claude Sonnet 4.5 (latest)",
-        "context_window": 200000,
-        "max_output_tokens": 64000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-sonnet-4-6",
-        "name": "Claude Sonnet 4.6",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-sonnet-5",
-        "name": "Claude Sonnet 5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      },
-      {
-        "id": "claude-sonnet-5-5",
-        "name": "Claude Sonnet 5.5",
-        "context_window": 1000000,
-        "max_output_tokens": 128000,
-        "supports_image": true
-      }
+      { "id": "gpt-5-codex", "name": "GPT-5-Codex", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.1-codex", "name": "GPT-5.1-Codex", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.1-codex-max", "name": "GPT 5.1 Codex Max", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.1-codex-mini", "name": "GPT 5.1 Codex Mini", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.2", "name": "GPT 5.2", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.2-codex", "name": "GPT 5.2 Codex", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.3-codex", "name": "GPT 5.3 Codex", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.4", "name": "GPT 5.4", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.4-mini", "name": "GPT 5.4 Mini", "context_window": 400000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.4-pro", "name": "GPT 5.4 Pro", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.5", "name": "GPT 5.5", "context_window": 1000000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.5-pro", "name": "GPT 5.5 Pro", "context_window": 1000000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.6-luna", "name": "GPT 5.6 Luna", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.6-sol", "name": "GPT 5.6 Sol", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-5.6-terra", "name": "GPT 5.6 Terra", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-6-astra", "name": "GPT-6 Astra", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true },
+      { "id": "gpt-6-luna", "name": "GPT-6 Luna", "context_window": 1050000, "max_output_tokens": 128000, "supports_image": true }
     ]
   },
   {
@@ -3194,7 +3102,7 @@ export function presetFormFields(
     name: preset.name,
     baseUrl: preset.baseUrl,
     // 每家端点认哪个头是固定的（Bearer 的分组在 auth 字段里）；没标的按
-    // x-api-key，也就是官方 Anthropic 端点的行为。
+    // x-api-key，兼容多数历史预置端点的默认行为。
     auth: preset.auth === "bearer" ? "bearer" : "x-api-key",
   };
 }

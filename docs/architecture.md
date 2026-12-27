@@ -66,7 +66,7 @@
   `manager.ModelRef`，**不读全局 `selected`**（仅新建与记录里无模型的老对话用全局）。
   空对话没有转录时由后端 `StartFresh` 用同一 UUID `--session-id` 新建；后端无启动预热
   （`CODEXUI_AUTO_START` 已删，重启不拉起任何对话）；
-- 品牌图标统一用 `frontend/src/assets/claude-code.svg`（侧栏、TokenGate 的 `BrandMark`、
+- 品牌图标统一用 `frontend/src/assets/codex-ui.svg`（侧栏、TokenGate 的 `BrandMark`、
   `index.html` favicon 共用同一份）。
 
 部署约定：**只部署 `codexui` 本身**。`claude` 不随包分发、不回退 PATH、也不接受环境变量覆盖：

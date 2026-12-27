@@ -14,8 +14,8 @@ import (
 // ProbeTimeout 是连接测试的整体上限。
 const ProbeTimeout = 15 * time.Second
 
-// DefaultBaseURL 是未配置地址时使用的官方地址。
-const DefaultBaseURL = "https://api.anthropic.com"
+// DefaultBaseURL 是未配置地址时使用的默认官方地址。
+const DefaultBaseURL = "https://api.openai.com/v1"
 
 // 响应读取上限。模型列表可能很大（单个模型带 description / modalities 就几百字节），
 // 用小上限会导致 JSON 被截断而误报「不是合法 JSON」——这是踩过的坑。
@@ -242,7 +242,7 @@ func Probe(ctx context.Context, p Provider) ProbeResult {
 		model = p.Models[0]
 	}
 	if model == "" {
-		model = "claude-sonnet-4-5"
+		model = "gpt-5.2-codex"
 	}
 	path, method, payload := conversationProbeRequest(p, model)
 	status, body, _, err := doAuth(ctx, client, http.MethodPost, p.ChatBaseURL()+path, p, payload)

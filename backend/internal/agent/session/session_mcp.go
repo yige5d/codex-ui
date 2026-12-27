@@ -54,7 +54,7 @@ func (s *Session) MCPAuthenticate(serverName, redirectURI string) (MCPAuth, erro
 		_ = json.Unmarshal(resp.payload, &payload)
 	}
 	if payload.AuthURL == "" {
-		return MCPAuth{}, errors.New("session: claude 没有返回授权地址")
+		return MCPAuth{}, errors.New("session: Codex 没有返回授权地址")
 	}
 	return MCPAuth{
 		AuthURL:        payload.AuthURL,
@@ -188,5 +188,5 @@ func mcpErrorText(resp controlResponse) string {
 	if resp.errText != "" {
 		return resp.errText
 	}
-	return "claude 没有说明原因"
+	return "Codex 没有说明原因"
 }

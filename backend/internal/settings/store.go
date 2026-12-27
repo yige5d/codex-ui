@@ -236,8 +236,7 @@ func NormalizeProxyURL(raw string) (string, error) {
 	switch strings.ToLower(u.Scheme) {
 	case "http", "https":
 	case "socks5", "socks5h", "socks", "socks4", "socks4a":
-		return "", fmt.Errorf("settings: 不支持 SOCKS 代理（%q）：claude 只认 HTTP 代理，"+
-			"请改用代理客户端提供的 HTTP 端口，例如 http://127.0.0.1:7890", u.Scheme)
+		return "", fmt.Errorf("settings: 不支持 SOCKS 代理（%q）：请改用代理客户端提供的 HTTP 端口，例如 http://127.0.0.1:7890", u.Scheme)
 	default:
 		return "", fmt.Errorf("settings: 不支持的代理协议 %q（支持 http/https）", u.Scheme)
 	}

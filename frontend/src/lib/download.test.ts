@@ -174,7 +174,7 @@ describe("downloadFile", () => {
     localStorage.setItem("codexui-token", "tok-abc");
     vi.stubGlobal("fetch", vi.fn(async () => response({ size: 3 })));
 
-    await downloadFile("/api/history/export?id=s1", "claude-session-s1.zip");
+    await downloadFile("/api/history/export?id=s1", "codexui-session-s1.zip");
 
     expect(clicked).toEqual([]);
     const frame = document.querySelector("iframe");
@@ -190,9 +190,9 @@ describe("downloadFile", () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => response({ size: 3 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await downloadFile("/api/history/export?id=s1", "claude-session-s1.zip");
+    await downloadFile("/api/history/export?id=s1", "codexui-session-s1.zip");
 
-    expect(clicked).toEqual(["claude-session-s1.zip"]);
+    expect(clicked).toEqual(["codexui-session-s1.zip"]);
     expect(document.querySelector("iframe")).toBeNull();
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer tok-abc");

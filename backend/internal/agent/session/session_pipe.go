@@ -128,7 +128,7 @@ func (s *Session) writeNow(b []byte) error {
 	case <-s.done:
 		return errors.New("session: 会话已关闭")
 	case <-time.After(WriteTimeout):
-		return fmt.Errorf("session: 写入超时（%s，claude 进程没有读取 stdin）", WriteTimeout)
+		return fmt.Errorf("session: 写入超时（%s，Codex 进程没有读取 stdin）", WriteTimeout)
 	}
 }
 
@@ -197,7 +197,7 @@ func (s *Session) readLoop() {
 		default:
 		}
 		s.emitData(KindError, map[string]any{
-			"message": fmt.Sprintf("读取 claude 输出中断：%v（单行上限 %d 字节）", err, s.lineLimit()),
+			"message": fmt.Sprintf("读取 Codex 输出中断：%v（单行上限 %d 字节）", err, s.lineLimit()),
 		})
 	}
 }

@@ -350,7 +350,7 @@ export function TopBar({ session, title, mode, subagents, onOpenSubagent, backgr
                 }`}
                 title={
                   minimal
-                    ? t("极简模式：仅 Bash 与文件读写，不加载 MCP、技能、hook 与 CLAUDE.md", "Minimal: Bash and file tools only; no MCP, skills, hooks or CLAUDE.md")
+                    ? t("极简模式：仅 Bash 与文件读写，不加载 MCP、技能、hook 与 AGENTS.md", "Minimal: Bash and file tools only; no MCP, skills, hooks or AGENTS.md")
                     : chat
                       ? t("聊天模式：只有联网搜索，不读写工作区文件、不运行命令", "Chat: web search only; no workspace files or shell commands")
                       : t("标准模式：全部工具与能力", "Standard: all tools and capabilities")

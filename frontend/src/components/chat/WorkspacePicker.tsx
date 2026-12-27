@@ -136,7 +136,7 @@ export function ModePicker({ disabled = false }: { disabled?: boolean }) {
         }}
         title={
           minimal
-            ? t("极简模式：只有 Bash 与文件读写，不加载 MCP、技能、hook 与 CLAUDE.md", "Minimal: only Bash and file tools; no MCP, skills, hooks or CLAUDE.md")
+            ? t("极简模式：只有 Bash 与文件读写，不加载 MCP、技能、hook 与 AGENTS.md", "Minimal: only Bash and file tools; no MCP, skills, hooks or AGENTS.md")
             : chat
               ? t("聊天模式：只有联网搜索，不读写工作区文件、不运行命令", "Chat: web search only; no file access or shell commands")
               : t("标准模式：全部工具与能力", "Standard: all tools and capabilities")

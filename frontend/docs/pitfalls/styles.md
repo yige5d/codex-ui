@@ -6,7 +6,7 @@
 ## 6. 样式
 
 - Tailwind v4（`@tailwindcss/vite` + `@import "tailwindcss"`），无 `tailwind.config.js`。
-- 颜色用语义令牌（`bg-canvas/panel/ink/line/brand`），强调色 `#D97757`；不要写死 slate/blue。
+- 颜色用语义令牌（`bg-canvas/panel/ink/line/brand`），强调色 `#0284c7`（深色 `#38bdf8`）；不要写死 slate/blue。
 - 深色主题只认 `<html data-theme="dark">`；系统跟随在 `lib/theme.ts` 解析后写入。
 - **对话区字号是一根轴，不是一堆 px**（`styles.css` 的 `--chat-font-size` 那一组，
   对齐 DSH 的 `--dsh-content-font-size`）：
@@ -103,7 +103,7 @@
       `scrollTop` 恒为 0，只写 x 时正常上卷）。`.dsh-scroll` 那条 `contain` 只适用于
       **真正会在纵轴上滚**的容器，别套到只开 `overflow-x` 的行上（Git 面板的仓库 chip
       行踩过，改用 `overscroll-x-contain`）。
-  - `$` 提示符用 `--c-cmd-dim`（同色相淡一档），**不用主题色**——陶土色与绿字并排是
+  - `$` 提示符用 `--c-cmd-dim`（同色相淡一档），**不用主题色**——主题蓝与绿字并排是
     两个互不相干的强调色（截图里就是那样）。
   - **命令名本身单独着色**（`common/CommandSource.tsx`）：命令正文同样交给 shiki 的
     **shellscript** 语法分词，行首那个词被识别成 `entity.name.function`
@@ -988,7 +988,7 @@
 - `document.title` 与页头 `h1` 都直接用 `ChatPane` 算出的那个 `title`（`conversationTitle`），
   **不再按「有没有进程」分别回落品牌名**：新对话页没有进程，回落写成「Claude Code」时
   页头与标签页写着产品名、居中页面写着「新对话」，同一页两个名字。`index.html` 里那份
-  `<title>Claude Code</title>` 只是首帧兜底，挂载后立刻被覆盖。结果条不显示费用。
+  `<title>Codex</title>` 只是首帧兜底，挂载后立刻被覆盖。结果条不显示费用。
 - **右上角「更多」只有「复制会话为 Markdown / 下载 Session 日志」**：设置入口只在侧栏底部，
   不要再往这个菜单里加设置（曾经重复过一次）。下载走 `lib/download.ts`（token 放头里），
   后端是 `GET /api/history/export`，返回的 zip 里是 claude 原始转录，不经二次加工。

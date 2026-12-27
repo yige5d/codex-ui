@@ -14,7 +14,7 @@ import { Button } from "../common/Button";
  * 不要求这里输入的密码。
  *
  * 设计跟随主题：底色/文字/边框全部用语义令牌（bg-canvas / text-ink / border-line），
- * 强调色是全局陶土色 brand。文案按浏览器缓存的语言（与设置页同源），
+ * 强调色是全局蓝色 brand。文案按浏览器缓存的语言（与设置页同源），
  * 因为此时还拿不到 /api/settings。
  */
 export function TokenGate({ onSaved, stale = false }: { onSaved: () => void; stale?: boolean }) {

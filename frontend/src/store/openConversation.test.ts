@@ -24,7 +24,7 @@ const transcript = {
  *  只看 path 分不出「拉列表」和「写状态」。 */
 const calls: { method: string; path: string }[] = [];
 /** `/api/session` 的失败原因：默认「claude 没装」，用例可以换成 403 目录未授权。 */
-let sessionError = "manager: claudebin: 未安装 claude";
+let sessionError = "manager: codexui: 未安装 Codex 运行时";
 /** `true` 时 `/api/session` 成功。 */
 let sessionOk = false;
 
@@ -50,7 +50,7 @@ const { useAppStore } = await import("./useAppStore");
 describe("openConversation：只回放历史，不起进程", () => {
   beforeEach(() => {
     calls.length = 0;
-    sessionError = "manager: claudebin: 未安装 claude";
+    sessionError = "manager: codexui: 未安装 Codex 运行时";
     sessionOk = false;
     useAppStore.setState({
       activeId: null,
@@ -127,7 +127,7 @@ describe("openConversation：只回放历史，不起进程", () => {
 describe("startSession：起进程时才发现目录未授权", () => {
   beforeEach(() => {
     calls.length = 0;
-    sessionError = "manager: claudebin: 未安装 claude";
+    sessionError = "manager: codexui: 未安装 Codex 运行时";
     sessionOk = false;
     useAppStore.setState({
       activeId: "c1",
@@ -158,7 +158,7 @@ describe("startSession：起进程时才发现目录未授权", () => {
     const ok = await useAppStore.getState().startSession("c1");
 
     expect(ok).toBe(false);
-    expect(useAppStore.getState().error).toContain("未安装 claude");
+    expect(useAppStore.getState().error).toContain("未安装 Codex");
     expect(useAppStore.getState().blocked.c1).toBeUndefined();
   });
 

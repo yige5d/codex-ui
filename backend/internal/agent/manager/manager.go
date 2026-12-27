@@ -395,7 +395,7 @@ func (m *Manager) StartFreshWithModel(id, cwd string, ref ModelRef, permissionMo
 // `--fork-session`，所以不会再返回它。
 //
 // Deprecated: 保留常量以免破坏既有引用，实际已无返回路径。
-var ErrForkUnsupported = errors.New("manager: 当前 claude 版本不支持分叉会话（需要 --fork-session），请先在「设置 → 部署」升级")
+var ErrForkUnsupported = errors.New("manager: 当前 Codex 运行时不支持分叉会话，请先在「设置 → 部署」升级")
 
 // Fork 从已有对话复制出一个新会话：历史留在新 id 下，原会话完全不受影响。
 func (m *Manager) Fork(oldID, cwd, model, permissionMode string) (Info, error) {
@@ -435,7 +435,7 @@ func (m *Manager) ForkWithModel(oldID, cwd string, ref ModelRef, permissionMode,
 		return Info{}, err
 	}
 	if _, err := m.resolve(); err != nil {
-		return Info{}, fmt.Errorf("manager: %w；请在「设置 → 部署」里安装 claude", err)
+		return Info{}, fmt.Errorf("manager: %w；请在「设置 → 部署」里安装 Codex", err)
 	}
 	id, err := newUUID()
 	if err != nil {
@@ -691,7 +691,7 @@ func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, perm
 	// 先解析二进制：参数里的能力开关要按版本探测，不能盲加。
 	bin, err := m.resolve()
 	if err != nil {
-		return Info{}, fmt.Errorf("manager: %w；请在「设置 → 部署」里安装 claude", err)
+		return Info{}, fmt.Errorf("manager: %w；请在「设置 → 部署」里安装 Codex", err)
 	}
 	allowTools, denyTools, mcpTodoWrite := sessionToolRules(m.toolRules, permissionMode)
 	// 极简 / 聊天模式都建立在 `--bare` 上：老版本不认识这个参数会直接起不来，那比

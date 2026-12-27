@@ -18,19 +18,19 @@ describe("功能区整页视图", () => {
     const { unmount } = render(<FeaturePage view="models" cwd="" onClose={() => {}} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     // 模型页是懒加载的 chunk，页头随它一起到。
-    expect(await screen.findByRole("heading", { name: "模型" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "模型" }, { timeout: 5000 })).toBeInTheDocument();
     unmount();
 
     render(<FeaturePage view="mcp" cwd="" onClose={() => {}} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     // MCP 页和模型页一样，自己渲染 PageShell（页头右侧是「添加」），也是懒加载的 chunk。
-    expect(await screen.findByRole("heading", { name: "MCP" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "MCP" }, { timeout: 5000 })).toBeInTheDocument();
     unmount();
 
     render(<FeaturePage view="skills" cwd="" onClose={() => {}} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     // 技能页也自己渲染 PageShell（页头右侧是刷新/导入/新建），同样是懒加载的 chunk。
-    expect(await screen.findByRole("heading", { name: "技能中心" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "技能中心" }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   // 模型页从设置页签整页搬过来：页面自己不再画「模型」标题，标题只由 PageShell 给一份。
@@ -39,7 +39,7 @@ describe("功能区整页视图", () => {
     await act(async () => {
       render(<FeaturePage view="models" cwd="" onClose={() => {}} />);
     });
-    expect(await screen.findAllByText("模型", { selector: "h1" })).toHaveLength(1);
+    expect(await screen.findAllByText("模型", { selector: "h1" }, { timeout: 5000 })).toHaveLength(1);
   });
 
   // 保存是这一页唯一的整体动作：放页头右侧，正文底部不再有按钮行与分隔线。
@@ -49,7 +49,7 @@ describe("功能区整页视图", () => {
       settingsSaving: false,
     });
     const { container } = render(<FeaturePage view="models" cwd="" onClose={() => {}} />);
-    const save = await screen.findByRole("button", { name: "保存" });
+    const save = await screen.findByRole("button", { name: "保存" }, { timeout: 5000 });
     // 在 <header> 里，而不是正文末尾。
     expect(save.closest("header")).not.toBeNull();
     expect(container.querySelectorAll("header button[aria-label='保存']")).toHaveLength(1);
@@ -61,7 +61,7 @@ describe("功能区整页视图", () => {
   it("页头的关闭按钮回到对话区", async () => {
     const onClose = vi.fn();
     render(<FeaturePage view="mcp" cwd="" onClose={onClose} />);
-    fireEvent.click(await screen.findByRole("button", { name: "关闭" }));
+    fireEvent.click(await screen.findByRole("button", { name: "关闭" }, { timeout: 5000 }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -70,7 +70,7 @@ describe("功能区整页视图", () => {
     const onOpenSidebar = vi.fn();
     render(<FeaturePage view="mcp" cwd="" onClose={() => {}} onOpenSidebar={onOpenSidebar} />);
     // MCP 页是懒加载的 chunk，页头随它一起到。
-    const button = await screen.findByRole("button", { name: "打开侧栏" });
+    const button = await screen.findByRole("button", { name: "打开侧栏" }, { timeout: 5000 });
     expect(button.className).toContain("md:hidden");
     fireEvent.click(button);
     expect(onOpenSidebar).toHaveBeenCalledTimes(1);

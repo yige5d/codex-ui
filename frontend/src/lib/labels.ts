@@ -201,7 +201,7 @@ export function stateLabel(state: string | undefined, locale: Locale = "zh"): st
 }
 
 /**
- * 内置斜杠命令（含 Claude Code 自带的 skill）的简短中文说明。
+ * 内置斜杠命令（含 Codex 自带的 skill）的简短中文说明。
  *
  * CLI 自带的 description 是英文长句（有些还带参数说明），塞进菜单里只能看到
  * 「Use this skill wheneve…」。这里给一句中文短说明，**没收录的回落到 CLI 原文**
@@ -268,7 +268,7 @@ const COMMAND_LABELS: Record<string, string> = {
   sandbox: "配置沙箱",
   import: "导入其他工具的配置",
   "privacy-settings": "隐私设置",
-  upgrade: "升级 Claude Code",
+  upgrade: "升级 Codex CLI",
   "setup-bedrock": "配置 Bedrock 接入",
   "setup-vertex": "配置 Vertex 接入",
   "update-config": "修改设置：钩子、权限、环境变量",
@@ -314,20 +314,20 @@ const COMMAND_LABELS: Record<string, string> = {
   passes: "分享一周免费试用来换额度",
   "pro-trial-expired": "Pro 试用结束后的可选方案",
   "use-case": "选择适用的使用场景",
-  project: "设置本会话的 claude.ai Project",
+  project: "设置本会话的项目",
   "explain-usage": "分析本会话的 token 花在哪",
 
   // 杂项
   artifacts: "浏览已发布的成果页",
-  advisor: "关键时刻让 Claude 咨询更强的模型",
+  advisor: "关键时刻咨询更强的模型",
   "auto-mode-setup": "让自动模式了解你的环境",
   "autofix-pr": "盯着当前 PR 并自动修问题",
   daemon: "管理后台服务与例程",
-  install: "安装 Claude Code 原生版本",
+  install: "安装 Codex 原生版本",
   heapdump: "导出 JS 堆快照便于排查内存",
-  powerup: "用短课了解 Claude Code 功能",
-  radio: "收听 Claude FM 电台",
-  stickers: "查看 Claude Code 贴纸",
+  powerup: "了解 Codex 功能",
+  radio: "收听电台",
+  stickers: "查看贴纸",
   voice: "切换语音模式",
   wellbeing: "配置休息提醒",
   "pause-memory": "暂停本会话的记忆",
@@ -368,12 +368,12 @@ const COMMAND_LABELS: Record<string, string> = {
   dataviz: "图表与看板设计指导",
   design: "出界面草图和流程图",
   "design-login": "授权设计系统访问",
-  "design-sync": "把设计系统同步给 Claude Design",
+  "design-sync": "把设计系统同步给 Design 项目",
   slides: "生成演示文稿",
   commit: "提交当前改动",
   pr: "创建 pull request",
-  "claude-code-docs": "回答 Claude Code 自身的问题",
-  "claude-api": "Claude API 参考资料",
+  "claude-code-docs": "回答 Codex 自身的问题",
+  "claude-api": "API 参考资料",
   "plugin-authoring": "插件开发参考",
   "workflow-authoring": "动态工作流编写参考",
   "artifact-capabilities": "成果页可用能力参考",

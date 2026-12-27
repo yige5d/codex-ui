@@ -7,9 +7,8 @@ describe("provider catalog", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  // 目录只收 Anthropic Messages 端点：claude CLI 不会改说别的协议，
-  // 所以原生 API 是 OpenAI / Gemini / Bedrock 的服务在这里注定用不了。
-  it("只收录 Anthropic 兼容端点，且地址已填或明确要求补全", () => {
+  // 预置端点的地址要么已填（http(s)），要么明确标记 needsBaseUrl 让用户补全。
+  it("预置地址已填或明确要求补全", () => {
     for (const preset of PROVIDER_PRESETS) {
       expect(preset.models.length, `${preset.id} 应带模型`).toBeGreaterThan(0);
       if (preset.baseUrl === "") {
@@ -20,9 +19,7 @@ describe("provider catalog", () => {
     }
   });
 
-  // 这几个预置的 baseUrl 留空纯属「各家的地址因人而异」，
-  // 一旦有人把它们填成原生非 Anthropic 的地址，就是一次注定 404 的配置。
-  it("地址留空的预置只说明要补地址，不再暗示不支持对话", () => {
+  it("地址留空的预置只说明要补地址", () => {
     for (const preset of PROVIDER_PRESETS.filter((p) => p.needsBaseUrl)) {
       expect(preset.note, `${preset.id} 缺少说明`).toBeTruthy();
       expect(preset.note).not.toContain("需要 Anthropic 兼容端点");
@@ -31,7 +28,16 @@ describe("provider catalog", () => {
 
   // 预置只填身份与端点。模型留到「获取可用模型」时在弹窗里逐条挑（对齐 DSH）：
   // 一选中就灌进去的几十条里，有这家端点未必开通的，也有用户根本不用的。
-  it("DeepSeek 预置只填 Anthropic 端点，不预填模型", () => {
+  it("OpenAI 预置存在，官方 Anthropic 预置已移除", () => {
+    const openai = findProviderPreset("openai");
+    expect(openai).toBeTruthy();
+    expect(openai!.baseUrl).toBe("https://api.openai.com/v1");
+    expect(openai!.auth).toBe("bearer");
+    expect(presetFormFields(openai!, []).auth).toBe("bearer");
+    expect(findProviderPreset("anthropic")).toBeUndefined();
+  });
+
+  it("DeepSeek 预置只填端点，不预填模型", () => {
     const preset = findProviderPreset("deepseek");
     expect(preset).toBeTruthy();
     const fields = presetFormFields(preset!, []);

@@ -315,7 +315,7 @@ func (s *Session) Start() error {
 		if reason == "" {
 			reason = "CLI 没有返回 initialize 载荷"
 		}
-		return fmt.Errorf("session: initialize 被 claude 拒绝: %s", reason)
+		return fmt.Errorf("session: initialize 被 Codex 拒绝: %s", reason)
 	}
 	s.initMu.Lock()
 	s.initPayload = resp.payload

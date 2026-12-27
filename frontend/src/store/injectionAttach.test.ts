@@ -27,7 +27,7 @@ vi.mock("../lib/runtime", async (importOriginal) => {
         return { sets: seq };
       }
       if (path.startsWith("/api/history/")) return {};
-      if (path.startsWith("/api/session")) throw new Error("未安装 claude");
+      if (path.startsWith("/api/session")) throw new Error("未安装 Codex");
       if (path.startsWith("/api/sessions")) return { sessions: [] };
       return {};
     }),

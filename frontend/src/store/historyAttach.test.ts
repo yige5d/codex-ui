@@ -38,7 +38,7 @@ vi.mock("../lib/runtime", async (importOriginal) => {
         return { id: "c1", cwd: "/w", lines };
       }
       // 会话起不来也无所谓：历史是磁盘上的 jsonl，照样要回放。
-      if (path.startsWith("/api/session")) throw new Error("未安装 claude");
+      if (path.startsWith("/api/session")) throw new Error("未安装 Codex");
       if (path.startsWith("/api/sessions")) return { sessions: [] };
       return {};
     }),

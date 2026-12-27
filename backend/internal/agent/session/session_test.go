@@ -352,7 +352,7 @@ func TestReadErrorStillReported(t *testing.T) {
 	if !ok {
 		t.Fatal("单行超限是真故障，必须报 error 事件")
 	}
-	if !strings.Contains(string(ev.Data), "读取 claude 输出中断") {
+	if !strings.Contains(string(ev.Data), "读取 Codex 输出中断") {
 		t.Fatalf("error 事件内容不像读取中断: %s", ev.Data)
 	}
 }
@@ -941,7 +941,7 @@ func TestOversizedLineReportsError(t *testing.T) {
 	if err := json.Unmarshal(ev.Data, &payload); err != nil {
 		t.Fatalf("解析事件失败: %v", err)
 	}
-	if !strings.Contains(payload.Message, "读取 claude 输出中断") {
+	if !strings.Contains(payload.Message, "读取 Codex 输出中断") {
 		t.Fatalf("message = %q", payload.Message)
 	}
 	if _, ok := rec.wait(KindClosed, 2*time.Second); !ok {

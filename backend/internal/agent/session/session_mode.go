@@ -116,7 +116,7 @@ func (s *Session) SetPermissionMode(mode string) error {
 		s.noteRequestedMode(prevReq)
 		reason := resp.errText
 		if reason == "" {
-			reason = "claude 没有说明原因"
+			reason = "Codex 没有说明原因"
 		}
 		return fmt.Errorf("session: 切换权限模式失败: %s", reason)
 	}

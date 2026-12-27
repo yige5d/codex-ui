@@ -30,7 +30,7 @@ func TestHistoryExportServesZip(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/zip" {
 		t.Fatalf("content-type = %q", ct)
 	}
-	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "claude-session-"+id+".zip") {
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "codexui-session-"+id+".zip") {
 		t.Fatalf("content-disposition = %q", cd)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))

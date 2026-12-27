@@ -51,7 +51,7 @@ function currentTheme(): ITheme {
   const background = read("--c-canvas", "#ffffff");
   const foreground = read("--c-ink", "#1a1a1a");
   const muted = read("--c-muted", "#6b7280");
-  const brand = read("--c-brand", "#d97757");
+  const brand = read("--c-brand", "#0284c7");
   // 滚动条滑块与全站 `.dsh-scroll` 同一组灰（`--c-scroll*`）。不设的话 xterm 用
   // 「前景色 20% 透明」兜底，浅色下是一条几乎看不见的灰、深色下偏白，
   // 与旁边面板的滚动条对不上（宽度已在 styles.css 收成 8px 并靠右）。
@@ -62,7 +62,7 @@ function currentTheme(): ITheme {
     foreground,
     cursor: brand,
     cursorAccent: background,
-    selectionBackground: "rgba(217, 119, 87, 0.28)",
+    selectionBackground: "rgba(56, 189, 248, 0.28)",
     scrollbarSliderBackground: scroll,
     scrollbarSliderHoverBackground: scrollHover,
     scrollbarSliderActiveBackground: scrollHover,

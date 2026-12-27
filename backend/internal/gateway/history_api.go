@@ -50,7 +50,7 @@ func (s *Server) handleHistoryExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", "claude-session-"+id+".zip"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", "codexui-session-"+id+".zip"))
 	w.Header().Set("Cache-Control", "no-store")
 	if err := history.WriteSessionZip(w, s.d.HistoryDir, id); err != nil {
 		// 响应头已经发出去了，只能记日志；前端会拿到一个不完整的 zip。

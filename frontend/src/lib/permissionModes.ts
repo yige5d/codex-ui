@@ -325,11 +325,11 @@ export function permissionModeWarning(
       ? {
           title: 'Switch to "Don\'t ask"?',
           message:
-            "Claude stops asking for permission: only operations already allowed by your settings run, everything else is denied.",
+            "Codex stops asking for permission: only operations already allowed by your settings run, everything else is denied.",
         }
       : {
           title: "切换到「不询问」？",
-          message: "claude 不再弹审批：只有设置里已允许的操作会执行，其余会被直接拒绝。",
+          message: "Codex 不再弹审批：只有设置里已允许的操作会执行，其余会被直接拒绝。",
         };
   }
   if (mode === "bypassPermissions") {

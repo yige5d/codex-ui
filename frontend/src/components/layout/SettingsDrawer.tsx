@@ -205,13 +205,13 @@ export function AboutSettings() {
         <BrandMark size={40} className="shrink-0 text-ink" />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h3 className="text-[15px] font-semibold text-ink">Codex WebUI</h3>
+            <h3 className="text-[15px] font-semibold text-ink">Codex UI</h3>
             <a
-              href="https://github.com/shuangji66/claudecode-webui"
+              href="https://github.com/yige5d/codex-ui"
               target="_blank"
               rel="noreferrer noopener"
               aria-label={t("GitHub 仓库", "GitHub repository")}
-              title="github.com/shuangji66/claudecode-webui"
+              title="github.com/yige5d/codex-ui"
               className="-my-0.5 rounded-md p-1 text-muted transition hover:bg-panel-strong hover:text-ink"
             >
               <IconGitHub size={15} />
@@ -226,6 +226,17 @@ export function AboutSettings() {
         desc={t("这个项目的交互与协议细节大量参考了下面几项工作。", "The interaction and protocol details here borrow heavily from the work below.")}
       >
         <ul className="space-y-2 text-[12px] leading-relaxed text-ink-2">
+          <li>
+            <a
+              href="https://github.com/shuangji66/claudecode-webui"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-medium text-ink underline underline-offset-2 hover:text-brand"
+            >
+              shuangji66/claudecode-webui
+            </a>
+            {t(" — 上游项目（Apache-2.0）", " — upstream project (Apache-2.0)")}
+          </li>
           <li>
             <span className="font-medium text-ink">DeepSeek</span>
             {t(" — 模型与技术支持", " — models and technical support")}

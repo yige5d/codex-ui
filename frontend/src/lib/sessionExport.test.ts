@@ -14,7 +14,7 @@ describe("sessionToMarkdown", () => {
     const md = sessionToMarkdown({ title: "测试会话", cwd: "/tmp/proj", items, locale: "zh", now: new Date("2026-01-01T00:00:00Z") });
     expect(md).toContain("# 测试会话");
     expect(md).toContain("## 用户");
-    expect(md).toContain("## Claude");
+    expect(md).toContain("## Codex");
     expect(md).toContain("工具: Bash");
     expect(md).toContain('"command": "ls"');
     expect(md).not.toContain("1.23");
@@ -50,7 +50,7 @@ describe("sessionToMarkdown", () => {
     // 状态码由 `apiErrorSummary` 带上，只出现一次。
     expect(md).toContain("上游报错: 使用量已超出频率限制 (HTTP 429)");
     expect(md).toContain("`abc123`");
-    // 不再是「## Claude」下面一坨 JSON。
+    // 不再是「## Codex」下面一坨 JSON。
     expect(md).not.toContain('"code":6004');
     expect(md).not.toContain("HTTP 429 (HTTP 429)");
   });

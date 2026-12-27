@@ -36,7 +36,7 @@ export function CommandSource({ command, prompt = true, plain = false }: Props):
     <>
       {prompt && (
         // `$` 用同色相淡一档的绿：它是「这是命令」的记号，不该与命令正文抢读，
-        // 也不该用主题色（陶土色和绿字并排是两个互不相干的强调色）。
+        // 也不该用主题色（主题蓝和绿字并排是两个互不相干的强调色）。
         <span className="mr-1.5 select-none text-cmd-dim">$</span>
       )}
       {lines ? <HighlightedBody lines={lines} /> : command}

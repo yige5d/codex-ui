@@ -31,7 +31,7 @@ import { runtimeBase } from "./runtime";
 type TrimAppModule = typeof import("@trimjs/web-app");
 
 /** 后端 `TRIM_APPNAME` 的默认值（见 config.go）；调用方拿不到 info 时用它。 */
-export const DEFAULT_FNOS_APP_NAME = "ClaudeCode";
+export const DEFAULT_FNOS_APP_NAME = "CodexUI";
 
 /**
  * 等宿主桥接的上限。宿主无应答时 SDK 会先跑 1.5s（宿主探测）+ 5s（扩展宿主探测），

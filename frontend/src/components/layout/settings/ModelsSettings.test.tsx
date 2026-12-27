@@ -52,7 +52,7 @@ describe("模型页凭证输入框的自动填充", () => {
     await act(async () => {
       render(<ModelsSettings />);
     });
-    const url = await screen.findByPlaceholderText("https://api.deepseek.com/anthropic");
+    const url = await screen.findByPlaceholderText("https://api.openai.com/v1");
     expect(url.getAttribute("autocomplete")).toBe("off");
     expect(url.getAttribute("data-1p-ignore")).toBe("true");
     expect(url.getAttribute("data-lpignore")).toBe("true");
@@ -469,7 +469,7 @@ describe("模型页凭证输入框的自动填充", () => {
     expect(screen.getByRole("button", { name: /获取可用模型/ })).toBeDisabled();
 
     // 只填地址、不填密钥：恢复（匿名中转合法）
-    const url = screen.getByPlaceholderText("https://api.deepseek.com/anthropic");
+    const url = screen.getByPlaceholderText("https://api.openai.com/v1");
     await act(async () => {
       fireEvent.change(url, { target: { value: "https://relay.example" } });
     });

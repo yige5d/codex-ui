@@ -22,7 +22,7 @@
  * 同源，但**彼此独立**：那里连窄视口也算触屏，这里窄视口本来就该常驻。 */
 @custom-variant md-hover (@media (width >= 48rem) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)));
 
-/* 设计令牌对齐官方 DSH：中性底、细分隔线、陶土色强调、大圆角输入卡。 */
+/* 设计令牌对齐官方 DSH：中性底、细分隔线、蓝青强调、大圆角输入卡。 */
 @theme inline {
   --color-canvas: var(--c-canvas);
   --color-panel: var(--c-panel);
@@ -72,10 +72,10 @@
   --c-faint: #9ca3af;
   --c-line: #ececee;
   --c-line-strong: #dedee2;
-  --c-brand: #d97757;
-  --c-brand-hover: #c96645;
-  --c-brand-soft: #fdf1ec;
-  --c-bubble: #f5f1ed;
+  --c-brand: #0284c7;
+  --c-brand-hover: #0369a1;
+  --c-brand-soft: #e0f2fe;
+  --c-bubble: #f1f5f9;
   --c-danger: #dc2626;
   --c-warn: #b45309;
   --c-ok: #059669;
@@ -99,11 +99,11 @@
   --c-cmd-dim: #4a9c62;
   /* 提交图的 5 条泳道：第一档就是强调色（当前分支常常落在第一条线上），
      其余四档取彼此拉得开的色相，保证相邻两条线不糊成一团。 */
-  --c-lane-0: #d97757;
-  --c-lane-1: #2f7ec2;
+  --c-lane-0: #0284c7;
+  --c-lane-1: #8b5cf6;
   --c-lane-2: #2f9e44;
-  --c-lane-3: #8b5cf6;
-  --c-lane-4: #c99a06;
+  --c-lane-3: #c99a06;
+  --c-lane-4: #d6336c;
   /* 语法着色（shiki 的 css-variables 主题，见 `lib/highlight.ts`）。
      浅色取的是「在白底上读得清、又不会跳出来抢正文」的饱和度一档：
      关键字品红、字符串绿、函数紫、常量蓝、注释灰。 */
@@ -179,10 +179,10 @@
   --c-faint: #717782;
   --c-line: #262a31;
   --c-line-strong: #333842;
-  --c-brand: #d97757;
-  --c-brand-hover: #e58f70;
-  --c-brand-soft: #3a241d;
-  --c-bubble: #2a2320;
+  --c-brand: #38bdf8;
+  --c-brand-hover: #7dd3fc;
+  --c-brand-soft: #0c4a6e;
+  --c-bubble: #18222e;
   --c-danger: #f87171;
   --c-warn: #fbbf24;
   --c-ok: #34d399;
@@ -199,11 +199,11 @@
   --c-cmd-ink: #4ed17e;
   --c-cmd-dim: #2f7d4e;
   /* 深色泳道：同一组色相整体提亮，暗底上才有对比度。 */
-  --c-lane-0: #e58f70;
-  --c-lane-1: #4dabf7;
+  --c-lane-0: #38bdf8;
+  --c-lane-1: #b197fc;
   --c-lane-2: #69db7c;
-  --c-lane-3: #b197fc;
-  --c-lane-4: #fbbf24;
+  --c-lane-3: #fbbf24;
+  --c-lane-4: #faa2c1;
   /* 深色下的语法着色：同一组色相，整体提亮两档（与 DSH 的暗色 shiki 调色板同值）。 */
   --shiki-foreground: var(--c-code-ink);
   --shiki-background: var(--c-code);
@@ -689,7 +689,7 @@ pre {
 
 /* `@media (hover: hover)` 不能省（规则见 `.side-row:hover`）：触摸屏点一下之后
    `:hover` 会一直挂着，而这条的优先级 `(0,3,0)` 压过 `.send-button.is-stop`
-   `(0,2,0)`——按过「停止」之后那颗按钮会停在陶土色（品牌色）上，整整一轮都
+   `(0,2,0)`——按过「停止」之后那颗按钮会停在蓝色（品牌色）上，整整一轮都
    看不出它现在是停止键。 */
 @media (hover: hover) {
   .send-button:hover:not(:disabled) {

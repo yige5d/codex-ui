@@ -166,7 +166,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口已迁到 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部分内部 store / 类型名仍沿用 claudeUpdate 等历史命名。
 - 飞牛 fpk：提供骨架与 `build.sh`，但尚未在真实飞牛应用中心用正式证书签名安装验证。
-- 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4398 条用例全部通过；改动后仍需定期全量回归。
+- 全量前端测试（`make test-frontend`，314 个文件约 9–12 分钟）：最近一次全量 314 个文件 / 4399 条用例全部通过；改动后仍需定期全量回归。
 - 每个会话一个 `codex app-server` 进程（约 150–200 MB/会话）。共享 daemon 已评估：技术上可行（WS-over-unix、per-thread config 可隔离 provider/密钥），但需重写 shim 传输层与配置模型、增加审批按 threadId 过滤、处理 daemon 托管包（约 417MB）与 updater/生命周期，短期保持每会话 app-server，后续如要多会话降内存再立项。
 
 ## 许可证与致谢

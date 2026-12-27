@@ -542,8 +542,8 @@ export function McpSettings({
                 <span className="block text-[12px] text-ink">{t("工具常驻工具表", "Always load tools")}</span>
                 <span className="block text-[10.5px] leading-relaxed text-faint">
                   {t(
-                    "不勾选时 claude 会把工具延迟到 ToolSearch 后面：模型只看到工具名、看不到描述，往往意识不到该用它。让模型主动想起来用的服务（搜索、抓取）建议勾上。",
-                    "Unchecked, claude defers the tools behind ToolSearch: the model sees only names, not descriptions, and often never reaches for them. Enable it for tools the model should think of on its own (search, fetch).",
+                    "不勾选时 Codex 会把工具延迟到 ToolSearch 后面：模型只看到工具名、看不到描述，往往意识不到该用它。让模型主动想起来用的服务（搜索、抓取）建议勾上。",
+                    "Unchecked, Codex defers the tools behind ToolSearch: the model sees only names, not descriptions, and often never reaches for them. Enable it for tools the model should think of on its own (search, fetch).",
                   )}
                 </span>
               </span>

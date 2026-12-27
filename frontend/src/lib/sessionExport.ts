@@ -63,7 +63,7 @@ export function sessionToMarkdown({ title, cwd, items, locale = "zh", now = new 
           }
           break;
         }
-        lines.push(`## Claude`, "", item.text, "");
+        lines.push(`## Codex`, "", item.text, "");
         break;
       case "thinking":
         lines.push(

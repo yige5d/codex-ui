@@ -187,7 +187,7 @@
     （不把 400 说两遍）。
   - `isApiErrorMessage` 那条 assistant 消息**不是模型的回答**：`MessageList` 单独分支渲染，
     不进 `AssistantBubble`（否则它会被选区引用当成「模型说的话」，也会出现在导出的
-    「## Claude」下面）。`hiddenReplyIds` / `replyDividerIds` 也把它排除在「正文段」之外
+    「## Codex」下面）。`hiddenReplyIds` / `replyDividerIds` 也把它排除在「正文段」之外
     ——算进去的话轮末挂一条报错会把真正的回答当成过渡正文藏掉，收起态下只剩一张错误卡片。
   - 同一个错从两条路进来（这条 assistant 消息、`result.result`），**两处共用同一个组件**
     （`ResultBar` 也用它），否则「同一个错在界面上的样子取决于它是从哪条帧来的」。
@@ -273,7 +273,7 @@
 - 主题用 `<html data-theme>` 切换，Tailwind 的 `dark:` 已绑定到该属性；不要再写
   `@media (prefers-color-scheme: dark)` 覆盖令牌。**主题偏好只缓存在浏览器**
   （localStorage `codexui-theme-pref`），不进 `settings.json`——换设备各自决定。
-- 强调色固定为陶土色 `#D97757`，用 `bg-brand/text-brand` 等语义类，不要写死 slate/blue。
+- 强调色固定为蓝色 `#0284c7`（深色 `#38bdf8`），用 `bg-brand/text-brand` 等语义类，不要写死 slate/blue。
 - **循环动画只有三处**，都表达「正在干活」、都在 `prefers-reduced-motion` 下静止：
   ① 侧栏对话「进行中」的进度环（`common/StateDot` 的 `ongoing`，1.5s 匀速旋转，对齐 DSH）；
   ② **回合计时行左边的翻书**（`common/BookLoader`，16px，5.2s 一个周期：前 1.14s 把右页

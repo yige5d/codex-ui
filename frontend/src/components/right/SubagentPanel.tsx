@@ -192,7 +192,7 @@ export function SubagentPanel({ sessionId, agentId }: { sessionId: string; agent
       <div className={`${rootClass} items-center justify-center gap-1.5 px-6 text-center`}>
         <p className="text-[12.5px] font-medium text-ink pointer-coarse:text-[13.5px]">{t("没有可显示的对话", "No transcript")}</p>
         <p className="text-[11px] leading-relaxed text-muted pointer-coarse:text-[12px]">
-          {t("这个子代理的转录不在磁盘上（可能已被 claude 清理）。", "This subagent transcript is not on disk anymore.")}
+          {t("这个子代理的转录不在磁盘上（可能已被 Codex 清理）。", "This subagent transcript is not on disk anymore.")}
         </p>
       </div>
     );

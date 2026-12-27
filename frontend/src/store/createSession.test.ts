@@ -43,7 +43,7 @@ vi.mock("../lib/runtime", async (importOriginal) => {
       h.calls.push(path);
       if (path === "/api/session") {
         if (init?.body) h.bodies.push(JSON.parse(init.body) as Record<string, unknown>);
-        if (h.fail) throw new Error("manager: claudebin: 未安装 claude");
+        if (h.fail) throw new Error("manager: codexui: 未安装 Codex 运行时");
         const wt = h.nextWorktreeError;
         if (wt) {
           h.nextWorktreeError = null;
@@ -290,7 +290,7 @@ describe("materializeNewChat：发首条消息时才落地", () => {
     const s = useAppStore.getState();
     expect(s.activeId).toBeNull();
     expect(s.starting).toBe(false);
-    expect(s.error).toContain("未安装 claude");
+    expect(s.error).toContain("未安装 Codex");
   });
 
   it("工作树分支已存在时弹改名重试：确认后用新分支名重发并落地", async () => {

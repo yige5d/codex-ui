@@ -543,7 +543,7 @@ func (dingtalkAdapter) Send(ctx context.Context, b Bot, target SendTarget, text,
 	if err != nil {
 		return "", err
 	}
-	msgParam := mustJSON(map[string]string{"title": "Claude Code", "text": dingtalkMarkdown(text)})
+	msgParam := mustJSON(map[string]string{"title": "Codex UI", "text": dingtalkMarkdown(text)})
 	url, body, err := dingtalkSendRequest(b, target, msgParam)
 	if err != nil {
 		return "", err

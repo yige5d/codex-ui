@@ -987,7 +987,7 @@ function ProviderCard({
           <input {...NO_AUTOFILL}
             value={provider.baseUrl}
             onChange={(e) => onChange({ baseUrl: e.target.value })}
-            placeholder={preset?.needsBaseUrl ? t("填写完整 Base URL（账号 / 区域 / 网关路径）", "Full base URL (account / region / gateway path)") : "https://api.deepseek.com/anthropic"}
+            placeholder={preset?.needsBaseUrl ? t("填写完整 Base URL（账号 / 区域 / 网关路径）", "Full base URL (account / region / gateway path)") : "https://api.openai.com/v1"}
             className="mt-0.5 w-full rounded-lg border border-line-strong bg-canvas px-2 py-1.5 font-mono text-[11.5px] outline-none focus:border-brand/60"
           />
           <p className="mt-1 text-[10px] leading-relaxed text-faint">
@@ -1068,8 +1068,8 @@ function ProviderCard({
                   onChange({ auth: v === "bearer" ? "bearer" : "x-api-key" });
                 }}
                 options={[
-                  { value: "x-api-key", label: t("x-api-key 头（ANTHROPIC_API_KEY）", "x-api-key header (ANTHROPIC_API_KEY)") },
-                  { value: "bearer", label: t("Authorization: Bearer（ANTHROPIC_AUTH_TOKEN）", "Authorization: Bearer (ANTHROPIC_AUTH_TOKEN)") },
+                  { value: "x-api-key", label: t("x-api-key 请求头", "x-api-key header") },
+                  { value: "bearer", label: "Authorization: Bearer" },
                 ]}
                 menuWidth={320}
               />

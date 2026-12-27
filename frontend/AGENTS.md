@@ -267,7 +267,7 @@ src/
 - **凭据只存 localStorage 的会话令牌，密码绝不落盘、绝不当 Bearer**（规则 5）。
 - **不要用 `dangerouslySetInnerHTML`**，白屏兜底页也只能 `textContent`（规则 6）。
 - **用户可见文案走 `useT()`**，不要硬编码单语（规则 7）。
-- **强调色只用语义令牌 `bg-brand` 等陶土色系**，不要写死 slate/blue（规则 8、9）。
+- **强调色只用语义令牌 `bg-brand` 等蓝色系**，不要写死 slate/blue（规则 8、9）。
 - **移动端屏幕最下沿的横栏都要留底部安全区，统一读 `var(--codexui-safe-bottom)`**（不要写
   `env(safe-area-inset-bottom)`，规则 10）；该变量在两处清零：`md` 以上的右侧栏（规则 10.1）
   与软键盘弹起时全站（`lib/keyboardInset.ts` 写 `data-keyboard-open`，规则 10.2）。
