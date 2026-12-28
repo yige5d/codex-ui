@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"strings"
 	"testing"
 
 	"codexui/backend/internal/settings"
@@ -33,5 +34,16 @@ func TestResolveCreateSelectionFallback(t *testing.T) {
 	got, model = resolveCreateSelection(base, ModelRef{Model: "custom"}, "")
 	if model != "custom" || got.Selected.Provider != "b" {
 		t.Fatalf("老接口行为变了: model=%q selected=%+v", model, got.Selected)
+	}
+
+	// Native 表示沿用 Codex 原生配置：全局 Selected 必须被清空，且不传模型。
+	got, model = resolveCreateSelection(base, ModelRef{Provider: "", Model: "gpt-5", Effort: "high", Set: true, Native: true}, "fallback")
+	if model != "" || got.Selected.Provider != "" || got.Selected.Model != "" {
+		t.Fatalf("Native 不应套用全局选中或模型: model=%q selected=%+v", model, got.Selected)
+	}
+	for _, kv := range got.Env() {
+		if strings.HasPrefix(kv, "ANTHROPIC") {
+			t.Fatalf("Native 不应注入第三方提供商环境变量: %v", got.Env())
+		}
 	}
 }

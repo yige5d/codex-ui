@@ -79,6 +79,13 @@ type Record struct {
 	Provider      string    `json:"provider,omitempty"`
 	Model         string    `json:"model,omitempty"`
 	Effort        string    `json:"effort,omitempty"`
+	// NativeProvider 为真表示这条对话继续沿用 Codex 原生配置（config.toml / Thread
+	// 自己记录的模型与提供商），不套用 CodexUI 全局选中的第三方提供商。
+	// 导入外部 Thread 时若其 modelProvider 在 CodexUI 里没有对应项就置真。
+	NativeProvider bool `json:"native_provider,omitempty"`
+	// ThreadMissing 为真表示映射到的 Codex Thread 已不存在（可能被外部 CLI 删除）。
+	// 本地历史仍可查看/归档/续期/删除，但禁止续聊；由后台扫描发现缺失时置位。
+	ThreadMissing bool `json:"thread_missing,omitempty"`
 	// PermissionMode 是这条对话的权限档位（default / acceptEdits / plan / dontAsk /
 	// bypassPermissions，以及本项目新增的 workspaceEdit / readOnly）。
 	//
@@ -245,6 +252,49 @@ func (s *Store) List() []Record {
 		out = append(out, rec)
 	}
 	return out
+}
+
+// InsertIfAbsent 只在 id 不存在时插入一条完整记录；已存在时返回 false 且不改任何字段。
+// 外部 Thread 导入用它保证「已有墓碑 / 记录」不会被覆盖（墓碑不能被复活）。
+func (s *Store) InsertIfAbsent(rec Record) (bool, error) {
+	if strings.TrimSpace(rec.ID) == "" {
+		return false, errors.New("conversation: id 不能为空")
+	}
+	inserted := false
+	err := s.mutate(func(f *storedFile) error {
+		if _, ok := f.Records[rec.ID]; ok {
+			return nil
+		}
+		if rec.CreatedAt.IsZero() {
+			rec.CreatedAt = time.Now()
+		}
+		if rec.LastActive.IsZero() {
+			rec.LastActive = rec.CreatedAt
+		}
+		f.Records[rec.ID] = rec
+		inserted = true
+		return nil
+	})
+	return inserted, err
+}
+
+// SetThreadMissing 设置「Codex 侧 Thread 已不存在」标记，返回是否真的发生变化。
+func (s *Store) SetThreadMissing(id string, missing bool) (bool, error) {
+	if strings.TrimSpace(id) == "" {
+		return false, errors.New("conversation: id 不能为空")
+	}
+	changed := false
+	err := s.mutate(func(f *storedFile) error {
+		rec, ok := f.Records[id]
+		if !ok || rec.ThreadMissing == missing {
+			return nil
+		}
+		rec.ThreadMissing = missing
+		f.Records[id] = rec
+		changed = true
+		return nil
+	})
+	return changed, err
 }
 
 // Ensure 在记录不存在时插入；已存在时只补空字段，不覆盖用户状态。
@@ -513,6 +563,24 @@ func (s *Store) SetModel(id, provider, model, effort string) error {
 		rec.Provider = provider
 		rec.Model = model
 		rec.Effort = effort
+		// 用户显式选了 CodexUI 的提供商/模型，就不再是「沿用 Codex 原生配置」。
+		rec.NativeProvider = false
+		f.Records[id] = rec
+		return nil
+	})
+}
+
+// SetNativeModel 记录「这条对话沿用 Codex 原生配置」的模型展示信息（导入/分叉用）。
+func (s *Store) SetNativeModel(id, model, effort string) error {
+	return s.mutate(func(f *storedFile) error {
+		rec, ok := f.Records[id]
+		if !ok {
+			return ErrNotFound
+		}
+		rec.Provider = ""
+		rec.Model = model
+		rec.Effort = effort
+		rec.NativeProvider = true
 		f.Records[id] = rec
 		return nil
 	})
@@ -737,6 +805,8 @@ func (s *Store) Rekey(oldID, newID string) error {
 			Provider:       rec.Provider,
 			Model:          rec.Model,
 			Effort:         rec.Effort,
+			NativeProvider: rec.NativeProvider,
+			ThreadMissing:  rec.ThreadMissing,
 			Mode:           rec.Mode,
 			PermissionMode: rec.PermissionMode,
 		}

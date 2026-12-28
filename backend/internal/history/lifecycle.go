@@ -585,6 +585,12 @@ func validSessionID(id string) bool {
 	return true
 }
 
+// ValidSessionID 暴露会话 id 校验给其它包（外部 Thread 导入要用它筛掉不能当
+// 转录文件名的 Thread id，规则必须与 history 内部完全一致）。
+func ValidSessionID(id string) bool {
+	return validSessionID(id)
+}
+
 // prunePathCache 清掉与某个会话 id 相关的缓存条目（删除对话时调用）。
 //
 // 两张缓存都按绝对路径记账：主转录摘要（`summaryCache`）与会话目录下每个子代理的

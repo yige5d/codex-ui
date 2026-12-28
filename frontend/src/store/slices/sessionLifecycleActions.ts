@@ -11,7 +11,7 @@ import { historyPromises, hydrated, restartPromises, resumePromises, runtimeBoxe
 import { newerUsage, runningNow } from "../sessionSync";
 import { clients } from "../wsRegistry";
 
-import { ARCHIVED_NOTICE_EN, ARCHIVED_NOTICE_ZH, UNAUTHORIZED_CWD_MARKER, UNAUTHORIZED_CWD_NOTICE_EN, UNAUTHORIZED_CWD_NOTICE_ZH, latestConversation, workspaceFor } from "../../lib/conversations";
+import { ARCHIVED_NOTICE_EN, ARCHIVED_NOTICE_ZH, THREAD_MISSING_NOTICE_EN, THREAD_MISSING_NOTICE_ZH, UNAUTHORIZED_CWD_MARKER, UNAUTHORIZED_CWD_NOTICE_EN, UNAUTHORIZED_CWD_NOTICE_ZH, latestConversation, workspaceFor } from "../../lib/conversations";
 import { rebindDraftAttachments } from "../../lib/draftAttachmentStore";
 import { moveDraftAttachments } from "../../lib/draftAttachments";
 import { draftKeyFor, moveDraft } from "../../lib/drafts";
@@ -618,6 +618,10 @@ export function createSessionLifecycleActions(set: StoreSet, get: () => AppState
         set({ error: "对话不存在或已被删除" });
         return false;
       }
+      if (conv.thread_missing) {
+        set({ error: tr(get().settings?.locale, THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN) });
+        return false;
+      }
       // 进程已经在跑（`sessions` 是后端的存活会话列表）：直接接上，不重复 spawn。
       if (get().sessions.some((s) => s.id === id)) {
         if (!clients.get(id)) get().connect(id);
@@ -704,6 +708,10 @@ export function createSessionLifecycleActions(set: StoreSet, get: () => AppState
         const conv = get().conversations.find((c) => c.id === id);
         const cwd = sess?.cwd || conv?.cwd;
         if (!cwd) return false;
+        if (conv?.thread_missing) {
+          set({ error: tr(get().settings?.locale, THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN) });
+          return false;
+        }
         /**
          * 权限档位：**空对话（还没落元数据）也要重开成用户刚选的那一档**。
          *

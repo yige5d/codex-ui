@@ -64,6 +64,10 @@ type ModelRef struct {
 	Model    string
 	Effort   string
 	Set      bool
+	// Native 表示沿用 Codex 原生配置（config.toml / Thread 自己的模型与提供商）：
+	// 不注入 CodexUI 的第三方提供商，也不回落到全局 Selected。用于导入的外部
+	// Thread：它们的 modelProvider 往往不是 CodexUI 的提供商 ID。
+	Native bool
 }
 
 // Info 是会话的对外描述。
@@ -859,6 +863,12 @@ func (m *Manager) createWith(abs, sessionID, resumeID string, ref ModelRef, perm
 // 模型为空），**整份**回落到全局 Selected——不能出现「模型名取旧记录、地址与密钥
 // 取全局」的混搭。非 Set（老接口只传 model 字符串）保持原语义：model 非空就优先。
 func resolveCreateSelection(cfgSet settings.Settings, ref ModelRef, fallbackModel string) (settings.Settings, string) {
+	if ref.Set && ref.Native {
+		// 沿用 Codex 原生配置：清掉全局 Selected，Env() 不再注入 ANTHROPIC_*，
+		// shim 也不会走 ui 提供商覆盖；模型由 Codex Thread / config.toml 决定。
+		cfgSet.Selected = settings.Selection{}
+		return cfgSet, ""
+	}
 	model := ref.Model
 	if ref.Set {
 		if _, ok := cfgSet.Provider(ref.Provider); ok && ref.Model != "" {

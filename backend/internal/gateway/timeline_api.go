@@ -209,6 +209,9 @@ func (s *Server) deliverTimelinePrompt(id, text string) error {
 	if !ok {
 		return errors.New("对话不存在")
 	}
+	if rec.ThreadMissing {
+		return errors.New("这条对话的 Codex Thread 已不存在，无法继续")
+	}
 	if rec.Cwd == "" {
 		return errors.New("这条对话没有工作目录")
 	}

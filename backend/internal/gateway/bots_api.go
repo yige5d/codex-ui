@@ -518,6 +518,8 @@ func (s *Server) DeliverBotChat(ctx context.Context, req bot.DeliverRequest) (bo
 			case rec.Archived:
 				// 归档是用户显式的动作：说清楚原因，不要偷偷换一条新对话把上下文丢掉。
 				return bot.DeliverResult{}, errors.New("这条聊天对应的对话已归档，恢复后才能接收消息")
+			case rec.ThreadMissing:
+				return bot.DeliverResult{}, errors.New("这条聊天对应的对话的 Codex Thread 已不存在，无法继续")
 			default:
 				cwd = rec.Cwd
 			}

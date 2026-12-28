@@ -651,9 +651,13 @@ func (s *shim) openThread() error {
 			// fork 失败就退回新建，保证会话能起来。
 		} else {
 			raw, err := s.requestRPC(ctx, "thread/resume", params)
-			if err == nil {
-				return s.adoptThread(raw)
+			if err != nil {
+				// 有映射的对话恢复失败（典型：Thread 被外部 CLI 删除）时**不能**
+				// 退回 thread/start 新建空 Thread：那会静默丢掉上下文并用新 thread id
+				// 覆盖映射。明确报错让调用方/用户知道 Codex 侧已不可恢复。
+				return fmt.Errorf("恢复 Codex Thread 失败（thread/resume）：%w", err)
 			}
+			return s.adoptThread(raw)
 		}
 	}
 

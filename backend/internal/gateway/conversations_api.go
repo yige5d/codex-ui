@@ -88,6 +88,10 @@ type conversationEntry struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
+	// NativeProvider 表示这条对话沿用 Codex 原生配置（不走 CodexUI 全局第三方提供商）。
+	NativeProvider bool `json:"native_provider,omitempty"`
+	// ThreadMissing 表示映射到的 Codex Thread 已不存在：历史可查看，但禁止续聊。
+	ThreadMissing bool `json:"thread_missing,omitempty"`
 	// Mode 是这条对话的会话模式（standard / minimal）。以 conversations.json 里记的为准：
 	// 那才是用户的选择，进程被回收之后重开要按它起来。
 	Mode string `json:"mode,omitempty"`
@@ -140,6 +144,9 @@ type conversationEntry struct {
 // 这是左侧栏的唯一数据源：即使后端重启、所有进程都没了，转录与元数据仍然
 // 能列出历史对话；live/state 只是附加信息。
 func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request) {
+	// 外部 Codex Thread 自动导入（ADR 0008）：首个列表请求触发，之后节流在后台扫；
+	// 发现新导入或缺失状态变化时再推 conversations.changed 让本端重拉。
+	s.maybeStartExternalImport()
 	byID := make(map[string]*conversationEntry)
 	deleted := make(map[string]bool)
 	// superseded 是「被 /clear 取代的旧历史」：记录还在，但**侧栏不列**——旧转录
@@ -222,6 +229,8 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 			e.Provider = rec.Provider
 			e.Model = rec.Model
 			e.Effort = rec.Effort
+			e.NativeProvider = rec.NativeProvider
+			e.ThreadMissing = rec.ThreadMissing
 			e.Mode = rec.Mode
 			e.PermissionMode = rec.PermissionMode
 			// 用量投影与 session_stats 合成一份下发：前端只消费这一份，不再自己拼。
@@ -821,8 +830,13 @@ func (s *Server) conversationPermissionMode(id, fallback string) string {
 // 对话，用户在 A 里换一次模型就会把列表里每一条的模型一起换掉（踩过）。
 func (s *Server) conversationModelRef(id string, fallback manager.ModelRef) manager.ModelRef {
 	if s.d.Conversations != nil && id != "" {
-		if rec, ok := s.d.Conversations.Get(id); ok && rec.Model != "" {
-			return manager.ModelRef{Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Set: true}
+		if rec, ok := s.d.Conversations.Get(id); ok {
+			if rec.NativeProvider {
+				return manager.ModelRef{Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Set: true, Native: true}
+			}
+			if rec.Model != "" {
+				return manager.ModelRef{Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Set: true}
+			}
 		}
 	}
 	return fallback

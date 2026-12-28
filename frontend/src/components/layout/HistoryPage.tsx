@@ -159,8 +159,8 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
     const ok = await askConfirm({
       title: t("删除对话", "Delete conversation"),
       message: t(
-        `「${titleOf(c)}」会结束运行中的进程，并从磁盘上删除这份转录（含子代理记录）。此操作不可撤销。`,
-        `"${titleOf(c)}" stops any running process and deletes its transcript from disk (including subagent logs). This cannot be undone.`,
+        `「${titleOf(c)}」会结束运行中的进程，从磁盘上删除这份转录（含子代理记录），并同步删除 Codex 侧对应的 Thread / 历史记录。此操作不可撤销。`,
+        `"${titleOf(c)}" stops any running process, deletes its transcript from disk (including subagent logs), and deletes the corresponding Codex thread/history. This cannot be undone.`,
       ),
       danger: true,
       confirmText: t("删除", "Delete"),
@@ -203,8 +203,8 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
     const ok = await askConfirm({
       title: t(`删除 ${ids.length} 条对话`, `Delete ${ids.length} conversations`),
       message: t(
-        `这 ${ids.length} 条对话会结束运行中的进程，并从磁盘上删除各自的转录（含子代理记录）。此操作不可撤销。`,
-        `These ${ids.length} conversations stop any running process and their transcripts are deleted from disk (including subagent logs). This cannot be undone.`,
+        `这 ${ids.length} 条对话会结束运行中的进程，从磁盘上删除各自的转录（含子代理记录），并同步删除 Codex 侧对应的 Thread / 历史记录。此操作不可撤销。`,
+        `These ${ids.length} conversations stop any running process, their transcripts are deleted from disk (including subagent logs), and the corresponding Codex threads/history are deleted. This cannot be undone.`,
       ),
       danger: true,
       confirmText: t(`删除 ${ids.length} 条`, `Delete ${ids.length}`),
@@ -453,6 +453,12 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
                       : c.archived
                         ? t("已归档", "Archived")
                         : t(`${c.messages} 条`, `${c.messages} msgs`)}
+                    {c.thread_missing && (
+                      <>
+                        {" · "}
+                        <span className="text-warn">{t("Codex 侧已不存在", "Codex thread missing")}</span>
+                      </>
+                    )}
                   </span>
                 </span>
               </button>

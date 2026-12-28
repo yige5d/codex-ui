@@ -1650,6 +1650,20 @@ describe("Sidebar 已归档对话", () => {
     fireEvent.click(screen.getByText("会话甲"));
     expect(useAppStore.getState().openConversation).toHaveBeenCalledWith("c-1");
   });
+
+  it("Codex 侧已不存在的对话标「已失效」，不提供启动进程，但历史仍可打开", () => {
+    useAppStore.setState({
+      conversations: [
+        { id: "c-gone", cwd: "/w", title: "失效对话", created_at: "", last_active: "2026-01-02T00:00:00Z", messages: 2, archived: false, live: false, thread_missing: true },
+      ],
+    } as never);
+    renderSidebar();
+    expect(screen.getByText("已失效")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "管理对话 失效对话" }));
+    expect(screen.queryByRole("menuitem", { name: "启动进程" })).toBeNull();
+    fireEvent.click(screen.getByText("失效对话"));
+    expect(useAppStore.getState().openConversation).toHaveBeenCalledWith("c-gone");
+  });
 });
 
 // 工作区上下拖动调整顺序（鼠标 + 触摸）。触屏上 HTML5 DnD 收不到 dragstart，

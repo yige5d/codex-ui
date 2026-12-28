@@ -85,6 +85,8 @@ interface Props {
   draftKey: string;
   modelOptions: ModelOption[];
   selectedKey: string;
+  /** 没有匹配到 CodexUI 提供商时的模型展示名（沿用 Codex 原生配置的导入对话）。 */
+  fallbackModelLabel?: string;
   selectedEffort: string;
   permissionMode: string;
   onSelectModel: (provider: string, model: string) => void;
@@ -224,6 +226,7 @@ export function Composer({
   draftKey,
   modelOptions,
   selectedKey,
+  fallbackModelLabel,
   selectedEffort,
   permissionMode,
   cwd,
@@ -1653,6 +1656,7 @@ export function Composer({
             <ModelMenu
               options={modelOptions}
               selectedKey={selectedKey}
+              fallbackModelLabel={fallbackModelLabel}
               selectedEffort={selectedEffort}
               disabled={disabled}
               onSelectModel={onSelectModel}

@@ -54,6 +54,13 @@ describe("ModelMenu", () => {
     expect(trigger.textContent).not.toContain("图片");
   });
 
+  it("没有匹配 CodexUI 提供商时用 fallbackModelLabel 展示（导入对话的原生模型）", () => {
+    setup({ selectedKey: "", fallbackModelLabel: "gpt-5" });
+    const trigger = screen.getByRole("button", { name: "模型与推理等级" });
+    expect(trigger.textContent).toContain("gpt-5");
+    expect(trigger.textContent).not.toContain("未添加模型");
+  });
+
   it("一级菜单是模型 / 推理等级两行", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "模型与推理等级" }));

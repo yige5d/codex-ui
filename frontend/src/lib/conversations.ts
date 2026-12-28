@@ -133,6 +133,10 @@ export function latestConversation(cwd: string, conversations: ConversationInfo[
 export const ARCHIVED_NOTICE_ZH = "已归档的对话需要先取消归档才能打开";
 export const ARCHIVED_NOTICE_EN = "This conversation is archived; unarchive it to open";
 
+/** 外部 Thread 在 Codex 侧已不存在时的提示（本地历史仍可查看，只是不能续聊）。 */
+export const THREAD_MISSING_NOTICE_ZH = "Codex 侧 Thread 已不存在，无法继续这段对话（本地历史仍可查看）";
+export const THREAD_MISSING_NOTICE_EN = "The Codex thread no longer exists; you can view the local history but cannot continue this conversation";
+
 /**
  * 正在看着的那条对话**在别的设备上**被归档 / 删除了。
  *

@@ -252,6 +252,9 @@ export function bindLiveReconcile(get: () => AppState): void {
   reconcileBound = true;
   const run = (): void => {
     if (document.visibilityState !== "visible") return;
+    // 切回前台 / 网络恢复时补拉一次列表：后端据此节流触发外部 Codex Thread 的
+    // 后台扫描（ADR 0008），否则页面一直开着、只是切屏回来就看不到外部新 Thread。
+    void get().refreshConversations();
     void reconcileLive(get);
     for (const client of clients.values()) client.retryNow();
   };

@@ -21,7 +21,7 @@ import { McpFormPanel } from "../permission/McpFormPanel";
 import type { CommandInfo, ModelSpec, PermissionPayload } from "../../transport/types";
 import { conversationTitle } from "../../lib/labels";
 import { foldReportedMode, resolvePermissionMode, sandboxModesUsable, newSessionPermissionMode, isCodexPolicyMode, normalizeCodexPolicyMode } from "../../lib/permissionModes";
-import { workspaceFor } from "../../lib/conversations";
+import { workspaceFor, THREAD_MISSING_NOTICE_EN, THREAD_MISSING_NOTICE_ZH } from "../../lib/conversations";
 import { waitingConversations, waitingNoticeParts } from "../../lib/attention";
 import { canRevealInFnos, fnosHostAvailable } from "../../lib/fnos";
 import { isNewChat } from "../../lib/newChat";
@@ -540,6 +540,8 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
   const selected = ownSelection ?? settings?.selected;
   const selectedKey = selected && selected.provider && selected.model ? `${selected.provider}/${selected.model}` : "";
   const selectedOption = findOption(modelOptions, selected?.provider ?? "", selected?.model ?? "");
+  const nativeModelFallback =
+    !selectedOption && conversation?.native_provider && selected?.model ? selected.model : undefined;
   const selectedEffort = effortFor(selectedOption?.spec, selected?.effort);
 
   /** 提供商显示名（找不到就用 id）：确认框里要让人认得出是从哪家换到哪家。 */
@@ -649,21 +651,25 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
 
   const canSend = Boolean(activeId || currentWorkspace);
   const disabled = starting || !canSend;
+  const threadMissing = Boolean(conversation?.thread_missing);
   /**
-   * 发送被挡住的原因——**只有「目录未授权」这一种**。
+   * 发送被挡住的原因——**只有「目录未授权」与「Codex 侧 Thread 已不存在」两种**。
    *
    * 以前还包含「WS 没连上」，因为打开对话就会起进程、连接状态决定能不能写 stdin。
    * 现在打开对话不起进程（见 store 的 `openConversation`），`conns[id]` 缺席是
    * **常态**：进程要么还没起、要么起于发消息那一刻。那时发送必须**可点**——点下去
    * `sendPrompt` 会先 `startSession` 再发。按连接状态禁用等于「永远发不出第一条消息」。
    */
-  const sendBlocked = Boolean(activeId) && Boolean(blocked);
+  const sendBlocked = Boolean(activeId) && (Boolean(blocked) || threadMissing);
   /**
-   * 「为什么发不出去」的那句话。**只有真挡住发送时才说**：`sendBlocked` 只认目录未授权，
-   * 所以这里也只可能是那一句。进程没在跑不是理由（发送会自动把它拉起来），写成
-   * 提示会让用户以为要先做点什么。
+   * 「为什么发不出去」的那句话。**只有真挡住发送时才说**：进程没在跑不是理由
+   * （发送会自动把它拉起来），写成提示会让用户以为要先做点什么。
    */
-  const connHint = blocked ? blocked.text : undefined;
+  const connHint = blocked
+    ? blocked.text
+    : threadMissing
+      ? t(THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN)
+      : undefined;
   const placeholder = !currentWorkspace
     ? t("先添加一个工作区", "Add a workspace first")
     : starting
@@ -850,6 +856,13 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
           >
             {t("添加为工作区", "Add as workspace")}
           </button>
+        </div>
+      )}
+
+      {activeId && threadMissing && !blocked && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 chat-tertiary text-warn md:px-4 dark:border-amber-900/50 dark:bg-amber-950/25">
+          <IconAlert size={13} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{t(THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN)}</span>
         </div>
       )}
 
@@ -1124,6 +1137,7 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
             draftKey={draftKeyFor(activeId, currentWorkspace)}
             modelOptions={modelOptions}
             selectedKey={selectedKey}
+            fallbackModelLabel={nativeModelFallback}
             selectedEffort={selectedEffort}
             permissionMode={shownMode}
             // 聊天模式没有文件工具：`@路径` 发出去模型读不到（见 useMention 的 disabled）。

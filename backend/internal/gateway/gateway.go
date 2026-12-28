@@ -45,6 +45,7 @@ import (
 	"codexui/backend/internal/settings"
 	"codexui/backend/internal/skills"
 	"codexui/backend/internal/terminal"
+	"codexui/backend/internal/threadimport"
 	"codexui/backend/internal/translate"
 	"codexui/backend/internal/turnresume"
 	"codexui/backend/internal/usagestat"
@@ -219,6 +220,13 @@ type Server struct {
 	// 回调页凭 state 找回会话 id —— 授权常常在另一台设备上完成，发起方拿不到它。
 	mcpAuth mcpAuthTable
 
+	// externalImportMu/externalImportLast 节流外部 Codex Thread 的扫描（ADR 0008）：
+	// 列表请求首次触发，之后 30 秒内不重复；externalImporter 为 nil 表示没装配
+	// （单测 / 缺 CODEX_HOME）。
+	externalImportMu   sync.Mutex
+	externalImportLast time.Time
+	externalImporter   *threadimport.Importer
+
 	// runner 是自动化任务的调度循环（装配层创建后接进来）；为 nil 时
 	// 「立即执行」返回 503。
 	runner *schedule.Runner
@@ -352,6 +360,19 @@ func New(d Deps, logger *log.Logger) *Server {
 		}
 	}
 	s.routes()
+	// 外部 Codex Thread 导入（ADR 0008）：依赖已装配的 Codex 服务与对话存储。
+	// 单测/缺配置时为 nil，handleListConversations 里的触发是 no-op。
+	if d.Codex != nil && d.Conversations != nil && strings.TrimSpace(d.HistoryDir) != "" && strings.TrimSpace(d.Cfg.CodexHome) != "" {
+		s.externalImporter = threadimport.New(threadimport.Options{
+			Home:          d.Cfg.CodexHome,
+			HistoryDir:    d.HistoryDir,
+			Conversations: d.Conversations,
+			Client:        d.Codex,
+			AuthorizedCwd: func(cwd string) bool { return s.ensureCwdAuthorizedReal(cwd) == nil },
+			Settings:      d.Settings,
+			Log:           logger,
+		})
+	}
 	return s
 }
 

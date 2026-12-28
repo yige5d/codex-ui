@@ -161,6 +161,10 @@ func (s *Server) handleForkConversation(w http.ResponseWriter, r *http.Request) 
 	// 先落元数据再等转录：列表接口靠它让新对话立刻出现（转录可能还没写完）。
 	_ = s.d.Conversations.Touch(info.ID, rec.Cwd)
 	_ = s.d.Conversations.UpdateMetaMode(info.ID, info.Provider, info.Model, info.Effort, info.Mode)
+	if rec.NativeProvider {
+		// 分叉出来的对话沿用原对话的「Codex 原生配置」语义（模型展示值也带上）。
+		_ = s.d.Conversations.SetNativeModel(info.ID, rec.Model, rec.Effort)
+	}
 	// 权限档位也记到新对话上：不记的话它下次被拉起（空闲回收 / 重启）就退回全局
 	// 默认档位——分叉出来的一条「仅查看」对话会悄悄变成能写文件的。
 	if info.PermissionMode != "" {

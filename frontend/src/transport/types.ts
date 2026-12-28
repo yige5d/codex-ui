@@ -1105,6 +1105,16 @@ export interface ConversationInfo {
   provider?: string;
   model?: string;
   effort?: string;
+  /**
+   * 这条对话沿用 Codex 原生配置（导入的外部 Thread）：不套用 CodexUI 全局选中的
+   * 第三方提供商。为真时 provider 为空，model/effort 只作展示。
+   */
+  native_provider?: boolean;
+  /**
+   * 映射到的 Codex Thread 已不存在（可能被外部 CLI 删除）：本地历史仍可查看、续期、
+   * 删除，但禁止续聊（后端会拒绝 resume）；由后台扫描发现缺失时置位。
+   */
+  thread_missing?: boolean;
   /** 会话模式（standard / minimal / chat）；空表示老对话，按标准模式算。 */
   mode?: string;
   /**

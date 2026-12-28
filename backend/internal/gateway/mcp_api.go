@@ -309,7 +309,7 @@ func (s *Server) mcpSessionForAuth(w http.ResponseWriter, id string) (*session.S
 		return nil, false
 	}
 	rec, ok := s.d.Conversations.Get(id)
-	if !ok || rec.Cwd == "" || rec.Deleted || rec.Archived || rec.SupersededBy != "" {
+	if !ok || rec.Cwd == "" || rec.Deleted || rec.Archived || rec.SupersededBy != "" || rec.ThreadMissing {
 		// 已删除 / 归档 / 被 /clear 取代的对话不能再被回调顺手拉起来。
 		writeErr(w, "发起授权的那条对话已经不在了，请重新发起", http.StatusGone)
 		return nil, false

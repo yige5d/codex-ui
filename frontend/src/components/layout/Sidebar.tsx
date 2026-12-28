@@ -1054,6 +1054,14 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
           {c.archived && (
             <span className="shrink-0 rounded-full bg-black/[0.06] px-1 text-[9px] text-muted pointer-coarse:px-1.5 pointer-coarse:text-[10px]">{t("归档", "Archived")}</span>
           )}
+          {c.thread_missing && (
+            <span
+              className="shrink-0 rounded-full bg-amber-500/15 px-1 text-[9px] text-warn pointer-coarse:px-1.5 pointer-coarse:text-[10px]"
+              aria-label={t("Codex 侧已不存在，无法续聊", "Codex thread no longer exists")}
+            >
+              {t("已失效", "Gone")}
+            </span>
+          )}
           <span
             className={`ml-auto shrink-0 text-[10px] text-faint pointer-coarse:text-[11px] ${
               // 桌面端两套显示（对齐 DSH）：不悬停只露时间，悬停 / 聚焦 / 菜单打开时让位给操作按钮。
@@ -1309,8 +1317,8 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
     const ok = await askConfirm({
       title: t("删除对话", "Delete conversation"),
       message: t(
-        `「${titleOf(c)}」会结束运行中的进程，并从磁盘上删除这份转录（含子代理记录）。此操作不可撤销。`,
-        `"${titleOf(c)}" stops any running process and deletes its transcript from disk (including subagent logs). This cannot be undone.`,
+        `「${titleOf(c)}」会结束运行中的进程，从磁盘上删除这份转录（含子代理记录），并同步删除 Codex 侧对应的 Thread / 历史记录。此操作不可撤销。`,
+        `"${titleOf(c)}" stops any running process, deletes its transcript from disk (including subagent logs), and deletes the corresponding Codex thread/history. This cannot be undone.`,
       ),
       danger: true,
       confirmText: t("删除", "Delete"),
@@ -2154,7 +2162,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
                     // **归档的不给**：归档在网关里等价于杀进程（见坑库 conversations-sync），
                     // 而且归档后的对话点不进去（`openOne` 只弹一句「先取消归档」）——
                     // 给它起一个用户看不见、也发不了消息的进程只是白占常驻槽位。
-                    menuConv.archived
+                    menuConv.archived || menuConv.thread_missing
                     ? []
                     : [
                         {

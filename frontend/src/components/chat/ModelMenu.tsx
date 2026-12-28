@@ -21,6 +21,11 @@ interface Props {
   options: ModelOption[];
   /** `${provider}/${model}`；空表示尚未选择。 */
   selectedKey: string;
+  /**
+   * 没有匹配到 CodexUI 提供商时的模型展示名（导入的外部 Thread 沿用 Codex 原生配置时
+   * provider 为空、model 仍要显示出来，而不是显示「未添加模型」）。
+   */
+  fallbackModelLabel?: string;
   selectedEffort: string;
   disabled: boolean;
   onSelectModel: (provider: string, model: string) => void;
@@ -53,7 +58,7 @@ export function groupModelOptions(options: ModelOption[]): ProviderGroup[] {
   return [...groups.values()];
 }
 
-export function ModelMenu({ options, selectedKey, selectedEffort, disabled, onSelectModel, onSelectEffort, keepFocus = false, onRestoreFocus }: Props) {
+export function ModelMenu({ options, selectedKey, fallbackModelLabel, selectedEffort, disabled, onSelectModel, onSelectEffort, keepFocus = false, onRestoreFocus }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [pane, setPane] = useState<Pane>("root");
@@ -63,7 +68,9 @@ export function ModelMenu({ options, selectedKey, selectedEffort, disabled, onSe
   const searchRef = useRef<HTMLInputElement>(null);
 
   const selected = options.find((o) => `${o.provider}/${o.model}` === selectedKey);
-  const modelLabel = selected ? selected.spec.name || selected.model : t("未添加模型", "No models");
+  const modelLabel = selected
+    ? selected.spec.name || selected.model
+    : fallbackModelLabel || t("未添加模型", "No models");
   const efforts = effortChoices(selected?.spec);
   /** 「默认」是界面自己的词，其余档位沿用设置里声明的值。 */
   const effortLabel = (effort: string) => (effort ? effortName(effort) : t("默认", "Default"));

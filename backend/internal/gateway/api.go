@@ -204,6 +204,10 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, "该对话已删除", http.StatusConflict)
 				return
 			}
+			if rec.ThreadMissing {
+				writeErr(w, "Codex 侧 Thread 已不存在，无法继续这段对话（本地历史仍可查看）", http.StatusConflict)
+				return
+			}
 			if rec.Cwd != "" {
 				// 会话可能在之前的轮次里通过 EnterWorktree 切到了工作树目录（rec.Cwd 已随之更新）。
 				// 此时必须按 rec.Cwd 恢复——claude 按 cwd 找转录文件，且不能在别的目录下
@@ -228,7 +232,11 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 			// 记录里有模型就覆盖请求：切换模型时前端会先把新选择 PATCH 进记录，
 			// 所以这里读到的就是新的那份；没有记录的请求（bootstrap 的 resume）
 			// 也只会沿用记录，不会把全局默认顺手写上来。
-			if rec.Model != "" {
+			if rec.NativeProvider {
+				// 外部导入的 Thread 可能沿用 Codex 原生配置：不能让全局 Selected
+				// 的第三方提供商把它的 provider/model 顶掉。
+				ref = manager.ModelRef{Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Set: true, Native: true}
+			} else if rec.Model != "" {
 				ref = manager.ModelRef{Provider: rec.Provider, Model: rec.Model, Effort: rec.Effort, Set: true}
 			}
 		}

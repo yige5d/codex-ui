@@ -46,6 +46,15 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   本轮转录行上标 `codex_turn_id`，分叉到某条回复时据此带 `thread/fork` 的 `lastTurnId`
   只保留到那一轮（找不到映射时退回整条 fork）。
 - **转录**：shim 按 claude jsonl 格式追加记录，侧栏列表、刷新回放、分叉/删除、用量统计继续工作。
+- **外部 Thread 导入**：同一个 `CODEX_HOME` 下、外部 Codex CLI / 其他客户端创建且未被 CodexUI
+  映射的顶层交互式 Thread（至少有 1 条用户消息、`cwd` 在授权目录内）会在列表请求时被后台扫描
+  导入（30 秒节流，见 [ADR 0008](docs/adr/0008-import-external-codex-threads.md)）：一次性把历史
+  物化成 claude 格式转录（对话 id 沿用 Codex thread id）、写映射与 `conversations.json` 记录，
+  之后按普通对话对待。导入后不持续镜像外部的改名 / 归档 / 删除 / 新增轮次；本地改名 / 归档 /
+  删除仍尽力同步回 Codex。外部已归档的 Thread 导为已归档；模型 / 权限尽量继承原 Thread
+  （approval / sandbox 读 rollout 元数据 best-effort，读不到回落默认），原提供商在 CodexUI 无
+  对应项时沿用 Codex 原生配置。外部删除已导入 Thread 后扫描会标记 `thread_missing`：本地历史
+  仍可查看 / 续期 / 删除，但禁止续聊；`thread/resume` 失败也不再静默新建 Thread。
 - **MCP**：配置真源是 Codex 原生 TOML——用户级 `$CODEXUI_CODEX_HOME/config.toml` 与
   项目级 `<cwd>/.codex/config.toml` 里的 `[mcp_servers.<name>]`。用户级由 Codex 直接读取；
   项目级即使工作区未信任也由 shim 作为 thread 级覆盖注入（同名项目级优先，且不自动信任工作区）。
@@ -189,9 +198,12 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   回调链接粘贴回面板」流程（Codex 只监听本机 loopback），已添加的 http MCP 服务在
   「已添加 MCP」里也有授权 / 登出入口与取消（结束登录子进程），授权 → 连接 → 登出已用本地
   mock OAuth MCP 服务走通真实 CLI 流程；官方连接器同样走 `codex mcp login/logout` 子进程。
-- 侧栏列表仍来自 shim 写的 claude 格式转录：Codex 侧的重命名 / 归档已单向同步过去，
-  但外部 Codex CLI 创建的 Thread 不会自动导入侧栏；分叉已映射到 `thread/fork`，按回复分叉会
-  用 `codex_turn_id` 定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
+- 侧栏列表仍来自 shim 写的 claude 格式转录：外部 Codex CLI / 其他客户端在同一个 `CODEX_HOME`
+  创建的 Thread 会自动导入侧栏（一次性快照，见 ADR 0008）；导入后不持续镜像外部的改名 /
+  归档 / 删除 / 新增轮次，同一个 Thread 在 CLI 与 CodexUI 交替续聊时两边可能不一致。外部删除的
+  Thread 会被标记 `thread_missing`（本地历史仍可查看 / 续期 / 删除，但禁止续聊）；本地改名 /
+  归档 / 删除仍单向同步回 Codex；分叉已映射到 `thread/fork`，按回复分叉会用 `codex_turn_id`
+  定位 `lastTurnId` 截断到对应轮次，旧对话没有 turn 标记时退回整条 fork。
 - 官方账号支持模型页的设备码登录 / 额度和登出（仅在未选第三方提供商时生效）；没有网页 OAuth 回调式登录。
 - 部署页二进制管理接口为 `/api/codex/runtime/*`（保留 `/api/claude/*` 兼容别名）；部署更新走 WS 事件 `codex.runtime.update`（旧客户端同时收到兼容事件 `claude.update`）。
 - 飞牛 fpk：提供打包骨架、`packaging/fnos/build.sh` 与个人自用未签名流程（`make fpk-local V=...`）；正式证书签名安装尚未验证（没有 fnOS 开发者证书）。

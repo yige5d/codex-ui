@@ -49,4 +49,12 @@ _Avoid_: Codex daemon, agent server
 由 CodexUI 主进程托管、多个 Thread 与管理请求共用的唯一 App-server 进程，经本地 Unix WebSocket 连接；与每会话独立 App-server 相对。
 _Avoid_: 单进程模式、daemon 模式
 
+**外部 Thread**:
+同一个 `CODEX_HOME` 中由其他 Codex 客户端创建、尚未归 CodexUI 管理的顶层非临时 **Thread**。
+_Avoid_: 孤儿对话、外部会话、历史对话
+
+**导入**:
+把**外部 Thread** 变成 CodexUI 侧栏可见、可打开、可续聊的对话的一次性过程；导入后按普通对话对待，不持续镜像外部后续变化。
+_Avoid_: 同步、镜像、迁移
+
 中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值；Plugin 显示为「插件」，Marketplace 显示为「市场」。旧 Claude 插件市场已移除，不作为本术语表的 Plugin。

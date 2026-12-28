@@ -439,6 +439,12 @@ func (s *Server) restartAllSessions() []string {
 	}
 	warnings := make([]string, 0, 1)
 	for _, info := range infos {
+		if s.d.Conversations != nil {
+			if rec, ok := s.d.Conversations.Get(info.ID); ok && rec.ThreadMissing {
+				warnings = append(warnings, info.Cwd+": Codex 侧 Thread 已不存在，未重启")
+				continue
+			}
+		}
 		mode := s.conversationMode(info.ID, info.Mode)
 		// 权限档位比模式更要紧：沙箱配置是它推导出来的（见 conversationPermissionMode）。
 		permMode := s.conversationPermissionMode(info.ID, info.PermissionMode)

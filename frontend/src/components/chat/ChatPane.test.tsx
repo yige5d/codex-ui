@@ -761,6 +761,28 @@ describe("ChatPane 目录未授权", () => {
   });
 });
 
+describe("ChatPane Codex 侧 Thread 已不存在", () => {
+  function setupMissing() {
+    setup("c1", [conv({ messages: 2, thread_missing: true })], []);
+    act(() => {
+      // 前一组用例会留下 blocked，清掉以免盖住这边的横幅与输入框提示。
+      useAppStore.setState({ blocked: {} } as never);
+    });
+  }
+
+  it("给出黄色横幅说明，且不冒充目录未授权", () => {
+    setupMissing();
+    expect(screen.getByText(/Codex 侧 Thread 已不存在/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /添加为工作区/ })).toBeNull();
+  });
+
+  it("输入框被禁用发送并说明原因", () => {
+    setupMissing();
+    const input = screen.getByLabelText("消息输入框");
+    expect(input).toHaveAttribute("aria-placeholder", "Codex 侧 Thread 已不存在，无法继续这段对话（本地历史仍可查看）");
+  });
+});
+
 describe("ChatPane 模型提问的收起", () => {
   function ask(over: Record<string, unknown> = {}) {
     return {

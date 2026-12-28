@@ -498,6 +498,9 @@ func (s *Server) buildSchedule(req scheduleReq, prev *schedule.Task) (schedule.T
 				if rec.Archived {
 					return task, http.StatusBadRequest, errors.New("这条对话已归档，恢复后才能接收任务")
 				}
+				if rec.ThreadMissing {
+					return task, http.StatusBadRequest, errors.New("这条对话的 Codex Thread 已不存在，无法继续")
+				}
 				if rec.SupersededBy != "" {
 					return task, http.StatusBadRequest, fmt.Errorf("这条对话已被 /clear 取代，请改选新对话 %s", rec.SupersededBy)
 				}
@@ -633,6 +636,9 @@ func (s *Server) DeliverScheduledTask(ctx context.Context, t schedule.Task, fire
 				}
 				if rec.Archived {
 					return "", errors.New("关联对话已归档，恢复后才能接收任务")
+				}
+				if rec.ThreadMissing {
+					return "", errors.New("关联对话的 Codex Thread 已不存在，无法继续")
 				}
 				if rec.Cwd != "" && filepath.Clean(rec.Cwd) != cwd {
 					return "", errors.New("关联对话属于其它工作目录（" + rec.Cwd + "），请把任务的关联工作区改成它")

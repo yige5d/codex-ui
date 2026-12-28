@@ -182,6 +182,20 @@ describe("startSession：起进程时才发现目录未授权", () => {
     expect(connect).toHaveBeenCalledWith("c1");
     expect(calls.some((c) => c.path === "/api/session")).toBe(false);
   });
+
+  // 外部 Thread 被删（thread_missing）：本地历史还能看，但不能再起进程续聊。
+  it("thread_missing 直接报错，不发 POST /api/session", async () => {
+    useAppStore.setState({
+      conversations: [{ id: "c1", cwd: "/w", title: "旧对话", messages: 2, thread_missing: true }] as never,
+      error: null,
+    });
+
+    const ok = await useAppStore.getState().startSession("c1");
+
+    expect(ok).toBe(false);
+    expect(useAppStore.getState().error).toContain("Codex 侧 Thread 已不存在");
+    expect(calls.some((c) => c.path === "/api/session")).toBe(false);
+  });
 });
 
 // 被 `/clear` 取代的旧历史只存在于 `supersededConversations`（历史记录页那一份）。
