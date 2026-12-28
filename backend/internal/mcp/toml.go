@@ -1105,7 +1105,7 @@ func cloneTOMLValue(v any) any {
 }
 
 // CodexFields 返回这条服务写入 Codex `mcp_servers.<name>` 的字段 map
-//（字段名是 Codex 原生 TOML 名）。shim 用它构造 thread 级配置覆盖。
+// （字段名是 Codex 原生 TOML 名）。shim 用它构造 thread 级配置覆盖。
 func (s Server) CodexFields() map[string]any {
 	out := map[string]any{}
 	entry := applyServerToMap(nil, s)

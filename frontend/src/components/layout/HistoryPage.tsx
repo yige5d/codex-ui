@@ -15,7 +15,7 @@ import {
   type HistorySort,
 } from "../../lib/retention";
 import { useLocale, useT } from "../../lib/i18n";
-import { PageShell } from "./FeaturePage";
+import { FEATURE_PAGE_MAX_W, PageShell } from "./FeaturePage";
 import { Menu, type MenuItem } from "../common/Menu";
 import { Button } from "../common/Button";
 import { Select } from "../common/Select";
@@ -297,7 +297,8 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
         )
       }
     >
-      <div className="border-b border-line px-4 py-2.5 md:px-6">
+      <div className={`mx-auto flex min-h-0 w-full ${FEATURE_PAGE_MAX_W} flex-1 flex-col`}>
+      <div className="border-b border-line px-4 py-2.5 md:px-8">
         <div className="flex items-center gap-2 rounded-[10px] border border-line-strong px-2.5 py-1.5 focus-within:border-brand/60">
           <IconSearch size={14} className="text-muted" />
           {/* 不要 autoFocus：手机上打开历史记录会直接弹出键盘，把大半个列表顶走。 */}
@@ -365,7 +366,7 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
 
       {/* 底部没有 footer 了，安全区留白挪到这里：滚动区最后一行的下沿不能让
           iPhone 的 Home Indicator 压住。 */}
-      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-[calc(var(--codexui-safe-bottom)+8px)] md:px-4">
+      <div className="dsh-scroll min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-[calc(var(--codexui-safe-bottom)+8px)] md:px-8">
         {rows.length === 0 && <p className="px-3 py-8 text-center text-[12px] text-muted">{t("没有匹配的历史会话。", "No matching sessions.")}</p>}
         {rows.map((c) => {
           const checked = selecting && selected.has(c.id);
@@ -515,6 +516,7 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
             - LostConversations：claude 保留期清理留下的**记录**（转录已删、记录还在）。 */}
         <OrphanTranscripts />
         <LostConversations />
+      </div>
       </div>
 
       {/* 右键等同于点行内那两颗按钮：统一的 Menu 原语，不在组件里另写一套监听。 */}

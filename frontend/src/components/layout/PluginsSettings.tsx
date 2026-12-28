@@ -18,7 +18,7 @@ import type { CodexPlugin, CodexPluginJob } from "../../transport/types";
 import { Button } from "../common/Button";
 import { askConfirm } from "../common/SystemDialogs";
 import { IconAlert, IconCheck, IconRefresh } from "../common/Icons";
-import { PageShell } from "./FeaturePage";
+import { FEATURE_PAGE_MAX_W, PageShell } from "./FeaturePage";
 import { InstallDialog } from "./plugins/InstallDialog";
 import { InstalledTab } from "./plugins/InstalledTab";
 import { MarketTab } from "./plugins/MarketTab";
@@ -209,8 +209,8 @@ export function PluginsSettings({
         </Button>
       }
     >
-      <div className="dsh-scroll h-full overflow-y-auto px-4 pb-[calc(var(--codexui-safe-bottom)+24px)] pt-1 md:px-8">
-        <div className="mx-auto w-full max-w-3xl">
+      <div className="dsh-scroll h-full overflow-y-auto px-4 pb-[calc(var(--codexui-safe-bottom)+24px)] pt-1 md:pl-8 md:pr-8">
+        <div className={`mx-auto w-full ${FEATURE_PAGE_MAX_W}`}>
           {detail || detailLoading || detailError ? (
             <PluginDetailsView
               detail={detail}

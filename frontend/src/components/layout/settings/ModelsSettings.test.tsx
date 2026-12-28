@@ -730,7 +730,7 @@ describe("模型页凭证输入框的自动填充", () => {
     const scroller = document.querySelector(".dsh-scroll") as HTMLElement;
     const classes = scroller.className.split(/\s+/);
     expect(classes).toContain("pr-4");
-    expect(classes).toContain("md:pr-6");
+    expect(classes).toContain("md:pr-8");
   });
 
   describe("Codex 官方账号", () => {

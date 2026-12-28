@@ -138,7 +138,7 @@ type Manager struct {
 // userConfig 是 <CodexHome>/config.toml；migrationFile 是应用状态文件
 // （<DataDir>/mcp-migration.json）；legacyClaudeConfig 是旧
 // <ClaudeHome>/.claude.json；legacyDisabled 是旧 <DataDir>/mcp-disabled.json
-//（只读一次用于迁移）。
+// （只读一次用于迁移）。
 func New(userConfig, migrationFile, legacyClaudeConfig, legacyDisabled string) *Manager {
 	return &Manager{
 		userConfig:         userConfig,
@@ -929,7 +929,7 @@ func (m *Manager) importCandidates(scope, cwd string, candidates map[string]Serv
 }
 
 // readLegacyClaudeServers 读取旧 Claude JSON 的 mcpServers；缺失/损坏/软链都按空处理
-//（迁移是尽力而为，不能因为旧文件坏掉把 MCP 页面整个打不开）。
+// （迁移是尽力而为，不能因为旧文件坏掉把 MCP 页面整个打不开）。
 func readLegacyClaudeServers(path, base string) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	if path == "" {
