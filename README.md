@@ -88,7 +88,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
   与登出；仅在未选择第三方提供商、使用默认 Codex 配置时生效。`/usage` 在官方账号接口可用时
   还会并发查询当前对话费用估算与账号额度窗口，失败或第三方提供商下自动降级。
 - **语音朗读**：通用设置提供免费语音朗读开关，使用浏览器自带语音逐段朗读最终回答，不调用额外服务。
-- **插件市场**：通过 Codex app-server 的原生 `plugin/*` / `marketplace/*` 协议管理插件与市场来源（本地路径 / Git）；支持已安装列表、市场浏览、详情、搜索、安装/卸载、启用/禁用与市场添加/移除/刷新。插件在会话启动时加载，变更后需重开对话；写入操作采用单槽后台任务并需要确认。
+- **插件市场**：通过 Codex app-server 的原生 `plugin/*` / `marketplace/*` / `plugin/share/*` / `app/*` 协议管理插件与市场来源；支持已安装列表、用户级/当前工作区市场与 `shared-with-me` 浏览、详情、搜索、安装/卸载、启用/禁用、市场添加/移除/刷新、插件分享（创建/更新/可见范围与共享对象/删除）、共享插件检出，以及基于 `app/list` 与安全外链的应用授权引导。插件在会话启动时加载，变更后需重开对话；写入操作采用单槽后台任务并需要确认。远程分享、共享市场与应用状态查询依赖 ChatGPT 官方账号，未登录或旧版 Codex 时只降级对应入口。
 - **托管工作树**：Git 面板 / 新对话的托管工作树统一建在 `<主仓>/.codex/worktrees/`。
 - **实时输出与用量**：命令执行输出增量（`item/commandExecution/outputDelta`）、MCP 进度与
   文件补丁流（`item/fileChange/patchUpdated`）实时更新到工具卡片；Codex 每次请求的 tokenUsage
@@ -187,7 +187,7 @@ OpenAI Chat Completions/Responses 的 Anthropic 兼容配置字段，Codex 侧�
   套餐和 credits 信息；第三方提供商、未登录或官方接口失败时降级为现有会话 token 统计并说明原因，
   不会让命令报错。内联 PDF/文档附件会保存到 uploads 后以路径引用交给模型（图片走 `localImage` 已支持；
   音频与其它二进制一样作为普通文件附件走路径引用，Codex 没有原生音频输入块）。
-- 插件市场首版只管理用户级（`CODEX_HOME`）市场与插件，不含 `plugin/share` 分享、应用 OAuth 授权引导和项目级工作区市场；安装、启停、卸载或市场变更后需重开对话生效。
+- 插件市场支持当前工作区的只读市场发现，但 Codex 插件安装仍落用户级（`CODEX_HOME`），不写工作区市场文件；工作区/共享市场不提供移除或刷新。`plugin/share/*`、共享市场与 `app/list` 需要 ChatGPT 官方账号（API key 模式不可用），应用授权在 ChatGPT 应用页完成，本应用只提供外链引导与手动重新检查；安装、启停、卸载、分享/检出或市场变更后需重开对话生效。
 - 标准 MCP `form`、`openai/form` / `openaiForm` 与 `url` elicitation 已映射：可转换的
   `openai/form` 走结构化表单，超出能力时回落原始 JSON 表单卡片（`McpForm`）；
   `openai/userVerification` 明确自动拒绝并提示。MCP 配置读写 Codex 原生 `config.toml` /

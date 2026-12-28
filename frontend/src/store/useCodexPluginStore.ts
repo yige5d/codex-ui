@@ -11,14 +11,20 @@ import { apiFetch } from "../lib/runtime";
 import { errText } from "../lib/errors";
 import {
   EMPTY_CODEX_PLUGINS,
+  normalizeCodexPluginApps,
   normalizeCodexPluginDetail,
   normalizeCodexPlugins,
   normalizeCodexPluginSearch,
+  normalizeCodexPluginShares,
 } from "../lib/codexPlugins";
 import type {
+  CodexPluginAppStatus,
+  CodexPluginAppsPayload,
   CodexPluginDetail,
   CodexPluginJob,
   CodexPluginSearchItem,
+  CodexPluginShareItem,
+  CodexPluginShareTargetInput,
   CodexPluginsPayload,
 } from "../transport/types";
 
@@ -49,20 +55,49 @@ interface CodexPluginState {
   busy: boolean;
   error: string | null;
   job: CodexPluginJob | null;
+  cwd: string;
   search: SearchState;
   detail: CodexPluginDetail | null;
   detailTarget: PluginDetailRef | null;
   detailLoading: boolean;
   detailError: string | null;
+  shares: CodexPluginShareItem[];
+  sharesLoaded: boolean;
+  sharesLoading: boolean;
+  sharesAuthRequired: boolean;
+  sharesError: string | null;
+  appStatus: Record<string, CodexPluginAppStatus>;
+  appsLoading: boolean;
+  appsAuthRequired: boolean;
+  appsError: string | null;
 
+  setCwd: (cwd: string) => void;
   load: (refresh?: boolean) => Promise<void>;
   reload: () => Promise<void>;
+  loadShares: () => Promise<void>;
+  loadApps: (ids?: string[], refresh?: boolean) => Promise<CodexPluginAppsPayload | null>;
   install: (pluginName: string, marketplacePath?: string, remoteMarketplaceName?: string) => Promise<boolean>;
   uninstall: (pluginId: string) => Promise<boolean>;
   setEnabled: (pluginId: string, enabled: boolean) => Promise<boolean>;
   marketplaceAdd: (source: string, ref?: string, sparsePaths?: string[]) => Promise<boolean>;
   marketplaceRemove: (name: string) => Promise<boolean>;
   marketplaceUpgrade: (name?: string) => Promise<boolean>;
+  shareSave: (
+    pluginId: string,
+    opts?: {
+      cwd?: string;
+      remotePluginId?: string;
+      discoverability?: string;
+      shareTargets?: CodexPluginShareTargetInput[];
+    },
+  ) => Promise<boolean>;
+  updateShareTargets: (
+    remotePluginId: string,
+    discoverability: string,
+    shareTargets: CodexPluginShareTargetInput[],
+  ) => Promise<boolean>;
+  checkoutShare: (remotePluginId: string) => Promise<boolean>;
+  deleteShare: (remotePluginId: string) => Promise<boolean>;
   setSearchQuery: (query: string) => void;
   loadMoreSearch: () => Promise<void>;
   openDetail: (ref: PluginDetailRef) => Promise<void>;
@@ -108,6 +143,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
       clearPoll();
       set({ busy: false });
       await get().load(false);
+      if (get().sharesLoaded) await get().loadShares();
       const target = get().detailTarget;
       if (target) await get().openDetail(target);
     } catch (e) {
@@ -142,6 +178,8 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     try {
       const qs = new URLSearchParams({ q: term, limit: String(SEARCH_LIMIT) });
       if (cursor) qs.set("cursor", cursor);
+      const cwd = get().cwd;
+      if (cwd) qs.set("cwd", cwd);
       const page = normalizeCodexPluginSearch(await apiFetch(`/api/codex/plugins/search?${qs.toString()}`));
       if (seq !== searchSeq) return;
       const cur = get().search;
@@ -169,11 +207,48 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     busy: false,
     error: null,
     job: null,
+    cwd: "",
     search: EMPTY_SEARCH,
     detail: null,
     detailTarget: null,
     detailLoading: false,
     detailError: null,
+    shares: [],
+    sharesLoaded: false,
+    sharesLoading: false,
+    sharesAuthRequired: false,
+    sharesError: null,
+    appStatus: {},
+    appsLoading: false,
+    appsAuthRequired: false,
+    appsError: null,
+
+    setCwd: (cwd) => {
+      const next = cwd.trim();
+      if (get().cwd === next) return;
+      set({
+        cwd: next,
+        loaded: false,
+        data: EMPTY_CODEX_PLUGINS,
+        loading: false,
+        refreshing: false,
+        error: null,
+        search: EMPTY_SEARCH,
+        detail: null,
+        detailTarget: null,
+        detailLoading: false,
+        detailError: null,
+        shares: [],
+        sharesLoaded: false,
+        sharesLoading: false,
+        sharesAuthRequired: false,
+        sharesError: null,
+        appStatus: {},
+        appsLoading: false,
+        appsAuthRequired: false,
+        appsError: null,
+      });
+    },
 
     load: async (refresh = false) => {
       const first = !get().loaded;
@@ -183,9 +258,12 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         error: null,
       });
       try {
-        const data = normalizeCodexPlugins(
-          await apiFetch(`/api/codex/plugins${refresh ? "?refresh=1" : ""}`),
-        );
+        const qs = new URLSearchParams();
+        if (refresh) qs.set("refresh", "1");
+        const cwd = get().cwd;
+        if (cwd) qs.set("cwd", cwd);
+        const url = qs.toString() ? `/api/codex/plugins?${qs.toString()}` : "/api/codex/plugins";
+        const data = normalizeCodexPlugins(await apiFetch(url));
         set({
           data,
           loaded: true,
@@ -209,6 +287,48 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
 
     reload: async () => {
       await get().load(true);
+      if (get().sharesLoaded) await get().loadShares();
+    },
+
+    loadShares: async () => {
+      set({ sharesLoading: true, sharesError: null });
+      try {
+        const payload = normalizeCodexPluginShares(await apiFetch("/api/codex/plugins/shares"));
+        set({
+          shares: payload.items || [],
+          sharesLoaded: true,
+          sharesLoading: false,
+          sharesAuthRequired: Boolean(payload.auth_required),
+          sharesError: null,
+        });
+      } catch (e) {
+        set({ sharesLoading: false, sharesLoaded: true, sharesError: errText(e) });
+      }
+    },
+
+    loadApps: async (ids, refresh = false) => {
+      const qs = new URLSearchParams();
+      if (ids && ids.length > 0) qs.set("ids", ids.join(","));
+      if (refresh) qs.set("refresh", "1");
+      set({ appsLoading: true, appsError: null });
+      try {
+        const url = qs.toString() ? `/api/codex/plugins/apps?${qs.toString()}` : "/api/codex/plugins/apps";
+        const payload = normalizeCodexPluginApps(await apiFetch(url));
+        set((state) => {
+          const next = { ...state.appStatus };
+          for (const app of payload.apps || []) next[app.id] = app;
+          return {
+            appStatus: next,
+            appsLoading: false,
+            appsAuthRequired: Boolean(payload.auth_required),
+            appsError: null,
+          };
+        });
+        return payload;
+      } catch (e) {
+        set({ appsLoading: false, appsError: errText(e) });
+        return null;
+      }
     },
 
     install: async (pluginName, marketplacePath, remoteMarketplaceName) =>
@@ -238,6 +358,28 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     marketplaceUpgrade: async (name) =>
       startJob("/api/codex/plugins/marketplace", { action: "upgrade", name: name ?? "" }),
 
+    shareSave: async (pluginId, opts) =>
+      startJob("/api/codex/plugins/share/save", {
+        plugin_id: pluginId,
+        cwd: opts?.cwd ?? get().cwd,
+        remote_plugin_id: opts?.remotePluginId ?? "",
+        discoverability: opts?.discoverability ?? "",
+        share_targets: opts?.shareTargets ?? [],
+      }),
+
+    updateShareTargets: async (remotePluginId, discoverability, shareTargets) =>
+      startJob("/api/codex/plugins/share/targets", {
+        remote_plugin_id: remotePluginId,
+        discoverability,
+        share_targets: shareTargets,
+      }),
+
+    checkoutShare: async (remotePluginId) =>
+      startJob("/api/codex/plugins/share/checkout", { remote_plugin_id: remotePluginId }),
+
+    deleteShare: async (remotePluginId) =>
+      startJob("/api/codex/plugins/share/delete", { remote_plugin_id: remotePluginId }),
+
     setSearchQuery: (query) => {
       set({ search: { ...get().search, query, error: null } });
       if (searchTimer) {
@@ -266,7 +408,14 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
 
     openDetail: async (ref) => {
       const seq = ++detailSeq;
-      set({ detailTarget: ref, detail: null, detailLoading: true, detailError: null });
+      set({
+        detailTarget: ref,
+        detail: null,
+        detailLoading: true,
+        detailError: null,
+        appsAuthRequired: false,
+        appsError: null,
+      });
       try {
         const qs = new URLSearchParams({ plugin: ref.pluginName });
         if (ref.marketplacePath) qs.set("marketplace_path", ref.marketplacePath);
@@ -279,6 +428,8 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
           return;
         }
         set({ detail, detailLoading: false });
+        const appIds = detail.apps.map((a) => a.id).filter(Boolean);
+        if (appIds.length > 0) void get().loadApps(appIds, false);
       } catch (e) {
         if (seq !== detailSeq) return;
         set({ detailLoading: false, detailError: errText(e) });
@@ -311,11 +462,21 @@ export function resetCodexPluginStoreForTest(): void {
     busy: false,
     error: null,
     job: null,
+    cwd: "",
     search: EMPTY_SEARCH,
     detail: null,
     detailTarget: null,
     detailLoading: false,
     detailError: null,
+    shares: [],
+    sharesLoaded: false,
+    sharesLoading: false,
+    sharesAuthRequired: false,
+    sharesError: null,
+    appStatus: {},
+    appsLoading: false,
+    appsAuthRequired: false,
+    appsError: null,
   });
 }
 

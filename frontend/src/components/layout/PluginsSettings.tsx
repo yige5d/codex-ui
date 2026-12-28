@@ -1,20 +1,34 @@
-// 「插件」整页视图：Codex 原生插件管理（marketplace / 已安装 / 详情）。
+// 「插件」整页视图：Codex 原生插件管理（已安装 / 市场 / 分享 / 详情）。
 //
 // 三条面向用户的约束：
-//   1. 插件能带 hooks、MCP 进程与技能，安装/启停/卸载与市场变更都要先确认；
+//   1. 插件能带 hooks、MCP 进程与技能，安装/启停/卸载、市场变更、分享/检出与
+//      权限修改都要先确认；
 //   2. 插件在会话启动时加载：变更后提示「重开对话后生效」，不自动重启会话；
 //   3. 写操作走后端单槽后台任务，这里轮询 job 状态再刷新列表。
 //
-// 不照搬旧 Claude 版的 user/project/local 作用域：Codex 插件装在 CODEX_HOME，
-// 没有项目级安装作用域；市场也只列用户级来源。视觉与组件结构与上游插件页对齐
+// Codex 插件装在 CODEX_HOME，没有项目级安装作用域；当前工作区的仓库市场与共享目录
+// 只读展示并可安装/检出。分享、共享目录与 app/list 依赖 ChatGPT 官方账号，未登录时
+// 只降级这部分入口，本地与工作区市场不受影响。视觉与组件结构与上游插件页对齐
 // （共享 PluginRow、收起的市场来源面板、专用安装确认弹窗、上游骨架的详情页），
-// 但保留 Codex 的真实能力：市场行可点开详情、可选 Git ref、组件计数格。
+// 但保留 Codex 的真实能力：市场行可点开详情、可选 Git ref、组件计数格、应用授权引导。
 
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { pluginDisplayName, pluginMarketplaceName } from "../../lib/codexPlugins";
+import {
+  pluginAppInstallURL,
+  pluginDisplayName,
+  pluginMarketplaceName,
+  pluginShareRemoteID,
+  safeExternalUrl,
+} from "../../lib/codexPlugins";
 import { useCodexPluginStore } from "../../store/useCodexPluginStore";
-import type { CodexPlugin, CodexPluginJob } from "../../transport/types";
+import type {
+  CodexPlugin,
+  CodexPluginAppStatus,
+  CodexPluginJob,
+  CodexPluginShareItem,
+  CodexPluginShareTargetInput,
+} from "../../transport/types";
 import { Button } from "../common/Button";
 import { askConfirm } from "../common/SystemDialogs";
 import { IconAlert, IconCheck, IconRefresh } from "../common/Icons";
@@ -23,8 +37,10 @@ import { InstallDialog } from "./plugins/InstallDialog";
 import { InstalledTab } from "./plugins/InstalledTab";
 import { MarketTab } from "./plugins/MarketTab";
 import { PluginDetailsView } from "./plugins/PluginDetailsView";
+import { ShareDialog, ShareTargetsDialog } from "./plugins/ShareDialog";
+import { SharesTab } from "./plugins/SharesTab";
 
-type Tab = "installed" | "market";
+type Tab = "installed" | "market" | "shares";
 
 function jobLabels(kind: string, t: (zh: string, en: string) => string): { running: string; done: string } {
   const map: Record<string, [{ running: string; done: string }, { running: string; done: string }]> = {
@@ -35,6 +51,11 @@ function jobLabels(kind: string, t: (zh: string, en: string) => string): { runni
     "marketplace-add": [{ running: "正在添加市场", done: "市场已添加" }, { running: "Adding marketplace", done: "Marketplace added" }],
     "marketplace-remove": [{ running: "正在移除市场", done: "市场已移除" }, { running: "Removing marketplace", done: "Marketplace removed" }],
     "marketplace-upgrade": [{ running: "正在刷新市场", done: "市场已刷新" }, { running: "Refreshing marketplace", done: "Marketplace refreshed" }],
+    "share-save": [{ running: "正在创建分享", done: "插件已分享" }, { running: "Creating share", done: "Plugin shared" }],
+    "share-update": [{ running: "正在更新分享", done: "分享已更新" }, { running: "Updating share", done: "Share updated" }],
+    "share-targets": [{ running: "正在更新分享权限", done: "分享权限已更新" }, { running: "Updating share access", done: "Share access updated" }],
+    "share-checkout": [{ running: "正在检出共享插件", done: "共享插件已检出" }, { running: "Checking out shared plugin", done: "Shared plugin checked out" }],
+    "share-delete": [{ running: "正在删除分享", done: "分享已删除" }, { running: "Deleting share", done: "Share deleted" }],
   };
   const hit = map[kind];
   return hit ? { running: t(hit[0].running, hit[1].running), done: t(hit[0].done, hit[1].done) } : { running: kind, done: kind };
@@ -50,10 +71,11 @@ function detailRefOf(p: CodexPlugin) {
 }
 
 export function PluginsSettings({
+  cwd,
   onClose,
   onOpenSidebar,
 }: {
-  /** 当前工作区（保留 props 形状与其它功能区页一致；插件本身是用户级）。 */
+  /** 当前工作区：用于发现仓库内的 .agents/plugins 市场；安装仍落用户级。 */
   cwd?: string;
   onClose?: () => void;
   onOpenSidebar?: () => void;
@@ -83,18 +105,46 @@ export function PluginsSettings({
   const openDetail = useCodexPluginStore((s) => s.openDetail);
   const closeDetail = useCodexPluginStore((s) => s.closeDetail);
   const setError = useCodexPluginStore((s) => s.setError);
+  const setCwd = useCodexPluginStore((s) => s.setCwd);
+  const shares = useCodexPluginStore((s) => s.shares);
+  const sharesLoaded = useCodexPluginStore((s) => s.sharesLoaded);
+  const sharesLoading = useCodexPluginStore((s) => s.sharesLoading);
+  const sharesAuthRequired = useCodexPluginStore((s) => s.sharesAuthRequired);
+  const sharesError = useCodexPluginStore((s) => s.sharesError);
+  const appStatus = useCodexPluginStore((s) => s.appStatus);
+  const appsAuthRequired = useCodexPluginStore((s) => s.appsAuthRequired);
+  const appsLoading = useCodexPluginStore((s) => s.appsLoading);
+  const appsError = useCodexPluginStore((s) => s.appsError);
+  const loadShares = useCodexPluginStore((s) => s.loadShares);
+  const loadApps = useCodexPluginStore((s) => s.loadApps);
+  const shareSave = useCodexPluginStore((s) => s.shareSave);
+  const updateShareTargets = useCodexPluginStore((s) => s.updateShareTargets);
+  const checkoutShare = useCodexPluginStore((s) => s.checkoutShare);
+  const deleteShare = useCodexPluginStore((s) => s.deleteShare);
 
   const [tab, setTab] = useState<Tab>("installed");
   const [installTarget, setInstallTarget] = useState<CodexPlugin | null>(null);
+  const [shareDialogTarget, setShareDialogTarget] = useState<CodexPlugin | null>(null);
+  const [accessTarget, setAccessTarget] = useState<CodexPluginShareItem | null>(null);
 
   useEffect(() => {
+    setCwd(cwd ?? "");
     void load(false);
-  }, [load]);
+  }, [cwd, setCwd, load]);
+
+  useEffect(() => {
+    if (tab === "shares") void loadShares();
+  }, [tab, cwd, loadShares]);
 
   const running = job?.phase === "running";
   const actionDisabled = busy || running;
   const installed = data.installed;
   const installedByID = useMemo(() => new Map(installed.map((p) => [p.id, p])), [installed]);
+  const detailMarketplaceOrigin = useMemo(() => {
+    if (!detail) return "user";
+    const name = detail.plugin.marketplace_name || detail.marketplace_name || pluginMarketplaceName(detail.plugin);
+    return data.marketplaces.find((m) => m.name === name)?.origin || "user";
+  }, [detail, data.marketplaces]);
 
   const askInstall = (p: CodexPlugin) => {
     setInstallTarget(p);
@@ -179,6 +229,68 @@ export function PluginsSettings({
     return await marketplaceAdd(src, rawRef.trim());
   };
 
+  const submitShare = (payload: {
+    remotePluginId?: string;
+    discoverability: string;
+    shareTargets: CodexPluginShareTargetInput[];
+  }) => {
+    if (!shareDialogTarget) return;
+    const remoteID = payload.remotePluginId || pluginShareRemoteID(shareDialogTarget);
+    void shareSave(shareDialogTarget.id, {
+      cwd: cwd ?? "",
+      remotePluginId: remoteID,
+      discoverability: payload.discoverability,
+      shareTargets: payload.shareTargets,
+    });
+    setShareDialogTarget(null);
+  };
+
+  const confirmUpdateShare = async (item: CodexPluginShareItem) => {
+    const remoteID = pluginShareRemoteID(item.plugin);
+    if (!remoteID) return;
+    const name = pluginDisplayName(item.plugin);
+    const ok = await askConfirm({
+      title: t(`更新分享「${name}」？`, `Update share "${name}"?`),
+      message: t(
+        "会重新上传当前本地插件内容并覆盖已有分享；可见范围与共享对象不变。重开对话前不影响本地已加载的插件。",
+        "This re-uploads the current local plugin contents to the existing share; visibility and targets stay the same.",
+      ),
+      confirmText: t("更新分享", "Update share"),
+    });
+    if (ok) await shareSave(item.plugin.id, { cwd: cwd ?? "", remotePluginId: remoteID });
+  };
+
+  const confirmDeleteShare = async (item: CodexPluginShareItem) => {
+    const remoteID = pluginShareRemoteID(item.plugin);
+    if (!remoteID) return;
+    const name = pluginDisplayName(item.plugin);
+    const ok = await askConfirm({
+      title: t(`删除分享「${name}」？`, `Delete share "${name}"?`),
+      message: t(
+        "会删除 ChatGPT 工作区上的分享，已有分享链接将失效；本地插件不受影响。此操作不可恢复。",
+        "This deletes the share in your ChatGPT workspace and invalidates existing share links. The local plugin is not removed. This cannot be undone.",
+      ),
+      danger: true,
+      confirmText: t("删除分享", "Delete share"),
+    });
+    if (ok) await deleteShare(remoteID);
+  };
+
+  const confirmCheckout = async (p: CodexPlugin) => {
+    const remoteID = pluginShareRemoteID(p);
+    if (!remoteID) return;
+    const name = pluginDisplayName(p);
+    const ok = await askConfirm({
+      title: t(`检出共享插件「${name}」？`, `Check out shared plugin "${name}"?`),
+      message: t(
+        "会把共享插件内容检出到本地个人市场，不自动安装；检出后可再按普通插件安装或查看。",
+        "This checks the shared plugin out into your local personal marketplace without installing it; install it as a normal plugin afterwards.",
+      ),
+      confirmText: t("检出", "Check out"),
+    });
+    if (ok) await checkoutShare(remoteID);
+  };
+
   const browsePlugins = useMemo(() => {
     const out: CodexPlugin[] = [];
     for (const m of data.marketplaces) {
@@ -217,6 +329,12 @@ export function PluginsSettings({
               loading={detailLoading}
               error={detailError}
               installed={detail ? installedByID.get(detail.plugin.id) : undefined}
+              marketplaceOrigin={detailMarketplaceOrigin}
+              appStatus={appStatus}
+              appsAuthRequired={appsAuthRequired}
+              appsLoading={appsLoading}
+              appsError={appsError}
+              shareAuthRequired={Boolean(data.auth_required || sharesAuthRequired)}
               busy={actionDisabled}
               onBack={() => closeDetail()}
               onRetry={() => {
@@ -224,6 +342,9 @@ export function PluginsSettings({
               }}
               onInstall={askInstall}
               onUninstall={confirmUninstall}
+              onShare={(p) => setShareDialogTarget(p)}
+              onCheckout={(p) => void confirmCheckout(p)}
+              onCheckApps={(ids, refresh) => void loadApps(ids, refresh)}
             />
           ) : (
             <>
@@ -232,6 +353,7 @@ export function PluginsSettings({
                   [
                     ["installed", t("已安装", "Installed")],
                     ["market", t("插件市场", "Marketplace")],
+                    ["shares", t("分享", "Shares")],
                   ] as const
                 ).map(([key, label]) => {
                   const active = tab === key;
@@ -249,6 +371,9 @@ export function PluginsSettings({
                       {label}
                       {key === "installed" && installed.length > 0 && (
                         <span className="ml-1.5 text-[11px] font-normal text-faint">{installed.length}</span>
+                      )}
+                      {key === "shares" && sharesLoaded && shares.length > 0 && (
+                        <span className="ml-1.5 text-[11px] font-normal text-faint">{shares.length}</span>
                       )}
                     </button>
                   );
@@ -287,7 +412,29 @@ export function PluginsSettings({
                   </div>
                 )}
 
-                {job && <JobBanner job={job} t={t} />}
+                {(data.auth_required || sharesAuthRequired) && tab !== "shares" && (
+                  <div className="mb-3 flex items-start gap-1.5 rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-2 text-[11.5px] leading-relaxed text-warn">
+                    <IconAlert size={13} className="mt-0.5 shrink-0" />
+                    <span>
+                      {t(
+                        "请到「设置 → 模型」登录 ChatGPT 官方账号后使用插件分享与共享目录；本地与工作区市场不受影响。",
+                        "Sign in with a ChatGPT account in Settings → Models to use plugin sharing and shared catalogs; local and workspace marketplaces still work.",
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                {job && (
+                  <JobBanner
+                    job={job}
+                    t={t}
+                    appStatus={appStatus}
+                    appsAuthRequired={appsAuthRequired}
+                    appsError={appsError}
+                    appsLoading={appsLoading}
+                    onRefreshApps={(ids) => void loadApps(ids, true)}
+                  />
+                )}
 
                 {tab === "installed" ? (
                   <InstalledTab
@@ -297,7 +444,7 @@ export function PluginsSettings({
                     onOpen={openPluginDetail}
                     onToggle={(p) => void confirmToggle(p)}
                   />
-                ) : (
+                ) : tab === "market" ? (
                   <MarketTab
                     marketplaces={data.marketplaces}
                     browsePlugins={browsePlugins}
@@ -308,9 +455,24 @@ export function PluginsSettings({
                     onLoadMore={() => void loadMoreSearch()}
                     onOpen={openPluginDetail}
                     onInstall={askInstall}
+                    onCheckout={(p) => void confirmCheckout(p)}
                     onUpgrade={(name) => void confirmUpgradeMarketplace(name)}
                     onRemove={(name, path) => void confirmRemoveMarketplace(name, path)}
                     onAddMarketplace={addMarketplace}
+                  />
+                ) : (
+                  <SharesTab
+                    shares={shares}
+                    loaded={sharesLoaded}
+                    loading={sharesLoading}
+                    authRequired={sharesAuthRequired}
+                    error={sharesError}
+                    disabled={actionDisabled}
+                    onRetry={() => void loadShares()}
+                    onOpen={(item) => openPluginDetail(item.plugin)}
+                    onUpdate={(item) => void confirmUpdateShare(item)}
+                    onEditAccess={(item) => setAccessTarget(item)}
+                    onDelete={(item) => void confirmDeleteShare(item)}
                   />
                 )}
 
@@ -335,12 +497,54 @@ export function PluginsSettings({
           onConfirm={confirmInstall}
         />
       )}
+
+      {shareDialogTarget && (
+        <ShareDialog
+          key={`share:${shareDialogTarget.id}`}
+          target={shareDialogTarget}
+          busy={actionDisabled}
+          onClose={() => setShareDialogTarget(null)}
+          onSubmit={submitShare}
+        />
+      )}
+
+      {accessTarget && (
+        <ShareTargetsDialog
+          key={`access:${accessTarget.plugin.id}`}
+          item={accessTarget}
+          busy={actionDisabled}
+          onClose={() => setAccessTarget(null)}
+          onSubmit={(discoverability, targets) => {
+            const remoteID = pluginShareRemoteID(accessTarget.plugin);
+            setAccessTarget(null);
+            if (remoteID) void updateShareTargets(remoteID, discoverability, targets);
+          }}
+        />
+      )}
     </PageShell>
   );
 }
 
-function JobBanner({ job, t }: { job: CodexPluginJob; t: (zh: string, en: string) => string }) {
+function JobBanner({
+  job,
+  t,
+  appStatus,
+  appsAuthRequired,
+  appsError,
+  appsLoading,
+  onRefreshApps,
+}: {
+  job: CodexPluginJob;
+  t: (zh: string, en: string) => string;
+  appStatus: Record<string, CodexPluginAppStatus>;
+  appsAuthRequired: boolean;
+  appsError: string | null;
+  appsLoading: boolean;
+  onRefreshApps: (ids: string[]) => void;
+}) {
   const labels = jobLabels(job.kind, t);
+  const shareURL = safeExternalUrl(job.share_url);
+  const appIds = (job.apps_needing_auth || []).map((a) => a.id).filter(Boolean);
   const tone =
     job.phase === "error"
       ? "border-danger/40 bg-danger/5 text-danger"
@@ -365,17 +569,72 @@ function JobBanner({ job, t }: { job: CodexPluginJob; t: (zh: string, en: string
                 ? `${labels.running}${t("失败", " failed")}${job.target ? ` · ${job.target}` : ""}：${job.error || t("未知错误", "Unknown error")}`
                 : `${job.message || labels.done}${job.target && !job.message ? ` · ${job.target}` : ""}`}
           </p>
+          {shareURL && job.phase === "done" && (
+            <p className="mt-1 break-all">
+              {t("分享链接：", "Share link: ")}
+              <a href={shareURL} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+                {shareURL}
+              </a>
+            </p>
+          )}
           {job.warning && <p className="mt-1 text-warn">{job.warning}</p>}
           {job.phase === "done" && job.apps_needing_auth && job.apps_needing_auth.length > 0 && (
             <div className="mt-1.5 rounded-md border border-warn/40 bg-warn/10 px-2 py-1.5 text-warn">
-              <p>{t("以下应用仍需在 Codex 中完成授权：", "These apps still need authorization in Codex:")}</p>
-              <ul className="mt-0.5 list-inside list-disc">
-                {job.apps_needing_auth.map((app) => (
-                  <li key={app.id} className="break-words">
-                    {app.name || app.id}
-                  </li>
-                ))}
+              <p>{t("以下应用仍需在 ChatGPT 应用页完成授权：", "These apps still need authorization on their ChatGPT app pages:")}</p>
+              <ul className="mt-0.5 space-y-0.5">
+                {job.apps_needing_auth.map((app) => {
+                  const status = appStatus[app.id];
+                  const authURL = pluginAppInstallURL(app);
+                  return (
+                    <li key={app.id} className="break-words">
+                      <span className="text-ink">{app.name || app.id}</span>
+                      {status && (
+                        <span className="ml-1.5">
+                          {status.accessible ? t("（已可用）", " (available)") : t("（仍需授权）", " (needs auth)")}
+                        </span>
+                      )}
+                      {authURL && (
+                        <>
+                          {" "}
+                          <a
+                            href={authURL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-brand underline"
+                          >
+                            {t("打开授权页", "Open authorization page")}
+                          </a>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
+              {appIds.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={appsLoading}
+                    onClick={() => onRefreshApps(appIds)}
+                    icon={<IconRefresh size={11} />}
+                  >
+                    {appsLoading ? t("检查中…", "Checking…") : t("重新检查授权状态", "Check authorization")}
+                  </Button>
+                  <span className="text-[10px] text-faint">
+                    {t("在应用页连接/授权后，再点重新检查。", "Connect or authorize on the app page, then check again.")}
+                  </span>
+                </div>
+              )}
+              {appsAuthRequired && (
+                <p className="mt-1 text-[10.5px] text-warn">
+                  {t(
+                    "检查应用授权状态需要 ChatGPT 官方账号：请到「设置 → 模型」登录后再试。",
+                    "Checking app authorization requires a ChatGPT account. Sign in via Settings → Models and try again.",
+                  )}
+                </p>
+              )}
+              {appsError && <p className="mt-1 break-words text-[10.5px] text-danger">{appsError}</p>}
             </div>
           )}
         </div>

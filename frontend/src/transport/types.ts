@@ -2078,6 +2078,29 @@ export interface CodexPluginInterface {
   brand_color?: string;
 }
 
+export interface CodexPluginSharePrincipal {
+  principal_type: "user" | "group" | "workspace" | string;
+  principal_id: string;
+  name?: string;
+  role: "reader" | "editor" | "owner" | string;
+}
+
+export interface CodexPluginShareTargetInput {
+  principal_type: "user" | "group";
+  principal_id: string;
+  role: "reader" | "editor";
+}
+
+export interface CodexPluginShareContext {
+  remote_plugin_id: string;
+  remote_version?: string;
+  share_url?: string;
+  discoverability?: "PRIVATE" | "UNLISTED" | "LISTED" | string;
+  share_principals?: CodexPluginSharePrincipal[];
+  creator_name?: string;
+  can_publish_to_workspace?: boolean;
+}
+
 export interface CodexPlugin {
   id: string;
   name: string;
@@ -2098,12 +2121,17 @@ export interface CodexPlugin {
   keywords: string[];
   marketplace_name?: string;
   marketplace_path?: string;
+  remote_plugin_id?: string;
+  installed_path?: string;
+  share_context?: CodexPluginShareContext;
 }
 
 export interface CodexPluginMarketplace {
   name: string;
   path?: string;
   display_name?: string;
+  /** user（用户级配置） / workspace（工作区仓库） / shared（共享给我） */
+  origin?: string;
   plugins: CodexPlugin[];
 }
 
@@ -2131,6 +2159,9 @@ export interface CodexPluginJob {
   auth_policy?: string;
   apps_needing_auth?: CodexPluginApp[];
   marketplace_name?: string;
+  share_url?: string;
+  remote_plugin_id?: string;
+  can_publish_to_workspace?: boolean;
   started_at: string;
   finished_at?: string;
 }
@@ -2140,7 +2171,34 @@ export interface CodexPluginsPayload {
   installed: CodexPlugin[];
   marketplace_load_errors: CodexPluginLoadError[];
   featured_plugin_ids: string[];
+  auth_required?: boolean;
   job: CodexPluginJob | null;
+}
+
+export interface CodexPluginShareItem {
+  plugin: CodexPlugin;
+  local_plugin_path?: string;
+}
+
+export interface CodexPluginSharesPayload {
+  items: CodexPluginShareItem[];
+  auth_required?: boolean;
+}
+
+export interface CodexPluginAppStatus {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  install_url?: string;
+  accessible: boolean;
+  enabled: boolean;
+  plugin_display_names?: string[];
+}
+
+export interface CodexPluginAppsPayload {
+  apps: CodexPluginAppStatus[];
+  auth_required?: boolean;
 }
 
 export interface CodexPluginSearchItem {

@@ -8,8 +8,8 @@ import (
 
 // 插件接口的展示形状（snake_case）与 Codex wire 的 camelCase 解析。
 //
-// 只透出界面需要的字段：插件图标/截图不转发（远程资源不外链），
-// 账号标识与分享上下文也不带出去。
+// 只透出界面需要的字段：插件图标/截图不转发（远程资源不外链），账号标识
+// （creatorAccountUserId）也不带出去；分享上下文只保留展示、更新与删除所需的字段。
 
 type codexPluginSourceView struct {
 	Type     string `json:"type"`
@@ -36,32 +36,53 @@ type codexPluginInterfaceView struct {
 	BrandColor        string   `json:"brand_color,omitempty"`
 }
 
+type codexPluginSharePrincipalView struct {
+	PrincipalType string `json:"principal_type"`
+	PrincipalID   string `json:"principal_id"`
+	Name          string `json:"name,omitempty"`
+	Role          string `json:"role"`
+}
+
+type codexPluginShareContextView struct {
+	RemotePluginID        string                          `json:"remote_plugin_id"`
+	RemoteVersion         string                          `json:"remote_version,omitempty"`
+	ShareURL              string                          `json:"share_url,omitempty"`
+	Discoverability       string                          `json:"discoverability,omitempty"`
+	SharePrincipals       []codexPluginSharePrincipalView `json:"share_principals,omitempty"`
+	CreatorName           string                          `json:"creator_name,omitempty"`
+	CanPublishToWorkspace *bool                           `json:"can_publish_to_workspace,omitempty"`
+}
+
 type codexPluginView struct {
-	ID                               string                    `json:"id"`
-	Name                             string                    `json:"name"`
-	Version                          string                    `json:"version,omitempty"`
-	LocalVersion                     string                    `json:"local_version,omitempty"`
-	Installed                        bool                      `json:"installed"`
-	Enabled                          bool                      `json:"enabled"`
-	InstalledAt                      *int64                    `json:"installed_at,omitempty"`
-	InstallPolicy                    string                    `json:"install_policy"`
-	InstallPolicySource              string                    `json:"install_policy_source,omitempty"`
-	MustShowInstallationInterstitial *bool                     `json:"must_show_installation_interstitial,omitempty"`
-	AuthPolicy                       string                    `json:"auth_policy"`
-	Availability                     string                    `json:"availability"`
-	DisabledReason                   string                    `json:"disabled_reason,omitempty"`
-	EligiblePlanTypes                []string                  `json:"eligible_plan_types,omitempty"`
-	Source                           codexPluginSourceView     `json:"source"`
-	Interface                        *codexPluginInterfaceView `json:"interface,omitempty"`
-	Keywords                         []string                  `json:"keywords"`
-	MarketplaceName                  string                    `json:"marketplace_name,omitempty"`
-	MarketplacePath                  string                    `json:"marketplace_path,omitempty"`
+	ID                               string                       `json:"id"`
+	Name                             string                       `json:"name"`
+	Version                          string                       `json:"version,omitempty"`
+	LocalVersion                     string                       `json:"local_version,omitempty"`
+	Installed                        bool                         `json:"installed"`
+	Enabled                          bool                         `json:"enabled"`
+	InstalledAt                      *int64                       `json:"installed_at,omitempty"`
+	InstallPolicy                    string                       `json:"install_policy"`
+	InstallPolicySource              string                       `json:"install_policy_source,omitempty"`
+	MustShowInstallationInterstitial *bool                        `json:"must_show_installation_interstitial,omitempty"`
+	AuthPolicy                       string                       `json:"auth_policy"`
+	Availability                     string                       `json:"availability"`
+	DisabledReason                   string                       `json:"disabled_reason,omitempty"`
+	EligiblePlanTypes                []string                     `json:"eligible_plan_types,omitempty"`
+	Source                           codexPluginSourceView        `json:"source"`
+	Interface                        *codexPluginInterfaceView    `json:"interface,omitempty"`
+	Keywords                         []string                     `json:"keywords"`
+	MarketplaceName                  string                       `json:"marketplace_name,omitempty"`
+	MarketplacePath                  string                       `json:"marketplace_path,omitempty"`
+	RemotePluginID                   string                       `json:"remote_plugin_id,omitempty"`
+	InstalledPath                    string                       `json:"installed_path,omitempty"`
+	ShareContext                     *codexPluginShareContextView `json:"share_context,omitempty"`
 }
 
 type codexPluginMarketplaceView struct {
 	Name        string            `json:"name"`
 	Path        string            `json:"path,omitempty"`
 	DisplayName string            `json:"display_name,omitempty"`
+	Origin      string            `json:"origin,omitempty"`
 	Plugins     []codexPluginView `json:"plugins"`
 }
 
@@ -75,6 +96,7 @@ type codexPluginsPayload struct {
 	Installed             []codexPluginView            `json:"installed"`
 	MarketplaceLoadErrors []codexMarketplaceLoadError  `json:"marketplace_load_errors"`
 	FeaturedPluginIDs     []string                     `json:"featured_plugin_ids"`
+	AuthRequired          bool                         `json:"auth_required,omitempty"`
 	Job                   *pluginJobView               `json:"job"`
 }
 
@@ -133,6 +155,53 @@ type codexPluginInstallView struct {
 	AppsNeedingAuth []codexPluginAppView `json:"apps_needing_auth"`
 }
 
+type codexPluginShareItemView struct {
+	Plugin          codexPluginView `json:"plugin"`
+	LocalPluginPath string          `json:"local_plugin_path,omitempty"`
+}
+
+type codexPluginSharesPayload struct {
+	Items        []codexPluginShareItemView `json:"items"`
+	AuthRequired bool                       `json:"auth_required,omitempty"`
+}
+
+type codexPluginShareSaveView struct {
+	RemotePluginID        string `json:"remote_plugin_id"`
+	ShareURL              string `json:"share_url,omitempty"`
+	CanPublishToWorkspace *bool  `json:"can_publish_to_workspace,omitempty"`
+}
+
+type codexPluginShareTargetsView struct {
+	Discoverability string                          `json:"discoverability"`
+	Principals      []codexPluginSharePrincipalView `json:"principals"`
+}
+
+type codexPluginShareCheckoutView struct {
+	RemotePluginID  string `json:"remote_plugin_id"`
+	PluginID        string `json:"plugin_id"`
+	PluginName      string `json:"plugin_name"`
+	PluginPath      string `json:"plugin_path,omitempty"`
+	MarketplaceName string `json:"marketplace_name"`
+	MarketplacePath string `json:"marketplace_path,omitempty"`
+	RemoteVersion   string `json:"remote_version,omitempty"`
+}
+
+type codexPluginAppStatusView struct {
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Description        string   `json:"description,omitempty"`
+	Category           string   `json:"category,omitempty"`
+	InstallURL         string   `json:"install_url,omitempty"`
+	Accessible         bool     `json:"accessible"`
+	Enabled            bool     `json:"enabled"`
+	PluginDisplayNames []string `json:"plugin_display_names,omitempty"`
+}
+
+type codexPluginAppsPayload struct {
+	Apps         []codexPluginAppStatusView `json:"apps"`
+	AuthRequired bool                       `json:"auth_required,omitempty"`
+}
+
 type codexMarketplaceUpgradeErrorView struct {
 	MarketplaceName string `json:"marketplace_name"`
 	Message         string `json:"message"`
@@ -171,24 +240,44 @@ type wirePluginInterface struct {
 	BrandColor        string   `json:"brandColor"`
 }
 
+type wirePluginSharePrincipal struct {
+	PrincipalType string `json:"principalType"`
+	PrincipalID   string `json:"principalId"`
+	Name          string `json:"name"`
+	Role          string `json:"role"`
+}
+
+type wirePluginShareContext struct {
+	RemotePluginID        string                     `json:"remotePluginId"`
+	RemoteVersion         *string                    `json:"remoteVersion"`
+	ShareURL              *string                    `json:"shareUrl"`
+	Discoverability       *string                    `json:"discoverability"`
+	SharePrincipals       []wirePluginSharePrincipal `json:"sharePrincipals"`
+	CreatorName           *string                    `json:"creatorName"`
+	CanPublishToWorkspace *bool                      `json:"canPublishToWorkspace"`
+}
+
 type wirePluginSummary struct {
-	ID                               string               `json:"id"`
-	Name                             string               `json:"name"`
-	Version                          string               `json:"version"`
-	LocalVersion                     string               `json:"localVersion"`
-	Source                           wirePluginSource     `json:"source"`
-	Installed                        bool                 `json:"installed"`
-	InstalledAt                      *int64               `json:"installedAt"`
-	Enabled                          bool                 `json:"enabled"`
-	InstallPolicy                    string               `json:"installPolicy"`
-	InstallPolicySource              *string              `json:"installPolicySource"`
-	MustShowInstallationInterstitial *bool                `json:"mustShowInstallationInterstitial"`
-	AuthPolicy                       string               `json:"authPolicy"`
-	Availability                     string               `json:"availability"`
-	DisabledReason                   *string              `json:"disabledReason"`
-	EligiblePlanTypes                []string             `json:"eligiblePlanTypes"`
-	Interface                        *wirePluginInterface `json:"interface"`
-	Keywords                         []string             `json:"keywords"`
+	ID                               string                  `json:"id"`
+	Name                             string                  `json:"name"`
+	Version                          string                  `json:"version"`
+	LocalVersion                     string                  `json:"localVersion"`
+	RemotePluginID                   *string                 `json:"remotePluginId"`
+	InstalledPath                    *string                 `json:"installedPath"`
+	ShareContext                     *wirePluginShareContext `json:"shareContext"`
+	Source                           wirePluginSource        `json:"source"`
+	Installed                        bool                    `json:"installed"`
+	InstalledAt                      *int64                  `json:"installedAt"`
+	Enabled                          bool                    `json:"enabled"`
+	InstallPolicy                    string                  `json:"installPolicy"`
+	InstallPolicySource              *string                 `json:"installPolicySource"`
+	MustShowInstallationInterstitial *bool                   `json:"mustShowInstallationInterstitial"`
+	AuthPolicy                       string                  `json:"authPolicy"`
+	Availability                     string                  `json:"availability"`
+	DisabledReason                   *string                 `json:"disabledReason"`
+	EligiblePlanTypes                []string                `json:"eligiblePlanTypes"`
+	Interface                        *wirePluginInterface    `json:"interface"`
+	Keywords                         []string                `json:"keywords"`
 }
 
 type wirePluginMarketplace struct {
@@ -273,6 +362,61 @@ type wirePluginSearchResponse struct {
 type wirePluginInstallResponse struct {
 	AuthPolicy      string          `json:"authPolicy"`
 	AppsNeedingAuth []wirePluginApp `json:"appsNeedingAuth"`
+}
+
+type wirePluginShareListItem struct {
+	Plugin          wirePluginSummary `json:"plugin"`
+	LocalPluginPath *string           `json:"localPluginPath"`
+}
+
+type wirePluginShareListResponse struct {
+	Data []wirePluginShareListItem `json:"data"`
+}
+
+type wirePluginShareSaveResponse struct {
+	RemotePluginID        string  `json:"remotePluginId"`
+	ShareURL              *string `json:"shareUrl"`
+	CanPublishToWorkspace *bool   `json:"canPublishToWorkspace"`
+}
+
+type wirePluginShareUpdateTargetsResponse struct {
+	Discoverability string                     `json:"discoverability"`
+	Principals      []wirePluginSharePrincipal `json:"principals"`
+}
+
+type wirePluginShareCheckoutResponse struct {
+	RemotePluginID  string  `json:"remotePluginId"`
+	PluginID        string  `json:"pluginId"`
+	PluginName      string  `json:"pluginName"`
+	PluginPath      string  `json:"pluginPath"`
+	MarketplaceName string  `json:"marketplaceName"`
+	MarketplacePath string  `json:"marketplacePath"`
+	RemoteVersion   *string `json:"remoteVersion"`
+}
+
+type wireAppBranding struct {
+	Category *string `json:"category"`
+}
+
+type wireAppMetadata struct {
+	Categories []string `json:"categories"`
+}
+
+type wireAppInfo struct {
+	ID                 string           `json:"id"`
+	Name               string           `json:"name"`
+	Description        *string          `json:"description"`
+	InstallURL         *string          `json:"installUrl"`
+	IsAccessible       bool             `json:"isAccessible"`
+	IsEnabled          *bool            `json:"isEnabled"`
+	PluginDisplayNames []string         `json:"pluginDisplayNames"`
+	Branding           *wireAppBranding `json:"branding"`
+	AppMetadata        *wireAppMetadata `json:"appMetadata"`
+}
+
+type wireAppListResponse struct {
+	Data       []wireAppInfo `json:"data"`
+	NextCursor *string       `json:"nextCursor"`
 }
 
 type wireMarketplaceAddResponse struct {
@@ -480,6 +624,9 @@ func convertPluginSummary(w wirePluginSummary, marketplaceName, marketplacePath 
 		Keywords:        nonNilStrings(w.Keywords),
 		MarketplaceName: marketplaceName,
 		MarketplacePath: marketplacePath,
+		RemotePluginID:  ptrString(w.RemotePluginID),
+		InstalledPath:   ptrString(w.InstalledPath),
+		ShareContext:    convertShareContext(w.ShareContext),
 	}
 	if w.Interface != nil {
 		iv := &codexPluginInterfaceView{
@@ -501,6 +648,139 @@ func convertPluginSummary(w wirePluginSummary, marketplaceName, marketplacePath 
 		out.Interface = iv
 	}
 	return out
+}
+
+func convertShareContext(w *wirePluginShareContext) *codexPluginShareContextView {
+	if w == nil {
+		return nil
+	}
+	out := &codexPluginShareContextView{
+		RemotePluginID:        strings.TrimSpace(w.RemotePluginID),
+		RemoteVersion:         ptrString(w.RemoteVersion),
+		ShareURL:              ptrString(w.ShareURL),
+		Discoverability:       ptrString(w.Discoverability),
+		CreatorName:           ptrString(w.CreatorName),
+		CanPublishToWorkspace: w.CanPublishToWorkspace,
+	}
+	for _, p := range w.SharePrincipals {
+		out.SharePrincipals = append(out.SharePrincipals, codexPluginSharePrincipalView{
+			PrincipalType: p.PrincipalType,
+			PrincipalID:   p.PrincipalID,
+			Name:          p.Name,
+			Role:          p.Role,
+		})
+	}
+	if len(out.SharePrincipals) == 0 {
+		out.SharePrincipals = nil
+	}
+	return out
+}
+
+func marketplaceNameFromPluginID(id string) string {
+	if at := strings.LastIndex(id, "@"); at > 0 && at < len(id)-1 {
+		return id[at+1:]
+	}
+	return ""
+}
+
+func parseCodexPluginShares(raw json.RawMessage) (codexPluginSharesPayload, error) {
+	var wire wirePluginShareListResponse
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return codexPluginSharesPayload{}, fmt.Errorf("解析插件分享列表失败: %w", err)
+	}
+	out := codexPluginSharesPayload{Items: make([]codexPluginShareItemView, 0, len(wire.Data))}
+	for _, item := range wire.Data {
+		market := marketplaceNameFromPluginID(item.Plugin.ID)
+		out.Items = append(out.Items, codexPluginShareItemView{
+			Plugin:          convertPluginSummary(item.Plugin, market, ""),
+			LocalPluginPath: ptrString(item.LocalPluginPath),
+		})
+	}
+	return out, nil
+}
+
+func parseCodexPluginShareSave(raw json.RawMessage) (codexPluginShareSaveView, error) {
+	var wire wirePluginShareSaveResponse
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return codexPluginShareSaveView{}, fmt.Errorf("解析插件分享结果失败: %w", err)
+	}
+	return codexPluginShareSaveView{
+		RemotePluginID:        strings.TrimSpace(wire.RemotePluginID),
+		ShareURL:              ptrString(wire.ShareURL),
+		CanPublishToWorkspace: wire.CanPublishToWorkspace,
+	}, nil
+}
+
+func parseCodexPluginShareUpdateTargets(raw json.RawMessage) (codexPluginShareTargetsView, error) {
+	var wire wirePluginShareUpdateTargetsResponse
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return codexPluginShareTargetsView{}, fmt.Errorf("解析分享权限结果失败: %w", err)
+	}
+	out := codexPluginShareTargetsView{
+		Discoverability: wire.Discoverability,
+		Principals:      make([]codexPluginSharePrincipalView, 0, len(wire.Principals)),
+	}
+	for _, p := range wire.Principals {
+		out.Principals = append(out.Principals, codexPluginSharePrincipalView{
+			PrincipalType: p.PrincipalType,
+			PrincipalID:   p.PrincipalID,
+			Name:          p.Name,
+			Role:          p.Role,
+		})
+	}
+	return out, nil
+}
+
+func parseCodexPluginShareCheckout(raw json.RawMessage) (codexPluginShareCheckoutView, error) {
+	var wire wirePluginShareCheckoutResponse
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return codexPluginShareCheckoutView{}, fmt.Errorf("解析分享检出结果失败: %w", err)
+	}
+	return codexPluginShareCheckoutView{
+		RemotePluginID:  strings.TrimSpace(wire.RemotePluginID),
+		PluginID:        strings.TrimSpace(wire.PluginID),
+		PluginName:      strings.TrimSpace(wire.PluginName),
+		PluginPath:      strings.TrimSpace(wire.PluginPath),
+		MarketplaceName: strings.TrimSpace(wire.MarketplaceName),
+		MarketplacePath: strings.TrimSpace(wire.MarketplacePath),
+		RemoteVersion:   ptrString(wire.RemoteVersion),
+	}, nil
+}
+
+func parseCodexAppListPage(raw json.RawMessage) ([]codexPluginAppStatusView, string, error) {
+	var wire wireAppListResponse
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return nil, "", fmt.Errorf("解析应用列表失败: %w", err)
+	}
+	apps := make([]codexPluginAppStatusView, 0, len(wire.Data))
+	for _, a := range wire.Data {
+		apps = append(apps, convertAppStatus(a))
+	}
+	return apps, ptrString(wire.NextCursor), nil
+}
+
+func convertAppStatus(w wireAppInfo) codexPluginAppStatusView {
+	category := ""
+	if w.Branding != nil {
+		category = ptrString(w.Branding.Category)
+	}
+	if category == "" && w.AppMetadata != nil && len(w.AppMetadata.Categories) > 0 {
+		category = strings.TrimSpace(w.AppMetadata.Categories[0])
+	}
+	enabled := true
+	if w.IsEnabled != nil {
+		enabled = *w.IsEnabled
+	}
+	return codexPluginAppStatusView{
+		ID:                 strings.TrimSpace(w.ID),
+		Name:               strings.TrimSpace(w.Name),
+		Description:        ptrString(w.Description),
+		Category:           category,
+		InstallURL:         ptrString(w.InstallURL),
+		Accessible:         w.IsAccessible,
+		Enabled:            enabled,
+		PluginDisplayNames: nonNilStrings(w.PluginDisplayNames),
+	}
 }
 
 func convertSkill(w wirePluginSkill) codexPluginSkillView {

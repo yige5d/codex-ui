@@ -6,14 +6,22 @@
 import type {
   CodexPlugin,
   CodexPluginApp,
+  CodexPluginAppsPayload,
+  CodexPluginAppStatus,
   CodexPluginDetail,
   CodexPluginJob,
   CodexPluginLoadError,
   CodexPluginMarketplace,
   CodexPluginSearchItem,
   CodexPluginSearchPayload,
+  CodexPluginShareContext,
+  CodexPluginShareItem,
+  CodexPluginShareTargetInput,
+  CodexPluginSharesPayload,
   CodexPluginsPayload,
 } from "../transport/types";
+
+export type { CodexPluginShareTargetInput } from "../transport/types";
 
 export const EMPTY_CODEX_PLUGINS: CodexPluginsPayload = {
   marketplaces: [],
@@ -33,6 +41,9 @@ function asArray<T>(v: unknown): T[] {
 
 /** 归一化一个插件条目；数组字段缺失时用空数组而不是 undefined。 */
 export function normalizeCodexPlugin(raw: CodexPlugin): CodexPlugin {
+  const share = raw.share_context
+    ? normalizeShareContext(raw.share_context, raw.remote_plugin_id)
+    : undefined;
   return {
     ...raw,
     keywords: Array.isArray(raw.keywords) ? raw.keywords : [],
@@ -45,6 +56,18 @@ export function normalizeCodexPlugin(raw: CodexPlugin): CodexPlugin {
           default_prompt: Array.isArray(raw.interface.default_prompt) ? raw.interface.default_prompt : undefined,
         }
       : undefined,
+    share_context: share,
+  };
+}
+
+function normalizeShareContext(
+  raw: CodexPluginShareContext,
+  fallbackRemoteID?: string,
+): CodexPluginShareContext {
+  return {
+    ...raw,
+    remote_plugin_id: (raw.remote_plugin_id || fallbackRemoteID || "").trim(),
+    share_principals: Array.isArray(raw.share_principals) ? raw.share_principals : [],
   };
 }
 
@@ -69,8 +92,37 @@ export function normalizeCodexPlugins(raw: unknown): CodexPluginsPayload {
     installed: asArray<CodexPlugin>(raw.installed).map(normalizeCodexPlugin),
     marketplace_load_errors: asArray<CodexPluginLoadError>(raw.marketplace_load_errors),
     featured_plugin_ids: asArray<string>(raw.featured_plugin_ids),
+    auth_required: Boolean(raw.auth_required),
     job: normalizeCodexJob(raw.job),
   };
+}
+
+export function normalizeCodexPluginShares(raw: unknown): CodexPluginSharesPayload {
+  if (!isRecord(raw)) return { items: [] };
+  const items = asArray<CodexPluginShareItem>(raw.items)
+    .filter((item) => isRecord(item) && isRecord(item.plugin))
+    .map((item) => ({
+      plugin: normalizeCodexPlugin(item.plugin),
+      local_plugin_path:
+        typeof item.local_plugin_path === "string" && item.local_plugin_path.trim()
+          ? item.local_plugin_path.trim()
+          : undefined,
+    }));
+  return { items, auth_required: Boolean(raw.auth_required) };
+}
+
+export function normalizeCodexPluginApps(raw: unknown): CodexPluginAppsPayload {
+  if (!isRecord(raw)) return { apps: [] };
+  const apps = asArray<CodexPluginAppStatus>(raw.apps)
+    .filter((app) => isRecord(app) && typeof app.id === "string" && app.id.trim() !== "")
+    .map((app) => ({
+      ...app,
+      name: app.name || app.id,
+      accessible: Boolean(app.accessible),
+      enabled: app.enabled !== false,
+      plugin_display_names: Array.isArray(app.plugin_display_names) ? app.plugin_display_names : [],
+    }));
+  return { apps, auth_required: Boolean(raw.auth_required) };
 }
 
 export function normalizeCodexPluginSearch(raw: unknown): CodexPluginSearchPayload {
@@ -142,6 +194,92 @@ export function pluginMarketplaceName(p: CodexPlugin): string {
   if (p.marketplace_name) return p.marketplace_name;
   const at = p.id.lastIndexOf("@");
   return at > 0 ? p.id.slice(at + 1) : "";
+}
+
+/** 插件可分享的本地路径：优先新版 Codex 的 installedPath，其次本地来源路径。 */
+export function pluginSharePath(p: CodexPlugin): string {
+  const installed = (p.installed_path || "").trim();
+  if (installed) return installed;
+  if (p.source?.type === "local") return (p.source.path || "").trim();
+  return "";
+}
+
+/** 已有分享的远端标识（来自分享上下文或插件摘要）。 */
+export function pluginShareRemoteID(p: CodexPlugin): string {
+  return (p.share_context?.remote_plugin_id || p.remote_plugin_id || "").trim();
+}
+
+/** 是否可以发起/更新分享（必须能从 Codex 元数据解析到本地路径；共享目录里的远端插件不显示分享）。 */
+export function pluginCanShare(p: CodexPlugin): boolean {
+  return Boolean(pluginSharePath(p));
+}
+
+/** 分享的可读可见范围值（后端已给大写枚举，这里只做兜底）。 */
+export function pluginShareDiscoverability(p: CodexPlugin): string {
+  return (p.share_context?.discoverability || "").trim().toUpperCase();
+}
+
+/** 根据市场来源判断是否允许移除/刷新：只有用户级配置注册的市场可以。 */
+export function marketplaceOriginForPlugin(
+  marketplaces: CodexPluginMarketplace[],
+  p: CodexPlugin,
+): string {
+  const name = pluginMarketplaceName(p);
+  const market = marketplaces.find((m) => m.name === name);
+  return (market?.origin || "user").trim() || "user";
+}
+
+export interface CodexPluginShareTargetDraft {
+  principal_type: string;
+  principal_id: string;
+  role: string;
+}
+
+/** 把界面里的共享对象草稿清成可提交的 targets；空白行忽略，非法行返回 valid=false。 */
+export function buildShareTargets(rows: CodexPluginShareTargetDraft[]): {
+  targets: CodexPluginShareTargetInput[];
+  valid: boolean;
+} {
+  const targets: CodexPluginShareTargetInput[] = [];
+  for (const row of rows) {
+    const id = (row.principal_id || "").trim();
+    const type = (row.principal_type || "").trim().toLowerCase();
+    const role = (row.role || "").trim().toLowerCase();
+    if (!id) {
+      if (type && type !== "user" && type !== "group") return { targets: [], valid: false };
+      if (role && role !== "reader" && role !== "editor") return { targets: [], valid: false };
+      continue;
+    }
+    if (type !== "user" && type !== "group") return { targets: [], valid: false };
+    if (role !== "reader" && role !== "editor") return { targets: [], valid: false };
+    if (/\s/.test(id)) return { targets: [], valid: false };
+    targets.push({
+      principal_type: type,
+      principal_id: id,
+      role,
+    });
+  }
+  return { targets, valid: true };
+}
+
+/** 编辑已有分享时，把已有可编辑主体转成草稿（workspace/owner 由 Codex 管理，不放进输入）。 */
+export function shareTargetDraftsFromPlugin(p: CodexPlugin): CodexPluginShareTargetDraft[] {
+  return (p.share_context?.share_principals || [])
+    .filter(
+      (item) =>
+        (item.principal_type === "user" || item.principal_type === "group") &&
+        (item.role === "reader" || item.role === "editor"),
+    )
+    .map((item) => ({
+      principal_type: item.principal_type,
+      principal_id: item.principal_id,
+      role: item.role,
+    }));
+}
+
+/** 应用授权页地址只放行 http(s)，与其它外链同一口径。 */
+export function pluginAppInstallURL(app: { install_url?: string }): string {
+  return safeExternalUrl(app.install_url);
 }
 
 /** 为什么当前不能点安装；返回空串表示可以安装。 */

@@ -23,6 +23,7 @@ import (
 type fakeCodexFixture struct {
 	Plugins     map[string]json.RawMessage `json:"plugins"`
 	Unsupported map[string]bool            `json:"unsupported"`
+	Errors      map[string]string          `json:"errors,omitempty"`
 }
 
 // TestFakeCodexAppServerHelper 仅在子进程里运行（GO_WANT_FAKE_CODEX_SERVER=1），
@@ -64,6 +65,13 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 			b, _ := json.Marshal(map[string]any{"id": req.ID, "error": map[string]any{"code": code, "message": msg}})
 			fmt.Fprintln(os.Stdout, string(b))
 		}
+		errorFor := func(key string) (string, bool) {
+			if fixture.Errors == nil {
+				return "", false
+			}
+			msg, ok := fixture.Errors[key]
+			return msg, ok && strings.TrimSpace(msg) != ""
+		}
 		if req.Method == "initialize" {
 			respond(map[string]any{
 				"userAgent":      "codex/0.180.0",
@@ -86,8 +94,48 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 				}
 			}
 		}
-		if req.Method == "plugin/list" && listDoc != nil {
-			respond(listDoc)
+		if req.Method == "plugin/list" {
+			if kinds, ok := req.Params["marketplaceKinds"].([]any); ok {
+				hasShared := false
+				for _, k := range kinds {
+					if s, _ := k.(string); s == "shared-with-me" {
+						hasShared = true
+					}
+				}
+				if hasShared {
+					if msg, hasErr := errorFor("plugin/list#shared"); hasErr {
+						respondErr(-32600, msg)
+						continue
+					}
+					if rawRes, ok := fixture.Plugins["plugin/list#shared"]; ok {
+						respond(json.RawMessage(rawRes))
+						continue
+					}
+					respond(map[string]any{
+						"marketplaces":          []any{},
+						"marketplaceLoadErrors": []any{},
+						"featuredPluginIds":     []any{},
+					})
+					continue
+				}
+			}
+			if cwds, ok := req.Params["cwds"].([]any); ok && len(cwds) > 0 {
+				if msg, hasErr := errorFor("plugin/list#cwd"); hasErr {
+					respondErr(-32600, msg)
+					continue
+				}
+				if rawRes, ok := fixture.Plugins["plugin/list#cwd"]; ok {
+					respond(json.RawMessage(rawRes))
+					continue
+				}
+			}
+			if listDoc != nil {
+				respond(listDoc)
+				continue
+			}
+		}
+		if msg, hasErr := errorFor(req.Method); hasErr {
+			respondErr(-32600, msg)
 			continue
 		}
 		rawRes, ok := fixture.Plugins[req.Method]
@@ -341,6 +389,12 @@ func TestCodexPluginRoutesRequireAuth(t *testing.T) {
 		{http.MethodPost, "/api/codex/plugins/uninstall"},
 		{http.MethodPost, "/api/codex/plugins/enabled"},
 		{http.MethodPost, "/api/codex/plugins/marketplace"},
+		{http.MethodGet, "/api/codex/plugins/shares"},
+		{http.MethodGet, "/api/codex/plugins/apps"},
+		{http.MethodPost, "/api/codex/plugins/share/save"},
+		{http.MethodPost, "/api/codex/plugins/share/targets"},
+		{http.MethodPost, "/api/codex/plugins/share/checkout"},
+		{http.MethodPost, "/api/codex/plugins/share/delete"},
 	}
 	for _, rt := range routes {
 		rec := httptest.NewRecorder()
@@ -361,6 +415,12 @@ func TestCodexPluginRoutesNeedService(t *testing.T) {
 		{http.MethodPost, "/api/codex/plugins/uninstall", `{}`},
 		{http.MethodPost, "/api/codex/plugins/enabled", `{}`},
 		{http.MethodPost, "/api/codex/plugins/marketplace", `{}`},
+		{http.MethodGet, "/api/codex/plugins/shares", ""},
+		{http.MethodGet, "/api/codex/plugins/apps", ""},
+		{http.MethodPost, "/api/codex/plugins/share/save", `{}`},
+		{http.MethodPost, "/api/codex/plugins/share/targets", `{}`},
+		{http.MethodPost, "/api/codex/plugins/share/checkout", `{}`},
+		{http.MethodPost, "/api/codex/plugins/share/delete", `{}`},
 	}
 	for _, c := range cases {
 		rec := authedRecord(srv, c.method, c.path, c.body)

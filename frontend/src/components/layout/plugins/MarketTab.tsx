@@ -14,6 +14,7 @@ import { NO_AUTOFILL } from "../../../lib/autofill";
 import {
   pluginDisplayName,
   pluginInstallBlockReason,
+  pluginShareRemoteID,
   pluginShortDescription,
 } from "../../../lib/codexPlugins";
 import { Button } from "../../common/Button";
@@ -44,6 +45,7 @@ export function MarketTab({
   onLoadMore,
   onOpen,
   onInstall,
+  onCheckout,
   onUpgrade,
   onRemove,
   onAddMarketplace,
@@ -57,6 +59,7 @@ export function MarketTab({
   onLoadMore: () => void;
   onOpen: (p: CodexPlugin) => void;
   onInstall: (p: CodexPlugin) => void;
+  onCheckout: (p: CodexPlugin) => void;
   onUpgrade: (name: string) => void;
   onRemove: (name: string, path?: string) => void;
   onAddMarketplace: (source: string, ref: string) => Promise<boolean>;
@@ -67,6 +70,12 @@ export function MarketTab({
   const [showSources, setShowSources] = useState(false);
 
   const searching = search.query.trim() !== "";
+  const originByName = new Map(marketplaces.map((m) => [m.name, (m.origin || "user").trim() || "user"]));
+  const originLabel = (origin: string) => {
+    if (origin === "workspace") return t("工作区", "Workspace");
+    if (origin === "shared") return t("共享给我", "Shared with me");
+    return t("用户级", "User");
+  };
 
   const addMarketplace = () => {
     const src = source.trim();
@@ -147,36 +156,51 @@ export function MarketTab({
           </div>
           {marketplaces.length > 0 && (
             <ul className="mt-2 divide-y divide-line">
-              {marketplaces.map((m) => (
-                <li key={m.name} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <div className="min-w-0">
-                    <span className="font-mono text-[12px] text-ink">{m.name}</span>
-                    {m.display_name && m.display_name !== m.name && (
-                      <span className="ml-1.5 text-[10.5px] text-muted">{m.display_name}</span>
-                    )}
-                    {m.path && (
-                      <div className="truncate font-mono text-[10px] text-faint" title={m.path}>
-                        {m.path}
+              {marketplaces.map((m) => {
+                const origin = (m.origin || "user").trim() || "user";
+                const removable = origin === "user";
+                return (
+                  <li key={m.name} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[12px] text-ink">{m.name}</span>
+                      {m.display_name && m.display_name !== m.name && (
+                        <span className="ml-1.5 text-[10.5px] text-muted">{m.display_name}</span>
+                      )}
+                      <span className="ml-1.5">
+                        <PluginTag tone={origin === "user" ? "neutral" : "brand"}>{originLabel(origin)}</PluginTag>
+                      </span>
+                      {m.path && (
+                        <div className="truncate font-mono text-[10px] text-faint" title={m.path}>
+                          {m.path}
+                        </div>
+                      )}
+                    </div>
+                    {removable ? (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onUpgrade(m.name)}>
+                          {t("刷新", "Refresh")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={disabled}
+                          onClick={() => onRemove(m.name, m.path)}
+                          icon={<IconTrash size={12} />}
+                          aria-label={t(`移除市场「${m.name}」`, `Remove marketplace "${m.name}"`)}
+                        >
+                          {""}
+                        </Button>
                       </div>
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-faint">
+                        {origin === "workspace"
+                          ? t("随工作区发现", "Discovered from workspace")
+                          : t("远程共享目录", "Remote shared catalog")}
+                      </span>
                     )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onUpgrade(m.name)}>
-                      {t("刷新", "Refresh")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={disabled}
-                      onClick={() => onRemove(m.name, m.path)}
-                      icon={<IconTrash size={12} />}
-                      aria-label={t(`移除市场「${m.name}」`, `Remove marketplace "${m.name}"`)}
-                    >
-                      {""}
-                    </Button>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -203,10 +227,12 @@ export function MarketTab({
                   key={`search:${item.marketplace_name}:${item.plugin.id}`}
                   plugin={item.plugin}
                   marketplaceName={item.marketplace_name}
+                  origin={originByName.get(item.marketplace_name) || "user"}
                   installed={item.plugin.installed || installedByID.has(item.plugin.id)}
                   disabled={disabled}
                   onOpen={onOpen}
                   onInstall={onInstall}
+                  onCheckout={onCheckout}
                 />
               ))}
             </ul>
@@ -243,17 +269,23 @@ export function MarketTab({
         )
       ) : (
         <ul>
-          {browsePlugins.map((p) => (
-            <MarketRow
-              key={`browse:${p.marketplace_name || ""}:${p.id}`}
-              plugin={p}
-              marketplaceName={p.marketplace_name || ""}
-              installed={p.installed || installedByID.has(p.id)}
-              disabled={disabled}
-              onOpen={onOpen}
-              onInstall={onInstall}
-            />
-          ))}
+          {browsePlugins.map((p) => {
+            const marketplaceName = p.marketplace_name || "";
+            const origin = originByName.get(marketplaceName) || "user";
+            return (
+              <MarketRow
+                key={`browse:${marketplaceName}:${p.id}`}
+                plugin={p}
+                marketplaceName={marketplaceName}
+                origin={origin}
+                installed={p.installed || installedByID.has(p.id)}
+                disabled={disabled}
+                onOpen={onOpen}
+                onInstall={onInstall}
+                onCheckout={onCheckout}
+              />
+            );
+          })}
         </ul>
       )}
     </div>
@@ -263,22 +295,28 @@ export function MarketTab({
 function MarketRow({
   plugin,
   marketplaceName,
+  origin,
   installed,
   disabled,
   onOpen,
   onInstall,
+  onCheckout,
 }: {
   plugin: CodexPlugin;
   marketplaceName: string;
+  origin?: string;
   installed: boolean;
   disabled: boolean;
   onOpen: (p: CodexPlugin) => void;
   onInstall: (p: CodexPlugin) => void;
+  onCheckout: (p: CodexPlugin) => void;
 }) {
   const t = useT();
   const name = pluginDisplayName(plugin);
   const block = installed ? "" : pluginInstallBlockReason(plugin);
   const short = pluginShortDescription(plugin);
+  const remoteID = pluginShareRemoteID(plugin);
+  const shared = origin === "shared";
   const description =
     short || (!installed && block) ? (
       <>
@@ -296,12 +334,35 @@ function MarketRow({
       tags={
         <>
           {marketplaceName && <PluginTag>@{marketplaceName}</PluginTag>}
+          {shared && <PluginTag tone="brand">{t("共享给我", "Shared with me")}</PluginTag>}
           {installed && <PluginTag tone="brand">{t("已安装", "installed")}</PluginTag>}
         </>
       }
       description={description}
       trailing={
-        installed ? undefined : (
+        shared && remoteID ? (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onCheckout(plugin)}
+            >
+              {t("检出", "Check out")}
+            </Button>
+            {!installed && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={disabled || Boolean(block)}
+                onClick={() => onInstall(plugin)}
+                title={block || undefined}
+              >
+                {t("安装", "Install")}
+              </Button>
+            )}
+          </>
+        ) : installed ? undefined : (
           <Button
             size="sm"
             variant="secondary"

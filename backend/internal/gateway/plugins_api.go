@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"codexui/backend/internal/codex"
 )
 
 // Codex 原生插件管理接口。
@@ -41,26 +43,32 @@ func redactPluginDiagnostics(s string) string {
 
 // pluginJobView 是插件后台任务的公开状态。
 type pluginJobView struct {
-	ID              string               `json:"id"`
-	Kind            string               `json:"kind"`
-	Target          string               `json:"target,omitempty"`
-	Phase           string               `json:"phase"`
-	Message         string               `json:"message,omitempty"`
-	Warning         string               `json:"warning,omitempty"`
-	Error           string               `json:"error,omitempty"`
-	AuthPolicy      string               `json:"auth_policy,omitempty"`
-	AppsNeedingAuth []codexPluginAppView `json:"apps_needing_auth,omitempty"`
-	MarketplaceName string               `json:"marketplace_name,omitempty"`
-	StartedAt       time.Time            `json:"started_at"`
-	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
+	ID                    string               `json:"id"`
+	Kind                  string               `json:"kind"`
+	Target                string               `json:"target,omitempty"`
+	Phase                 string               `json:"phase"`
+	Message               string               `json:"message,omitempty"`
+	Warning               string               `json:"warning,omitempty"`
+	Error                 string               `json:"error,omitempty"`
+	AuthPolicy            string               `json:"auth_policy,omitempty"`
+	AppsNeedingAuth       []codexPluginAppView `json:"apps_needing_auth,omitempty"`
+	MarketplaceName       string               `json:"marketplace_name,omitempty"`
+	ShareURL              string               `json:"share_url,omitempty"`
+	RemotePluginID        string               `json:"remote_plugin_id,omitempty"`
+	CanPublishToWorkspace *bool                `json:"can_publish_to_workspace,omitempty"`
+	StartedAt             time.Time            `json:"started_at"`
+	FinishedAt            *time.Time           `json:"finished_at,omitempty"`
 }
 
 type pluginJobResult struct {
-	Message         string
-	Warning         string
-	AuthPolicy      string
-	AppsNeedingAuth []codexPluginAppView
-	MarketplaceName string
+	Message               string
+	Warning               string
+	AuthPolicy            string
+	AppsNeedingAuth       []codexPluginAppView
+	MarketplaceName       string
+	ShareURL              string
+	RemotePluginID        string
+	CanPublishToWorkspace *bool
 }
 
 func (s *Server) pluginUnavailable(w http.ResponseWriter) bool {
@@ -87,6 +95,12 @@ func pluginErrorMessage(err error, fallback string) (string, int) {
 	if pluginUnsupported(err) {
 		return "当前 Codex 版本不支持插件管理，请在部署页升级 Codex", http.StatusNotImplemented
 	}
+	if pluginAuthRequired(err) {
+		return "需要先登录 ChatGPT 官方账号（设置 → 模型）", http.StatusForbidden
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "plugin sharing is disabled") {
+		return "当前 Codex 未启用插件分享（请升级或在配置中启用 plugin_sharing）", http.StatusNotImplemented
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "操作超时，请稍后重试", http.StatusGatewayTimeout
 	}
@@ -105,7 +119,7 @@ func (s *Server) writePluginReadError(w http.ResponseWriter, err error, fallback
 }
 
 // handleCodexPlugins 返回市场目录 + 已安装插件 + 当前任务状态。
-// 手动刷新用 ?refresh=1，让 Codex 重新拉取远程目录。
+// 手动刷新用 ?refresh=1，让 Codex 重新拉取远程目录；cwd 用于发现当前工作区的仓库市场。
 func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 	if s.pluginUnavailable(w) {
 		return
@@ -113,6 +127,15 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	force := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
+	var cwds []string
+	if cwd := strings.TrimSpace(r.URL.Query().Get("cwd")); cwd != "" {
+		real, err := s.authorizedCwd(cwd)
+		if err != nil {
+			s.writeCwdError(w, err)
+			return
+		}
+		cwds = []string{real}
+	}
 
 	type rpcResult struct {
 		raw json.RawMessage
@@ -120,19 +143,29 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	listCh := make(chan rpcResult, 1)
 	installedCh := make(chan rpcResult, 1)
+	sharedCh := make(chan rpcResult, 1)
 	go func() {
-		raw, err := s.d.Codex.PluginList(ctx, force)
+		raw, err := s.d.Codex.PluginListWithOptions(ctx, codex.PluginListOptions{ForceRefetch: force, Cwds: cwds})
 		listCh <- rpcResult{raw: raw, err: err}
 	}()
 	go func() {
-		raw, err := s.d.Codex.PluginInstalled(ctx)
+		raw, err := s.d.Codex.PluginInstalledWithCwds(ctx, cwds)
 		installedCh <- rpcResult{raw: raw, err: err}
+	}()
+	go func() {
+		raw, err := s.d.Codex.PluginListWithOptions(ctx, codex.PluginListOptions{
+			ForceRefetch:     force,
+			MarketplaceKinds: []string{"shared-with-me"},
+		})
+		sharedCh <- rpcResult{raw: raw, err: err}
 	}()
 	listRes := <-listCh
 	installedRes := <-installedCh
+	sharedRes := <-sharedCh
 
-	var listPayload, installedPayload codexPluginsPayload
+	var listPayload, installedPayload, sharedPayload codexPluginsPayload
 	var listErr, installedErr error
+	authRequired := false
 	if listRes.err != nil {
 		listErr = listRes.err
 	} else {
@@ -142,6 +175,19 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		installedErr = installedRes.err
 	} else {
 		installedPayload, installedErr = parseCodexPluginInstalled(installedRes.raw)
+	}
+	if sharedRes.err != nil {
+		if pluginAuthRequired(sharedRes.err) {
+			authRequired = true
+		} else if !pluginUnsupported(sharedRes.err) {
+			s.log.Printf("读取共享插件目录失败: %s", redactPluginDiagnostics(sharedRes.err.Error()))
+		}
+	} else {
+		var err error
+		sharedPayload, err = parseCodexPluginList(sharedRes.raw)
+		if err != nil {
+			s.log.Printf("解析共享插件目录失败: %v", err)
+		}
 	}
 	if listErr != nil && installedErr != nil {
 		preferred := listErr
@@ -157,23 +203,82 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		Installed:             []codexPluginView{},
 		MarketplaceLoadErrors: []codexMarketplaceLoadError{},
 		FeaturedPluginIDs:     []string{},
+		AuthRequired:          authRequired,
 		Job:                   s.pluginJobSnapshot(),
 	}
 	if listErr == nil {
-		payload.Marketplaces = listPayload.Marketplaces
+		payload.Marketplaces = tagPluginMarketplaceOrigins(listPayload.Marketplaces, cwds, "user")
 		payload.MarketplaceLoadErrors = listPayload.MarketplaceLoadErrors
 		payload.FeaturedPluginIDs = listPayload.FeaturedPluginIDs
 	} else {
 		s.log.Printf("读取 Codex 插件市场列表失败，退回已安装视图: %v", listErr)
-		payload.Marketplaces = installedPayload.Marketplaces
+		payload.Marketplaces = tagPluginMarketplaceOrigins(installedPayload.Marketplaces, cwds, "user")
 		payload.MarketplaceLoadErrors = installedPayload.MarketplaceLoadErrors
 	}
+	if sharedRes.err == nil {
+		seen := make(map[string]bool, len(payload.Marketplaces))
+		for _, m := range payload.Marketplaces {
+			seen[m.Name] = true
+		}
+		for _, m := range tagPluginMarketplaceOrigins(sharedPayload.Marketplaces, nil, "shared") {
+			if !seen[m.Name] {
+				seen[m.Name] = true
+				payload.Marketplaces = append(payload.Marketplaces, m)
+			}
+		}
+		payload.MarketplaceLoadErrors = append(payload.MarketplaceLoadErrors, sharedPayload.MarketplaceLoadErrors...)
+	}
+	seenInstalled := map[string]bool{}
 	if installedErr == nil {
-		payload.Installed = installedPayload.Installed
-	} else if listErr == nil {
-		payload.Installed = installedFromMarketplaces(listPayload.Marketplaces)
+		for _, p := range installedPayload.Installed {
+			if p.ID == "" || seenInstalled[p.ID] {
+				continue
+			}
+			seenInstalled[p.ID] = true
+			payload.Installed = append(payload.Installed, p)
+		}
+	}
+	for _, p := range installedFromMarketplaces(payload.Marketplaces) {
+		if p.ID == "" || seenInstalled[p.ID] {
+			continue
+		}
+		seenInstalled[p.ID] = true
+		payload.Installed = append(payload.Installed, p)
 	}
 	writeJSON(w, payload)
+}
+
+// tagPluginMarketplaceOrigins 标出市场来源：工作区仓库市场、共享给我或用户级配置。
+func tagPluginMarketplaceOrigins(markets []codexPluginMarketplaceView, cwds []string, base string) []codexPluginMarketplaceView {
+	out := make([]codexPluginMarketplaceView, len(markets))
+	for i, m := range markets {
+		origin := base
+		if base == "user" && pathWithinAnyCwd(m.Path, cwds) {
+			origin = "workspace"
+		}
+		m.Origin = origin
+		out[i] = m
+	}
+	return out
+}
+
+func pathWithinAnyCwd(path string, cwds []string) bool {
+	path = strings.TrimSpace(path)
+	if path == "" || len(cwds) == 0 {
+		return false
+	}
+	path = filepath.Clean(path)
+	for _, cwd := range cwds {
+		cwd = strings.TrimSpace(cwd)
+		if cwd == "" {
+			continue
+		}
+		rel, err := filepath.Rel(filepath.Clean(cwd), path)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 func installedFromMarketplaces(marketplaces []codexPluginMarketplaceView) []codexPluginView {
@@ -253,7 +358,16 @@ func (s *Server) handleCodexPluginSearch(w http.ResponseWriter, r *http.Request)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	raw, err := s.d.Codex.PluginSearch(ctx, q, cursor, limit)
+	var cwds []string
+	if cwd := strings.TrimSpace(r.URL.Query().Get("cwd")); cwd != "" {
+		real, err := s.authorizedCwd(cwd)
+		if err != nil {
+			s.writeCwdError(w, err)
+			return
+		}
+		cwds = []string{real}
+	}
+	raw, err := s.d.Codex.PluginSearchWithCwds(ctx, q, cursor, limit, cwds)
 	if err != nil {
 		s.writePluginReadError(w, err, "搜索插件失败，请稍后重试")
 		return
@@ -310,7 +424,7 @@ func (s *Server) handleCodexPluginInstall(w http.ResponseWriter, r *http.Request
 			AppsNeedingAuth: res.AppsNeedingAuth,
 		}
 		if len(res.AppsNeedingAuth) > 0 {
-			result.Warning = fmt.Sprintf("有 %d 个应用仍需在 Codex 中完成授权", len(res.AppsNeedingAuth))
+			result.Warning = fmt.Sprintf("有 %d 个应用仍需在 ChatGPT 应用页完成授权", len(res.AppsNeedingAuth))
 		}
 		return result, nil
 	})
@@ -578,6 +692,9 @@ func (s *Server) startPluginJob(kind, target string, fn func(context.Context) (*
 			job.Warning = res.Warning
 			job.AuthPolicy = res.AuthPolicy
 			job.MarketplaceName = res.MarketplaceName
+			job.ShareURL = res.ShareURL
+			job.RemotePluginID = res.RemotePluginID
+			job.CanPublishToWorkspace = res.CanPublishToWorkspace
 			if len(res.AppsNeedingAuth) > 0 {
 				job.AppsNeedingAuth = append([]codexPluginAppView(nil), res.AppsNeedingAuth...)
 			}

@@ -70,8 +70,8 @@ export function InstallDialog({
               </span>
               <span className="mt-0.5 block break-all text-[11px] leading-relaxed text-muted">
                 {t(
-                  "安装到 CODEX_HOME 的用户级插件目录，所有对话共用；Codex 不支持项目级安装。",
-                  "Installed into CODEX_HOME's user-level plugin directory and shared by all conversations; Codex has no project-level scope.",
+                  "安装到 CODEX_HOME 的用户级插件目录，所有对话共用；即使来自工作区市场也装到用户级。",
+                  "Installed into CODEX_HOME's user-level plugin directory and shared by all conversations; workspace-market plugins also install at user level.",
                 )}
               </span>
             </span>

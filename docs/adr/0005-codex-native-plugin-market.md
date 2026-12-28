@@ -32,8 +32,8 @@ ccweb 继承下来的插件市场通过 `claude plugin` 子命令读写 Claude �
   不显示 Claude 作用域、市场行可点开详情、来源支持本地路径与可选 Git ref、
   不提供没有 RPC 支撑的「更新」以及额外的重装入口；启停只在已安装列表行，卸载在详情页。
 - 首版只做用户级（`CODEX_HOME`）市场与插件：支持本地路径、`owner/repo` 与 Git URL 的
-  marketplace 添加/移除/刷新、目录搜索与安装/卸载；不做 `plugin/share/*`、应用 OAuth 授权
-  引导、项目级工作区市场发现。
+  marketplace 添加/移除/刷新、目录搜索与安装/卸载；`plugin/share/*`、应用授权引导与
+  项目级工作区市场当时未纳入（已由 ADR 0009 扩展）。
 - 安装/卸载/启停/市场变更全部先确认；安装结果带 `appsNeedingAuth` 时只提示，不自动发起授权。
 - 插件在会话启动时加载：变更后提示重开对话，不自动重启会话。
 - 旧版 Codex 没有 `plugin/*` RPC 时保留入口并提示升级，不硬编码最低版本禁用页面。
@@ -43,4 +43,5 @@ ccweb 继承下来的插件市场通过 `claude plugin` 子命令读写 Claude �
 - 插件状态的唯一真源是 `$CODEXUI_CODEX_HOME` 下的 Codex 配置与插件缓存；本应用不另存目录缓存。
 - `README.md`、`AGENTS.md`、`docs/architecture.md` 与 ADR 0003 中「插件市场已移除 / 无等价物」
   的表述需要同步修正。
-- 远程插件分享、应用授权与项目级市场是后续独立议题，不在本 ADR 范围内。
+- 远程插件分享、应用授权与项目级市场在首版范围之外；这三项已由
+  [ADR 0009](0009-plugin-market-extensions.md) 扩展实现，仍以 Codex 原生协议为真源。

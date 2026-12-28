@@ -15,14 +15,43 @@ import (
 // 所有调用都复用共享 app-server：插件目录、安装状态与 config.toml 的真源都在
 // Codex 自己手里，不另起 `codex plugin` 子进程。
 
+// PluginListOptions 是 plugin/list 的可选参数：工作区 cwd 用于发现仓库市场，
+// marketplaceKinds 用于扩展共享/远程目录范围。
+type PluginListOptions struct {
+	ForceRefetch     bool
+	Cwds             []string
+	MarketplaceKinds []string
+}
+
 // PluginList 读取平台与市场插件列表；forceRefetch 为 true 时让 Codex 重新拉取远程目录。
 func (s *Service) PluginList(ctx context.Context, forceRefetch bool) (json.RawMessage, error) {
-	return s.request(ctx, "plugin/list", map[string]any{"forceRefetch": forceRefetch})
+	return s.PluginListWithOptions(ctx, PluginListOptions{ForceRefetch: forceRefetch})
+}
+
+// PluginListWithOptions 读取插件列表，支持传入工作区 cwd 与 marketplaceKinds。
+func (s *Service) PluginListWithOptions(ctx context.Context, opts PluginListOptions) (json.RawMessage, error) {
+	params := map[string]any{"forceRefetch": opts.ForceRefetch}
+	if len(opts.Cwds) > 0 {
+		params["cwds"] = append([]string(nil), opts.Cwds...)
+	}
+	if len(opts.MarketplaceKinds) > 0 {
+		params["marketplaceKinds"] = append([]string(nil), opts.MarketplaceKinds...)
+	}
+	return s.request(ctx, "plugin/list", params)
 }
 
 // PluginInstalled 读取已安装插件（含 marketplaces 视图）。
 func (s *Service) PluginInstalled(ctx context.Context) (json.RawMessage, error) {
-	return s.request(ctx, "plugin/installed", map[string]any{})
+	return s.PluginInstalledWithCwds(ctx, nil)
+}
+
+// PluginInstalledWithCwds 读取已安装插件，并让 Codex 同时发现给定工作区的仓库市场。
+func (s *Service) PluginInstalledWithCwds(ctx context.Context, cwds []string) (json.RawMessage, error) {
+	params := map[string]any{}
+	if len(cwds) > 0 {
+		params["cwds"] = append([]string(nil), cwds...)
+	}
+	return s.request(ctx, "plugin/installed", params)
 }
 
 // PluginRead 读取单个插件详情。marketplacePath 与 remoteMarketplaceName 必须二选一。
@@ -41,6 +70,11 @@ func (s *Service) PluginRead(ctx context.Context, marketplacePath, remoteMarketp
 
 // PluginSearch 搜索市场插件，支持游标分页。
 func (s *Service) PluginSearch(ctx context.Context, term, cursor string, limit int) (json.RawMessage, error) {
+	return s.PluginSearchWithCwds(ctx, term, cursor, limit, nil)
+}
+
+// PluginSearchWithCwds 搜索市场插件，并把给定工作区作为仓库市场来源。
+func (s *Service) PluginSearchWithCwds(ctx context.Context, term, cursor string, limit int, cwds []string) (json.RawMessage, error) {
 	term = strings.TrimSpace(term)
 	if term == "" {
 		return nil, errors.New("codex: 搜索词不能为空")
@@ -51,6 +85,9 @@ func (s *Service) PluginSearch(ctx context.Context, term, cursor string, limit i
 	}
 	if limit > 0 {
 		params["limit"] = limit
+	}
+	if len(cwds) > 0 {
+		params["cwds"] = append([]string(nil), cwds...)
 	}
 	return s.request(ctx, "plugin/search", params)
 }

@@ -3,7 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { PluginsSettings } from "./PluginsSettings";
 import { SystemDialogs } from "../common/SystemDialogs";
 import { resetCodexPluginStoreForTest } from "../../store/useCodexPluginStore";
-import type { CodexPlugin, CodexPluginDetail, CodexPluginJob, CodexPluginsPayload } from "../../transport/types";
+import type {
+  CodexPlugin,
+  CodexPluginDetail,
+  CodexPluginJob,
+  CodexPluginsPayload,
+  CodexPluginShareItem,
+} from "../../transport/types";
 
 const apiFetch = vi.fn();
 vi.mock("../../lib/runtime", () => ({
@@ -58,7 +64,15 @@ const DETAIL: CodexPluginDetail = {
   description: "Full plugin description",
   skills: [{ name: "sample:hello", description: "Say hello", enabled: true }],
   hooks: [{ key: "hook-1", event_name: "preToolUse" }],
-  apps: [{ id: "app-1", name: "Example App", description: "app desc", category: "tools" }],
+  apps: [
+    {
+      id: "app-1",
+      name: "Example App",
+      description: "app desc",
+      category: "tools",
+      install_url: "https://chatgpt.com/apps/example",
+    },
+  ],
   mcp_servers: ["probe-mcp"],
   scheduled_tasks: [{ key: "task-1", name: "Daily probe" }],
 };
@@ -77,18 +91,40 @@ function jobDone(over: Partial<CodexPluginJob> = {}): CodexPluginJob {
 let listData: CodexPluginsPayload;
 let currentJob: CodexPluginJob | null;
 let detailData: CodexPluginDetail;
+let shareItems: CodexPluginShareItem[];
+let sharesAuthRequired: boolean;
 
 beforeEach(() => {
   resetCodexPluginStoreForTest();
   listData = structuredClone(DATA);
   currentJob = null;
   detailData = DETAIL;
+  shareItems = [];
+  sharesAuthRequired = false;
   apiFetch.mockReset();
   apiFetch.mockImplementation((path: string, init?: RequestInit) => {
     if (path === "/api/codex/plugins" || path.startsWith("/api/codex/plugins?")) {
       return Promise.resolve({ ...listData, job: currentJob });
     }
     if (path === "/api/codex/plugins/job") return Promise.resolve({ job: currentJob });
+    if (path.startsWith("/api/codex/plugins/shares")) {
+      return Promise.resolve({ items: shareItems, auth_required: sharesAuthRequired });
+    }
+    if (path.startsWith("/api/codex/plugins/apps")) {
+      return Promise.resolve({
+        apps: [
+          {
+            id: "app-1",
+            name: "Example App",
+            description: "app desc",
+            category: "tools",
+            accessible: true,
+            enabled: true,
+            plugin_display_names: ["sample"],
+          },
+        ],
+      });
+    }
     if (path.startsWith("/api/codex/plugins/detail")) return Promise.resolve(detailData);
     if (path.startsWith("/api/codex/plugins/search")) {
       return Promise.resolve({
@@ -104,10 +140,43 @@ beforeEach(() => {
     if (path === "/api/codex/plugins/install") {
       currentJob = jobDone({
         message: "插件已安装",
-        warning: "有 1 个应用仍需在 Codex 中完成授权",
-        apps_needing_auth: [{ id: "app-1", name: "Example App" }],
+        warning: "有 1 个应用仍需完成授权",
+        apps_needing_auth: [
+          {
+            id: "app-1",
+            name: "Example App",
+            description: "app desc",
+            category: "tools",
+            install_url: "https://chatgpt.com/apps/example",
+          },
+        ],
       });
       return Promise.resolve({ job: { id: "j1", kind: "install", phase: "running", target: "sample", started_at: "2026-01-01T00:00:00Z" } });
+    }
+    if (path === "/api/codex/plugins/share/save") {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const update = Boolean(body.remote_plugin_id);
+      currentJob = jobDone({
+        kind: update ? "share-update" : "share-save",
+        message: update ? "分享已更新" : "插件已分享",
+        remote_plugin_id: "plugins_456",
+        share_url: "https://chatgpt.example/plugins/share/456",
+      });
+      return Promise.resolve({
+        job: { id: "j1", kind: update ? "share-update" : "share-save", phase: "running", started_at: "2026-01-01T00:00:00Z" },
+      });
+    }
+    if (path === "/api/codex/plugins/share/targets") {
+      currentJob = jobDone({ kind: "share-targets", message: "分享权限已更新" });
+      return Promise.resolve({ job: { id: "j1", kind: "share-targets", phase: "running", started_at: "2026-01-01T00:00:00Z" } });
+    }
+    if (path === "/api/codex/plugins/share/checkout") {
+      currentJob = jobDone({ kind: "share-checkout", message: "已检出共享插件到本地个人市场", marketplace_name: "Personal" });
+      return Promise.resolve({ job: { id: "j1", kind: "share-checkout", phase: "running", started_at: "2026-01-01T00:00:00Z" } });
+    }
+    if (path === "/api/codex/plugins/share/delete") {
+      currentJob = jobDone({ kind: "share-delete", message: "分享已删除" });
+      return Promise.resolve({ job: { id: "j1", kind: "share-delete", phase: "running", started_at: "2026-01-01T00:00:00Z" } });
     }
     if (path === "/api/codex/plugins/enabled") {
       const body = JSON.parse(String(init?.body ?? "{}"));
@@ -182,7 +251,7 @@ describe("PluginsSettings", () => {
     fireEvent.change(search, { target: { value: "sam" } });
     await waitFor(
       () => {
-        expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/codex\/plugins\/search\?q=sam&limit=20$/));
+        expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/codex\/plugins\/search\?q=sam&limit=20&cwd=%2Fws$/));
       },
       { timeout: 1000 },
     );
@@ -207,8 +276,17 @@ describe("PluginsSettings", () => {
         }),
       );
     });
-    expect(await screen.findByText(/以下应用仍需在 Codex 中完成授权/)).toBeTruthy();
+    expect(await screen.findByText(/以下应用仍需在 ChatGPT 应用页完成授权/)).toBeTruthy();
     expect(screen.getByText("Example App")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "打开授权页" })).toHaveAttribute(
+      "href",
+      "https://chatgpt.com/apps/example",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /重新检查授权状态/ }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith("/api/codex/plugins/apps?ids=app-1&refresh=1");
+    });
+    expect(await screen.findByText("（已可用）")).toBeTruthy();
   });
 
   it("插件详情是页内视图，展示组件清单并能返回", async () => {
@@ -289,5 +367,272 @@ describe("PluginsSettings", () => {
     expect(await screen.findByText("部分市场加载失败")).toBeTruthy();
     expect(screen.getByText("/tmp/bad/marketplace.json")).toBeTruthy();
     expect(screen.getByText(/插件操作失败/)).toBeTruthy();
+  });
+
+  it("详情页展示应用授权链接，并可创建分享", async () => {
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看「Sample Plugin」详情" }));
+
+    expect(await screen.findByText("Full plugin description")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "打开授权页" })).toHaveAttribute(
+      "href",
+      "https://chatgpt.com/apps/example",
+    );
+    expect(await screen.findByText("可用")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /私有/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /列出（LISTED）/ })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /未列出链接/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /高级：指定共享对象/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /添加共享对象/ }));
+    fireEvent.change(within(dialog).getByLabelText("共享对象 ID"), { target: { value: "u1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建分享" }));
+
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/save",
+        expect.objectContaining({
+          body: JSON.stringify({
+            plugin_id: "sample@probe-market",
+            cwd: "/ws",
+            remote_plugin_id: "",
+            discoverability: "UNLISTED",
+            share_targets: [{ principal_type: "user", principal_id: "u1", role: "reader" }],
+          }),
+        }),
+      );
+    });
+  });
+
+  it("分享页签未登录时显示 ChatGPT 账号登录引导", async () => {
+    sharesAuthRequired = true;
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /分享/ }));
+    expect(await screen.findByText("插件分享需要 ChatGPT 官方账号登录")).toBeTruthy();
+    expect(screen.getByText(/设置 → 模型/)).toBeTruthy();
+  });
+
+  it("未登录 ChatGPT 账号时提示登录、禁用详情页分享且本地市场仍可用", async () => {
+    listData = { ...listData, auth_required: true };
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    expect(
+      screen.getByText(/请到「设置 → 模型」登录 ChatGPT 官方账号后使用插件分享与共享目录/),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看「Sample Plugin」详情" }));
+    expect(await screen.findByText("Full plugin description")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "分享" })).toBeDisabled();
+    expect(
+      screen.getByText(/插件分享需要 ChatGPT 官方账号：请到「设置 → 模型」登录后再分享/),
+    ).toBeTruthy();
+  });
+
+  it("分享页签可更新分享内容并经确认删除分享", async () => {
+    shareItems = [
+      {
+        plugin: {
+          ...installed,
+          installed_path: "/tmp/market/plugins/sample",
+          share_context: {
+            remote_plugin_id: "plugins_123",
+            remote_version: "1.0.0",
+            share_url: "https://chatgpt.example/plugins/share/123",
+            discoverability: "UNLISTED",
+            creator_name: "Alice",
+            can_publish_to_workspace: true,
+            share_principals: [
+              { principal_type: "user", principal_id: "u1", name: "Alice", role: "editor" },
+              { principal_type: "workspace", principal_id: "acc-1", name: "Workspace", role: "reader" },
+            ],
+          },
+        },
+        local_plugin_path: "/tmp/market/plugins/sample",
+      },
+    ];
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /分享/ }));
+
+    expect(await screen.findByText("未列出链接")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "https://chatgpt.example/plugins/share/123" })).toHaveAttribute(
+      "href",
+      "https://chatgpt.example/plugins/share/123",
+    );
+    expect(screen.getByText(/Alice（user · editor）、Workspace（workspace · reader）/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "更新分享内容" }));
+    const updateDialog = await screen.findByRole("dialog");
+    expect(within(updateDialog).getByText("更新分享「Installed Plugin」？")).toBeTruthy();
+    fireEvent.click(within(updateDialog).getByRole("button", { name: "更新分享" }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/save",
+        expect.objectContaining({
+          body: JSON.stringify({
+            plugin_id: installed.id,
+            cwd: "/ws",
+            remote_plugin_id: "plugins_123",
+            discoverability: "",
+            share_targets: [],
+          }),
+        }),
+      );
+    });
+
+    expect(await screen.findByText("分享已更新")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "删除分享" }));
+    const deleteDialog = await screen.findByRole("dialog");
+    expect(within(deleteDialog).getByText("删除分享「Installed Plugin」？")).toBeTruthy();
+    fireEvent.click(within(deleteDialog).getByRole("button", { name: "删除分享" }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/delete",
+        expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "plugins_123" }) }),
+      );
+    });
+  });
+
+  it("分享权限弹窗预填可编辑对象，只读展示 Codex 管理对象并提交权限", async () => {
+    shareItems = [
+      {
+        plugin: {
+          ...installed,
+          share_context: {
+            remote_plugin_id: "plugins_123",
+            discoverability: "UNLISTED",
+            can_publish_to_workspace: false,
+            share_principals: [
+              { principal_type: "user", principal_id: "u1", name: "Alice", role: "editor" },
+              { principal_type: "group", principal_id: "g1", name: "Team", role: "reader" },
+              { principal_type: "workspace", principal_id: "acc-1", name: "Workspace", role: "reader" },
+            ],
+          },
+        },
+      },
+    ];
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /分享/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑可见范围" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /未列出链接/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /列出（LISTED）/ })).toBeDisabled();
+    const ids = within(dialog).getAllByLabelText("共享对象 ID") as HTMLInputElement[];
+    expect(ids.map((el) => el.value)).toEqual(["u1", "g1"]);
+    expect(within(dialog).getByText("由 Codex 自动管理")).toBeTruthy();
+    expect(within(dialog).getByText("Workspace · workspace · reader")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: /私有/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存权限" }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/targets",
+        expect.objectContaining({
+          body: JSON.stringify({
+            remote_plugin_id: "plugins_123",
+            discoverability: "PRIVATE",
+            share_targets: [
+              { principal_type: "user", principal_id: "u1", role: "editor" },
+              { principal_type: "group", principal_id: "g1", role: "reader" },
+            ],
+          }),
+        }),
+      );
+    });
+  });
+
+  it("创建分享时共享对象 ID 非法会就地报错", async () => {
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看「Sample Plugin」详情" }));
+    await screen.findByText("Full plugin description");
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /高级：指定共享对象/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /添加共享对象/ }));
+    fireEvent.change(within(dialog).getByLabelText("共享对象 ID"), { target: { value: "u 1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建分享" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("共享对象需要填写主体 ID");
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/codex/plugins/share/save", expect.anything());
+  });
+
+  it("工作区与共享市场只读展示，共享插件可检出且仍可安装", async () => {
+    const wsp: CodexPlugin = {
+      ...sample,
+      id: "wsp@ws-market",
+      name: "wsp",
+      marketplace_name: "ws-market",
+      marketplace_path: "/ws/.agents/plugins/marketplace.json",
+      source: { type: "local", path: "/ws/plugins/wsp" },
+      interface: { ...sample.interface!, display_name: "Workspace Plugin" },
+    };
+    const shared: CodexPlugin = {
+      ...sample,
+      id: "sharedthing@shared-market",
+      name: "sharedthing",
+      marketplace_name: "shared-market",
+      marketplace_path: undefined,
+      source: { type: "remote" },
+      remote_plugin_id: "plugins_777",
+      share_context: {
+        remote_plugin_id: "plugins_777",
+        discoverability: "UNLISTED",
+        share_url: "https://chatgpt.example/plugins/share/777",
+      },
+      interface: { ...sample.interface!, display_name: "Shared Thing" },
+    };
+    listData = {
+      ...listData,
+      marketplaces: [
+        {
+          name: "ws-market",
+          path: "/ws/.agents/plugins/marketplace.json",
+          display_name: "Workspace Market",
+          origin: "workspace",
+          plugins: [wsp],
+        },
+        {
+          name: "shared-market",
+          display_name: "Shared Market",
+          origin: "shared",
+          plugins: [shared],
+        },
+      ],
+      installed: [],
+    };
+    renderPage();
+    expect(await screen.findByText("还没有安装任何插件")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /插件市场/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "市场来源（2）" }));
+
+    const wsRow = screen.getByText("ws-market").closest("li") as HTMLElement;
+    expect(within(wsRow).getByText("工作区")).toBeTruthy();
+    expect(within(wsRow).getByText("随工作区发现")).toBeTruthy();
+    expect(within(wsRow).queryByRole("button")).toBeNull();
+
+    const sharedRow = screen.getByText("shared-market").closest("li") as HTMLElement;
+    expect(within(sharedRow).getByText("共享给我")).toBeTruthy();
+    expect(within(sharedRow).getByText("远程共享目录")).toBeTruthy();
+    expect(within(sharedRow).queryByRole("button")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "检出" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("检出共享插件「Shared Thing」？")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "检出" }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/checkout",
+        expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "plugins_777" }) }),
+      );
+    });
   });
 });

@@ -3,25 +3,28 @@
 // 布局对齐上游 PluginDetailsView：
 //   返回 → ID / 标签 → 风险提示 → 组件计数格 → 描述/元信息 → 组件清单 → 底部操作条。
 //
-// 这里只有「改这个插件」的动作（安装或卸载），没有启停：启停属于已安装列表行上的
-// Switch，不在详情页出现第二次。组件清单必须展示：插件能带 hooks、MCP server 与
-// 定时任务，安装前先看清它要做什么。
+// 这里只有「改这个插件」的动作（安装/卸载、分享/检出），没有启停：启停属于已安装
+// 列表行上的 Switch，不在详情页出现第二次。组件清单必须展示：插件能带 hooks、MCP
+// server、apps 与定时任务，安装前先看清它要做什么。
 
 import type { ReactNode } from "react";
 import { useT } from "../../../lib/i18n";
 import {
+  pluginAppInstallURL,
+  pluginCanShare,
   pluginComponentSummary,
   pluginDisplayName,
   pluginInstallBlockReason,
   pluginLongDescription,
   pluginMarketplaceName,
+  pluginShareRemoteID,
   pluginSourceLabel,
   pluginVersion,
   safeExternalUrl,
 } from "../../../lib/codexPlugins";
 import { Button } from "../../common/Button";
 import { IconAlert, IconChevronLeft, IconExternal, IconRefresh, IconTrash } from "../../common/Icons";
-import type { CodexPlugin, CodexPluginDetail } from "../../../transport/types";
+import type { CodexPlugin, CodexPluginAppStatus, CodexPluginDetail } from "../../../transport/types";
 import { PluginTag } from "./PluginRow";
 
 export function PluginDetailsView({
@@ -29,22 +32,40 @@ export function PluginDetailsView({
   loading,
   error,
   installed,
+  marketplaceOrigin,
+  appStatus,
+  appsAuthRequired,
+  appsLoading,
+  appsError,
+  shareAuthRequired,
   busy,
   onBack,
   onRetry,
   onInstall,
   onUninstall,
+  onShare,
+  onCheckout,
+  onCheckApps,
 }: {
   detail: CodexPluginDetail | null;
   loading: boolean;
   error: string | null;
   /** 已安装时是列表里那条记录；未安装（从市场点进来）时为 undefined。 */
   installed?: CodexPlugin;
+  marketplaceOrigin?: string;
+  appStatus?: Record<string, CodexPluginAppStatus>;
+  appsAuthRequired?: boolean;
+  appsLoading?: boolean;
+  appsError?: string | null;
+  shareAuthRequired?: boolean;
   busy: boolean;
   onBack: () => void;
   onRetry: () => void;
   onInstall: (p: CodexPlugin) => void;
   onUninstall: (p: CodexPlugin) => void;
+  onShare?: (p: CodexPlugin) => void;
+  onCheckout?: (p: CodexPlugin) => void;
+  onCheckApps?: (ids: string[], refresh: boolean) => void;
 }) {
   const t = useT();
 
@@ -81,6 +102,11 @@ export function PluginDetailsView({
 
   const p = detail.plugin;
   const current = installed ?? (p.installed ? p : undefined);
+  const shareCandidate = current ?? p;
+  const canShare = marketplaceOrigin !== "shared" && pluginCanShare(shareCandidate);
+  const shareRemoteID = pluginShareRemoteID(shareCandidate);
+  const sharedOrigin = marketplaceOrigin === "shared";
+  const appIds = detail.apps.map((a) => a.id).filter(Boolean);
   const name = pluginDisplayName(p);
   const description = pluginLongDescription(p, detail.description);
   const version = pluginVersion(p);
@@ -288,14 +314,65 @@ export function PluginDetailsView({
               </ComponentGroup>
             )}
             {detail.apps.length > 0 && (
-              <ComponentGroup title={t("应用", "Apps")}>
-                {detail.apps.map((app) => (
-                  <li key={app.id} className="break-words">
-                    <span className="text-ink">{app.name || app.id}</span>
-                    {app.category && <span className="text-faint"> · {app.category}</span>}
-                    {app.description && <span className="text-muted"> — {app.description}</span>}
+              <ComponentGroup
+                title={t("应用", "Apps")}
+                action={
+                  onCheckApps && appIds.length > 0 ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || Boolean(appsLoading)}
+                      onClick={() => onCheckApps(appIds, true)}
+                      icon={<IconRefresh size={11} />}
+                    >
+                      {appsLoading ? t("检查中…", "Checking…") : t("检查授权状态", "Check authorization")}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {detail.apps.map((app) => {
+                  const status = appStatus?.[app.id];
+                  const authURL = pluginAppInstallURL(app);
+                  return (
+                    <li key={app.id} className="break-words">
+                      <span className="text-ink">{app.name || app.id}</span>
+                      {app.category && <span className="text-faint"> · {app.category}</span>}
+                      {status && (
+                        <span className="ml-1.5">
+                          <PluginTag tone={status.accessible ? "brand" : "warn"}>
+                            {status.accessible ? t("可用", "available") : t("需授权", "needs auth")}
+                          </PluginTag>
+                        </span>
+                      )}
+                      {app.description && <span className="text-muted"> — {app.description}</span>}
+                      {authURL && (
+                        <>
+                          {" "}
+                          <a
+                            href={authURL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 text-brand hover:underline"
+                          >
+                            {t("打开授权页", "Open authorization page")}
+                            <IconExternal size={10} />
+                          </a>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+                {appsAuthRequired && (
+                  <li className="text-[10.5px] leading-relaxed text-warn">
+                    {t(
+                      "检查应用授权状态需要 ChatGPT 官方账号登录；可先打开应用授权页完成连接。",
+                      "Checking app authorization requires a ChatGPT account; you can still open each app's authorization page.",
+                    )}
                   </li>
-                ))}
+                )}
+                {appsError && (
+                  <li className="break-words text-[10.5px] leading-relaxed text-danger">{appsError}</li>
+                )}
               </ComponentGroup>
             )}
             {detail.scheduled_tasks.length > 0 && (
@@ -311,7 +388,36 @@ export function PluginDetailsView({
         )}
       </section>
 
+      {canShare && shareAuthRequired && (
+        <p className="rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-2 text-[11px] leading-relaxed text-warn">
+          {t(
+            "插件分享需要 ChatGPT 官方账号：请到「设置 → 模型」登录后再分享；本地与工作区市场不受影响。",
+            "Plugin sharing requires a ChatGPT account. Sign in via Settings → Models first; local and workspace marketplaces still work.",
+          )}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+        {canShare && onShare && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy || Boolean(shareAuthRequired)}
+            onClick={() => onShare(shareCandidate)}
+          >
+            {shareRemoteID ? t("更新分享", "Update share") : t("分享", "Share")}
+          </Button>
+        )}
+        {sharedOrigin && shareRemoteID && onCheckout && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onCheckout(shareCandidate)}
+          >
+            {t("检出到本地", "Check out")}
+          </Button>
+        )}
         {current ? (
           <Button
             size="sm"
@@ -338,10 +444,21 @@ export function PluginDetailsView({
   );
 }
 
-function ComponentGroup({ title, children }: { title: string; children: ReactNode }) {
+function ComponentGroup({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div>
-      <h4 className="mb-1 text-[10.5px] font-medium text-muted">{title}</h4>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h4 className="text-[10.5px] font-medium text-muted">{title}</h4>
+        {action}
+      </div>
       <ul className="space-y-0.5 pl-3">{children}</ul>
     </div>
   );

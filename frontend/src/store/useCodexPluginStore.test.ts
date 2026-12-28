@@ -205,4 +205,119 @@ describe("useCodexPluginStore", () => {
     expect(useCodexPluginStore.getState().detail).toBeNull();
     expect(useCodexPluginStore.getState().detailTarget).toBeNull();
   });
+
+  it("setCwd 重置工作区相关状态，load 与搜索带上 cwd", async () => {
+    apiFetch.mockImplementation((path: string) => {
+      if (path.startsWith("/api/codex/plugins/search")) return Promise.resolve({ items: [] });
+      return Promise.resolve(PAYLOAD);
+    });
+    const store = useCodexPluginStore.getState();
+    store.setCwd("/ws");
+    await useCodexPluginStore.getState().load(false);
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/codex/plugins?cwd=%2Fws");
+    expect(useCodexPluginStore.getState().loaded).toBe(true);
+
+    useCodexPluginStore.setState({
+      shares: [{ plugin }],
+      sharesLoaded: true,
+      appStatus: { a: { id: "a", name: "A", accessible: true, enabled: true, plugin_display_names: [] } },
+    });
+    useCodexPluginStore.getState().setCwd("/ws");
+    expect(useCodexPluginStore.getState().loaded).toBe(true);
+    expect(useCodexPluginStore.getState().shares).toHaveLength(1);
+
+    useCodexPluginStore.getState().setCwd("/other");
+    expect(useCodexPluginStore.getState().loaded).toBe(false);
+    expect(useCodexPluginStore.getState().shares).toEqual([]);
+    expect(useCodexPluginStore.getState().sharesLoaded).toBe(false);
+    expect(useCodexPluginStore.getState().appStatus).toEqual({});
+
+    useCodexPluginStore.getState().setSearchQuery("sam");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^\/api\/codex\/plugins\/search\?q=sam&limit=20&cwd=%2Fother$/),
+    );
+  });
+
+  it("loadShares 与 loadApps 归一化并记录 auth_required/错误", async () => {
+    apiFetch.mockResolvedValueOnce({
+      auth_required: true,
+      items: [{ plugin: { ...plugin, share_context: { remote_plugin_id: "p1", share_url: "https://x.test/p1" } } }],
+    });
+    await useCodexPluginStore.getState().loadShares();
+    expect(useCodexPluginStore.getState().sharesLoaded).toBe(true);
+    expect(useCodexPluginStore.getState().sharesAuthRequired).toBe(true);
+    expect(useCodexPluginStore.getState().shares[0].plugin.share_context?.remote_plugin_id).toBe("p1");
+
+    apiFetch.mockResolvedValueOnce({
+      apps: [
+        { id: "app-1", name: "App", accessible: false, enabled: true, plugin_display_names: [] },
+        { id: "app-2", name: "App 2", accessible: true, enabled: false, plugin_display_names: [] },
+      ],
+    });
+    const res = await useCodexPluginStore.getState().loadApps(["app-1", "app-2"], true);
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/codex/plugins/apps?ids=app-1%2Capp-2&refresh=1");
+    expect(res?.apps).toHaveLength(2);
+    expect(useCodexPluginStore.getState().appStatus["app-1"].accessible).toBe(false);
+    expect(useCodexPluginStore.getState().appsAuthRequired).toBe(false);
+
+    apiFetch.mockResolvedValueOnce({ auth_required: true, apps: [] });
+    await useCodexPluginStore.getState().loadApps(["app-1"], false);
+    expect(useCodexPluginStore.getState().appsAuthRequired).toBe(true);
+
+    apiFetch.mockRejectedValueOnce(new Error("app list failed"));
+    expect(await useCodexPluginStore.getState().loadApps(["app-1"])).toBeNull();
+    expect(useCodexPluginStore.getState().appsError).toContain("app list failed");
+  });
+
+  it("分享写操作发送对应请求体，完成后刷新列表与已加载的分享", async () => {
+    apiFetch.mockImplementation((path: string) => {
+      if (path === "/api/codex/plugins/job") {
+        return Promise.resolve({
+          job: { id: "j", kind: "share-save", phase: "done", message: "ok", started_at: "2026-01-01T00:00:00Z" },
+        });
+      }
+      if (path === "/api/codex/plugins") return Promise.resolve(PAYLOAD);
+      if (path.startsWith("/api/codex/plugins/shares")) return Promise.resolve({ items: [] });
+      return Promise.resolve({ job: { id: "j", kind: "share-save", phase: "running", started_at: "2026-01-01T00:00:00Z" } });
+    });
+    useCodexPluginStore.setState({ sharesLoaded: true, cwd: "/ws" });
+
+    const opts = {
+      discoverability: "UNLISTED",
+      shareTargets: [{ principal_type: "user" as const, principal_id: "u1", role: "editor" as const }],
+    };
+    expect(await useCodexPluginStore.getState().shareSave(plugin.id, opts)).toBe(true);
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/api/codex/plugins/share/save",
+      expect.objectContaining({
+        body: JSON.stringify({
+          plugin_id: plugin.id,
+          cwd: "/ws",
+          remote_plugin_id: "",
+          discoverability: "UNLISTED",
+          share_targets: [{ principal_type: "user", principal_id: "u1", role: "editor" }],
+        }),
+      }),
+    );
+    expect(apiFetch).toHaveBeenCalledWith("/api/codex/plugins/shares");
+
+    await useCodexPluginStore.getState().updateShareTargets("p1", "LISTED", []);
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/api/codex/plugins/share/targets",
+      expect.objectContaining({
+        body: JSON.stringify({ remote_plugin_id: "p1", discoverability: "LISTED", share_targets: [] }),
+      }),
+    );
+    await useCodexPluginStore.getState().checkoutShare("p1");
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/api/codex/plugins/share/checkout",
+      expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "p1" }) }),
+    );
+    await useCodexPluginStore.getState().deleteShare("p1");
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/api/codex/plugins/share/delete",
+      expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "p1" }) }),
+    );
+  });
 });
