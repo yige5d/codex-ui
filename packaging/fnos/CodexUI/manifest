@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.15
+version                    = 0.1.16
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 插件市场支持 plugin/share 分享与共享插件检出、应用授权引导（app/list 状态与安全外链）、当前工作区的只读市场发现与 shared-with-me 目录；ChatGPT 账号未登录时降级并提示登录；修复与完善插件市场交互与测试
+changelog                  = 修复插件市场代码审查问题：符号链接来源判定、切换工作区异步竞态、分享权限二次确认与提示、共享插件只提供检出、安装结果应用说明与分类；补充 RPC 参数/分页/符号链接/竞态测试

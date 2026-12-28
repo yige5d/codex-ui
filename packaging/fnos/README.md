@@ -9,28 +9,28 @@
 
 ```bash
 # 个人自用未签名包（必须显式给新版本号，默认拒绝覆盖同版本产物）
-make fpk-local V=0.1.15
-# 等价：./packaging/fnos/build-local.sh 0.1.15
+make fpk-local V=0.1.16
+# 等价：./packaging/fnos/build-local.sh 0.1.16
 
 # 正式包（先按 fnpack 文档导入开发者证书，仅对外分发需要）
 ./packaging/fnos/build.sh
 
 # 指定版本（同时改写打包副本 manifest 的 version）
-V=0.1.15 ./packaging/fnos/build.sh --nosign
+V=0.1.16 ./packaging/fnos/build.sh --nosign
 ```
 
 产物在 `packaging/fnos/dist/CodexUI-<版本>.fpk`（`dist/` 不进仓库）；包内 `share/` 附带
 `LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。
 飞牛应用中心 → 手动安装 → 选择该 fpk 即可安装。
 
-> 当前版本为 `0.1.15`；旧的 `0.1.14.fpk` 已过期；`--nosign` 包仅用于自己设备测试，不要对外分发。
+> 当前版本为 `0.1.16`；旧的 `0.1.15.fpk` 已过期；`--nosign` 包仅用于自己设备测试，不要对外分发。
 > 正式发布前仍需用 fnpack 开发者证书签名（不带 `--nosign`）。
 
 ## 个人自用：未签名安装与升级
 
 不需要飞牛开发者证书时的推荐做法：
 
-1. 每次改动后递增版本号构建（`make fpk-local V=0.1.15`，下一次用 `0.1.16`）。
+1. 每次改动后递增版本号构建（`make fpk-local V=0.1.16`，下一次用 `0.1.17`）。
    `build-local.sh` 会拒绝没有版本号的调用；已存在同版本 `CodexUI-<V>.fpk` 时也会拒绝，
    真要在本机重建同版本需显式加 `FORCE=1`（不建议，容易和已安装版本混淆）。
 2. 在飞牛应用中心选择“手动安装”，选 `packaging/fnos/dist/CodexUI-<V>.fpk`。
@@ -46,7 +46,7 @@ CodexUI 的后端与前端都打进同一个 `bin/codexui`，不依赖应用中�
 
 ```bash
 # 先构建单二进制（与当前仓库源码一致）
-make release V=0.1.15
+make release V=0.1.16
 
 # 直接在终端/后台运行；默认复用可写的 /vol1/@appdata/CodexUI，否则用 $HOME/.codexui
 ./packaging/fnos/run-standalone.sh
