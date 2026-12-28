@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.14
+version                    = 0.1.15
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 外部 Codex Thread 自动导入侧栏（快照/去重/续聊保护）；修复新建会话被误判为 Codex 侧 Thread 已不存在（缺失检测改用 thread/read 复核并排除存活会话）；托管企业微信 wecom-cli、统一飞书 lark-cli 与钉钉 dws 连接器；运行时中文字体迁移与界面修复
+changelog                  = 插件市场支持 plugin/share 分享与共享插件检出、应用授权引导（app/list 状态与安全外链）、当前工作区的只读市场发现与 shared-with-me 目录；ChatGPT 账号未登录时降级并提示登录；修复与完善插件市场交互与测试
