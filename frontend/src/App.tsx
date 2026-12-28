@@ -171,16 +171,6 @@ function AppShell() {
     window.addEventListener("codexui:open-settings", onOpen);
     return () => window.removeEventListener("codexui:open-settings", onOpen);
   }, []);
-  useEffect(() => {
-    const onFeature = (e: Event) => {
-      const key = (e as CustomEvent<{ key?: FeatureKey }>).detail?.key;
-      if (!key) return;
-      setSettingsOpen(false);
-      setView(key);
-    };
-    window.addEventListener("codexui:open-feature", onFeature);
-    return () => window.removeEventListener("codexui:open-feature", onFeature);
-  }, []);
   const workspaceMounted = useLazyMount(workspaceOpen);
   const viewMounted = useLazyMount(view !== null);
   /**

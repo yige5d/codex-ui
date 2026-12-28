@@ -1869,7 +1869,8 @@ export type BuiltinRuntimeId =
   | "gh"
   | "glab"
   | "lark-cli"
-  | "dws";
+  | "dws"
+  | "wecom-cli";
 
 /** 内置托管运行时行（`GET /api/runtimes/registry` 的 builtin 项）。 */
 export interface BuiltinRuntimeItem {
