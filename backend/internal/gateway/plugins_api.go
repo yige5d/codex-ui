@@ -267,18 +267,43 @@ func pathWithinAnyCwd(path string, cwds []string) bool {
 	if path == "" || len(cwds) == 0 {
 		return false
 	}
-	path = filepath.Clean(path)
+	path = resolvePathBestEffort(path)
 	for _, cwd := range cwds {
 		cwd = strings.TrimSpace(cwd)
 		if cwd == "" {
 			continue
 		}
-		rel, err := filepath.Rel(filepath.Clean(cwd), path)
+		root := resolvePathBestEffort(cwd)
+		rel, err := filepath.Rel(root, path)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
 			return true
 		}
 	}
 	return false
+}
+
+// resolvePathBestEffort 解析符号链接后的真实路径；市场声明文件通常还不存在，
+// 所以从最深的已存在祖先开始解析，再把剩余部分拼回去。避免词法前缀把
+// 工作区内的软链指向工作区外时误判成工作区市场（或反向误判）。
+func resolvePathBestEffort(p string) string {
+	clean := filepath.Clean(p)
+	if real, err := filepath.EvalSymlinks(clean); err == nil {
+		return real
+	}
+	tail := []string{}
+	cur := clean
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(append([]string{real}, tail...)...)
+		}
+	}
+	return clean
 }
 
 func installedFromMarketplaces(marketplaces []codexPluginMarketplaceView) []codexPluginView {

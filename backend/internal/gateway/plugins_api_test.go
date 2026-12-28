@@ -21,9 +21,11 @@ import (
 // ---- 假 Codex app-server：给 gateway 的插件路由测试提供可编程 JSON-RPC ----
 
 type fakeCodexFixture struct {
-	Plugins     map[string]json.RawMessage `json:"plugins"`
-	Unsupported map[string]bool            `json:"unsupported"`
-	Errors      map[string]string          `json:"errors,omitempty"`
+	Plugins      map[string]json.RawMessage `json:"plugins"`
+	Unsupported  map[string]bool            `json:"unsupported"`
+	Errors       map[string]string          `json:"errors,omitempty"`
+	AppListPages []json.RawMessage          `json:"appListPages,omitempty"`
+	RequestLog   string                     `json:"requestLog,omitempty"`
 }
 
 // TestFakeCodexAppServerHelper 仅在子进程里运行（GO_WANT_FAKE_CODEX_SERVER=1），
@@ -46,6 +48,7 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 	if rawList, ok := fixture.Plugins["plugin/list"]; ok {
 		_ = json.Unmarshal(rawList, &listDoc)
 	}
+	appListPage := 0
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	for sc.Scan() {
@@ -56,6 +59,14 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil || len(req.ID) == 0 {
 			continue
+		}
+		if fixture.RequestLog != "" && req.Method != "initialize" {
+			if line, err := json.Marshal(map[string]any{"method": req.Method, "params": req.Params}); err == nil {
+				if f, err := os.OpenFile(fixture.RequestLog, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+					_, _ = f.Write(append(line, '\n'))
+					_ = f.Close()
+				}
+			}
 		}
 		respond := func(v any) {
 			b, _ := json.Marshal(map[string]any{"id": req.ID, "result": v})
@@ -136,6 +147,15 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 		}
 		if msg, hasErr := errorFor(req.Method); hasErr {
 			respondErr(-32600, msg)
+			continue
+		}
+		if req.Method == "app/list" && len(fixture.AppListPages) > 0 {
+			idx := appListPage
+			if idx >= len(fixture.AppListPages) {
+				idx = len(fixture.AppListPages) - 1
+			}
+			appListPage++
+			respond(json.RawMessage(fixture.AppListPages[idx]))
 			continue
 		}
 		rawRes, ok := fixture.Plugins[req.Method]

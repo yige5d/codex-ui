@@ -2,12 +2,16 @@
 //
 // 分享依赖 ChatGPT 官方账号；没有登录时这里只显示引导，不把整页插件功能拖挂。
 
+import { useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { copyText } from "../../../lib/clipboard";
 import {
   pluginDisplayName,
   pluginShareDiscoverability,
+  pluginShareDiscoverabilityLabel,
+  pluginSharePrincipalTypeLabel,
   pluginShareRemoteID,
+  pluginShareRoleLabel,
   safeExternalUrl,
 } from "../../../lib/codexPlugins";
 import { useAppStore } from "../../../store/useAppStore";
@@ -15,19 +19,6 @@ import { Button } from "../../common/Button";
 import { IconAlert, IconExternal, IconRefresh, IconTrash } from "../../common/Icons";
 import { PluginTag } from "./PluginRow";
 import type { CodexPluginShareItem } from "../../../transport/types";
-
-function discoverabilityLabel(value: string, t: (zh: string, en: string) => string): string {
-  switch ((value || "").toUpperCase()) {
-    case "PRIVATE":
-      return t("私有", "Private");
-    case "UNLISTED":
-      return t("未列出链接", "Unlisted");
-    case "LISTED":
-      return t("已列出", "Listed");
-    default:
-      return value || t("未知", "Unknown");
-  }
-}
 
 export function SharesTab({
   shares,
@@ -56,6 +47,7 @@ export function SharesTab({
 }) {
   const t = useT();
   const showToast = useAppStore((s) => s.showToast);
+  const [copyError, setCopyError] = useState<{ key: string; message: string } | null>(null);
 
   if (authRequired) {
     return (
@@ -109,11 +101,12 @@ export function SharesTab({
         const p = item.plugin;
         const name = pluginDisplayName(p);
         const remoteID = pluginShareRemoteID(p);
+        const rowKey = remoteID || p.id;
         const discoverability = pluginShareDiscoverability(p);
         const shareURL = safeExternalUrl(p.share_context?.share_url);
         const principals = p.share_context?.share_principals || [];
         return (
-          <li key={remoteID || p.id} className="rounded-xl border border-line bg-panel/50 px-3 py-2.5">
+          <li key={rowKey} className="rounded-xl border border-line bg-panel/50 px-3 py-2.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <button
                 type="button"
@@ -125,7 +118,9 @@ export function SharesTab({
               </button>
               <div className="flex shrink-0 flex-wrap items-center gap-1">
                 {p.local_version || p.version ? <PluginTag>{p.local_version || p.version}</PluginTag> : null}
-                {discoverability && <PluginTag tone="brand">{discoverabilityLabel(discoverability, t)}</PluginTag>}
+                {discoverability && (
+                  <PluginTag tone="brand">{pluginShareDiscoverabilityLabel(discoverability, t)}</PluginTag>
+                )}
                 {p.share_context?.remote_version && (
                   <PluginTag title={t("远端版本", "Remote version")}>{p.share_context.remote_version}</PluginTag>
                 )}
@@ -141,7 +136,10 @@ export function SharesTab({
                 <div className="break-words">
                   {t("共享对象：", "Shared with: ")}
                   {principals
-                    .map((pr) => `${pr.name || pr.principal_id}（${pr.principal_type} · ${pr.role}）`)
+                    .map(
+                      (pr) =>
+                        `${pr.name || pr.principal_id}（${pluginSharePrincipalTypeLabel(pr.principal_type, t)} · ${pluginShareRoleLabel(pr.role, t)}）`,
+                    )
                     .join("、")}
                 </div>
               )}
@@ -162,14 +160,30 @@ export function SharesTab({
                   size="sm"
                   variant="ghost"
                   onClick={() => {
+                    setCopyError(null);
                     void copyText(shareURL).then((ok) => {
-                      showToast(ok ? t("已复制分享链接", "Share link copied") : t("复制失败", "Copy failed"));
+                      if (ok) {
+                        showToast(t("已复制分享链接", "Share link copied"));
+                      } else {
+                        setCopyError({
+                          key: rowKey,
+                          message: t(
+                            "复制失败，请长按链接手动复制",
+                            "Copy failed — long-press the link to copy manually",
+                          ),
+                        });
+                      }
                     });
                   }}
                 >
                   {t("复制链接", "Copy link")}
                 </Button>
               </div>
+            )}
+            {copyError?.key === rowKey && (
+              <p role="alert" className="mt-1 text-[10.5px] leading-relaxed text-danger">
+                {copyError.message}
+              </p>
             )}
 
             <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-line pt-2">

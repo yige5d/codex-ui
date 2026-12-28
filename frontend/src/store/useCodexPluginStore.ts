@@ -109,6 +109,7 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let searchSeq = 0;
 let detailSeq = 0;
+let cwdEpoch = 0;
 
 const EMPTY_SEARCH: SearchState = {
   query: "",
@@ -173,6 +174,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     const state = get();
     const cursor = append ? state.search.cursor : "";
     const seq = append ? searchSeq : ++searchSeq;
+    const epoch = cwdEpoch;
     if (append) set({ search: { ...state.search, loadingMore: true, error: null } });
     else set({ search: { ...state.search, loading: true, loadingMore: false, error: null } });
     try {
@@ -181,7 +183,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
       const cwd = get().cwd;
       if (cwd) qs.set("cwd", cwd);
       const page = normalizeCodexPluginSearch(await apiFetch(`/api/codex/plugins/search?${qs.toString()}`));
-      if (seq !== searchSeq) return;
+      if (seq !== searchSeq || epoch !== cwdEpoch) return;
       const cur = get().search;
       set({
         search: {
@@ -194,7 +196,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         },
       });
     } catch (e) {
-      if (seq !== searchSeq) return;
+      if (seq !== searchSeq || epoch !== cwdEpoch) return;
       set({ search: { ...get().search, loading: false, loadingMore: false, error: errText(e) } });
     }
   };
@@ -226,6 +228,13 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     setCwd: (cwd) => {
       const next = cwd.trim();
       if (get().cwd === next) return;
+      cwdEpoch++;
+      searchSeq++;
+      detailSeq++;
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
       set({
         cwd: next,
         loaded: false,
@@ -251,6 +260,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     },
 
     load: async (refresh = false) => {
+      const epoch = cwdEpoch;
       const first = !get().loaded;
       set({
         loading: first,
@@ -264,6 +274,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         if (cwd) qs.set("cwd", cwd);
         const url = qs.toString() ? `/api/codex/plugins?${qs.toString()}` : "/api/codex/plugins";
         const data = normalizeCodexPlugins(await apiFetch(url));
+        if (epoch !== cwdEpoch) return;
         set({
           data,
           loaded: true,
@@ -281,6 +292,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
           }
         }
       } catch (e) {
+        if (epoch !== cwdEpoch) return;
         set({ error: errText(e), loading: false, refreshing: false });
       }
     },
@@ -291,9 +303,11 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
     },
 
     loadShares: async () => {
+      const epoch = cwdEpoch;
       set({ sharesLoading: true, sharesError: null });
       try {
         const payload = normalizeCodexPluginShares(await apiFetch("/api/codex/plugins/shares"));
+        if (epoch !== cwdEpoch) return;
         set({
           shares: payload.items || [],
           sharesLoaded: true,
@@ -302,11 +316,13 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
           sharesError: null,
         });
       } catch (e) {
+        if (epoch !== cwdEpoch) return;
         set({ sharesLoading: false, sharesLoaded: true, sharesError: errText(e) });
       }
     },
 
     loadApps: async (ids, refresh = false) => {
+      const epoch = cwdEpoch;
       const qs = new URLSearchParams();
       if (ids && ids.length > 0) qs.set("ids", ids.join(","));
       if (refresh) qs.set("refresh", "1");
@@ -314,6 +330,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
       try {
         const url = qs.toString() ? `/api/codex/plugins/apps?${qs.toString()}` : "/api/codex/plugins/apps";
         const payload = normalizeCodexPluginApps(await apiFetch(url));
+        if (epoch !== cwdEpoch) return null;
         set((state) => {
           const next = { ...state.appStatus };
           for (const app of payload.apps || []) next[app.id] = app;
@@ -326,6 +343,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         });
         return payload;
       } catch (e) {
+        if (epoch !== cwdEpoch) return null;
         set({ appsLoading: false, appsError: errText(e) });
         return null;
       }
@@ -408,6 +426,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
 
     openDetail: async (ref) => {
       const seq = ++detailSeq;
+      const epoch = cwdEpoch;
       set({
         detailTarget: ref,
         detail: null,
@@ -421,7 +440,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         if (ref.marketplacePath) qs.set("marketplace_path", ref.marketplacePath);
         if (ref.remoteMarketplaceName) qs.set("remote_marketplace_name", ref.remoteMarketplaceName);
         const raw = await apiFetch(`/api/codex/plugins/detail?${qs.toString()}`);
-        if (seq !== detailSeq) return;
+        if (seq !== detailSeq || epoch !== cwdEpoch) return;
         const detail = normalizeCodexPluginDetail(raw);
         if (!detail) {
           set({ detailLoading: false, detailError: "插件详情响应格式异常" });
@@ -431,7 +450,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         const appIds = detail.apps.map((a) => a.id).filter(Boolean);
         if (appIds.length > 0) void get().loadApps(appIds, false);
       } catch (e) {
-        if (seq !== detailSeq) return;
+        if (seq !== detailSeq || epoch !== cwdEpoch) return;
         set({ detailLoading: false, detailError: errText(e) });
       }
     },
@@ -454,6 +473,7 @@ export function resetCodexPluginStoreForTest(): void {
   }
   searchSeq = 0;
   detailSeq = 0;
+  cwdEpoch = 0;
   useCodexPluginStore.setState({
     data: EMPTY_CODEX_PLUGINS,
     loaded: false,

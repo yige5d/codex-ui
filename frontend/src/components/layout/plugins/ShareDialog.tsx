@@ -9,7 +9,9 @@ import { useT } from "../../../lib/i18n";
 import {
   buildShareTargets,
   pluginDisplayName,
+  pluginSharePrincipalTypeLabel,
   pluginShareRemoteID,
+  pluginShareRoleLabel,
   shareTargetDraftsFromPlugin,
   type CodexPluginShareTargetDraft,
   type CodexPluginShareTargetInput,
@@ -381,7 +383,8 @@ export function ShareTargetsDialog({
             <ul className="mt-0.5 space-y-0.5">
               {readonlyPrincipals.map((p) => (
                 <li key={`${p.principal_type}:${p.principal_id}:${p.role}`} className="break-all">
-                  {p.name || p.principal_id} · {p.principal_type} · {p.role}
+                  {p.name || p.principal_id} · {pluginSharePrincipalTypeLabel(p.principal_type, t)} ·{" "}
+                  {pluginShareRoleLabel(p.role, t)}
                 </li>
               ))}
             </ul>

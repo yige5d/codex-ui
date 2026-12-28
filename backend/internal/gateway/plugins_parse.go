@@ -663,17 +663,21 @@ func convertShareContext(w *wirePluginShareContext) *codexPluginShareContextView
 		CanPublishToWorkspace: w.CanPublishToWorkspace,
 	}
 	for _, p := range w.SharePrincipals {
-		out.SharePrincipals = append(out.SharePrincipals, codexPluginSharePrincipalView{
-			PrincipalType: p.PrincipalType,
-			PrincipalID:   p.PrincipalID,
-			Name:          p.Name,
-			Role:          p.Role,
-		})
+		out.SharePrincipals = append(out.SharePrincipals, convertSharePrincipal(p))
 	}
 	if len(out.SharePrincipals) == 0 {
 		out.SharePrincipals = nil
 	}
 	return out
+}
+
+func convertSharePrincipal(p wirePluginSharePrincipal) codexPluginSharePrincipalView {
+	return codexPluginSharePrincipalView{
+		PrincipalType: p.PrincipalType,
+		PrincipalID:   p.PrincipalID,
+		Name:          p.Name,
+		Role:          p.Role,
+	}
 }
 
 func marketplaceNameFromPluginID(id string) string {
@@ -721,12 +725,7 @@ func parseCodexPluginShareUpdateTargets(raw json.RawMessage) (codexPluginShareTa
 		Principals:      make([]codexPluginSharePrincipalView, 0, len(wire.Principals)),
 	}
 	for _, p := range wire.Principals {
-		out.Principals = append(out.Principals, codexPluginSharePrincipalView{
-			PrincipalType: p.PrincipalType,
-			PrincipalID:   p.PrincipalID,
-			Name:          p.Name,
-			Role:          p.Role,
-		})
+		out.Principals = append(out.Principals, convertSharePrincipal(p))
 	}
 	return out, nil
 }

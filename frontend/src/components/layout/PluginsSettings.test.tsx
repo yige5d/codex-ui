@@ -278,6 +278,8 @@ describe("PluginsSettings", () => {
     });
     expect(await screen.findByText(/以下应用仍需在 ChatGPT 应用页完成授权/)).toBeTruthy();
     expect(screen.getByText("Example App")).toBeTruthy();
+    expect(screen.getByText(/app desc/)).toBeTruthy();
+    expect(screen.getByText(/· tools/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "打开授权页" })).toHaveAttribute(
       "href",
       "https://chatgpt.com/apps/example",
@@ -321,6 +323,7 @@ describe("PluginsSettings", () => {
     expect(await screen.findByText("installed@probe-market")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: /停用|启用|更新|重装/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /分享/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "卸载" }));
     const dialog = await screen.findByRole("dialog");
@@ -406,6 +409,8 @@ describe("PluginsSettings", () => {
         }),
       );
     });
+    expect(await screen.findByText("插件已分享")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "https://chatgpt.example/plugins/share/456" })).toBeTruthy();
   });
 
   it("分享页签未登录时显示 ChatGPT 账号登录引导", async () => {
@@ -465,7 +470,9 @@ describe("PluginsSettings", () => {
       "href",
       "https://chatgpt.example/plugins/share/123",
     );
-    expect(screen.getByText(/Alice（user · editor）、Workspace（workspace · reader）/)).toBeTruthy();
+    expect(screen.getByText(/Alice（用户 · 可编辑）、Workspace（工作区 · 只读）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("复制失败，请长按链接手动复制");
 
     fireEvent.click(screen.getByRole("button", { name: "更新分享内容" }));
     const updateDialog = await screen.findByRole("dialog");
@@ -487,6 +494,7 @@ describe("PluginsSettings", () => {
     });
 
     expect(await screen.findByText("分享已更新")).toBeTruthy();
+    expect(screen.getByText("重开相关对话后生效。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "删除分享" }));
     const deleteDialog = await screen.findByRole("dialog");
     expect(within(deleteDialog).getByText("删除分享「Installed Plugin」？")).toBeTruthy();
@@ -528,10 +536,14 @@ describe("PluginsSettings", () => {
     const ids = within(dialog).getAllByLabelText("共享对象 ID") as HTMLInputElement[];
     expect(ids.map((el) => el.value)).toEqual(["u1", "g1"]);
     expect(within(dialog).getByText("由 Codex 自动管理")).toBeTruthy();
-    expect(within(dialog).getByText("Workspace · workspace · reader")).toBeTruthy();
+    expect(within(dialog).getByText("Workspace · 工作区 · 只读")).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("radio", { name: /私有/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "保存权限" }));
+    const confirmTitle = await screen.findByText("更新分享权限「Installed Plugin」？");
+    const confirmDialog = confirmTitle.closest("[role='dialog']") as HTMLElement;
+    expect(within(confirmDialog).getByText(/可见范围：私有；共享对象：2 个/)).toBeTruthy();
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "保存权限" }));
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledWith(
         "/api/codex/plugins/share/targets",
@@ -565,7 +577,7 @@ describe("PluginsSettings", () => {
     expect(apiFetch).not.toHaveBeenCalledWith("/api/codex/plugins/share/save", expect.anything());
   });
 
-  it("工作区与共享市场只读展示，共享插件可检出且仍可安装", async () => {
+  it("工作区与共享市场只读展示，共享插件只提供检出", async () => {
     const wsp: CodexPlugin = {
       ...sample,
       id: "wsp@ws-market",
@@ -624,7 +636,10 @@ describe("PluginsSettings", () => {
     expect(within(sharedRow).getByText("远程共享目录")).toBeTruthy();
     expect(within(sharedRow).queryByRole("button")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "检出" }));
+    const sharedItem = screen.getByRole("button", { name: "查看「Shared Thing」详情" }).closest("li") as HTMLElement;
+    expect(within(sharedItem).getByRole("button", { name: "检出" })).toBeTruthy();
+    expect(within(sharedItem).queryByRole("button", { name: "安装" })).toBeNull();
+    fireEvent.click(within(sharedItem).getByRole("button", { name: "检出" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("检出共享插件「Shared Thing」？")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "检出" }));
@@ -632,6 +647,45 @@ describe("PluginsSettings", () => {
       expect(apiFetch).toHaveBeenCalledWith(
         "/api/codex/plugins/share/checkout",
         expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "plugins_777" }) }),
+      );
+    });
+    expect(screen.getByText(/分享\/检出或切换市场/)).toBeTruthy();
+  });
+
+  it("非本地来源插件只有分享上下文时详情页显示更新分享", async () => {
+    detailData = {
+      ...DETAIL,
+      plugin: {
+        ...installed,
+        source: { type: "git", url: "https://example.com/p.git", ref: "main" },
+        share_context: {
+          remote_plugin_id: "plugins_123",
+          discoverability: "UNLISTED",
+        },
+      },
+      marketplace_name: "probe-market",
+      marketplace_path: installed.marketplace_path,
+    };
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("button", { name: "查看「Installed Plugin」详情" }));
+    expect(await screen.findByText("Full plugin description")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "更新分享" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("更新插件分享")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "更新分享" }));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/codex/plugins/share/save",
+        expect.objectContaining({
+          body: JSON.stringify({
+            plugin_id: installed.id,
+            cwd: "/ws",
+            remote_plugin_id: "plugins_123",
+            discoverability: "",
+            share_targets: [],
+          }),
+        }),
       );
     });
   });

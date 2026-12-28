@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { NO_AUTOFILL } from "../../../lib/autofill";
 import {
+  marketplaceOriginForName,
   pluginDisplayName,
   pluginInstallBlockReason,
   pluginShareRemoteID,
@@ -70,7 +71,6 @@ export function MarketTab({
   const [showSources, setShowSources] = useState(false);
 
   const searching = search.query.trim() !== "";
-  const originByName = new Map(marketplaces.map((m) => [m.name, (m.origin || "user").trim() || "user"]));
   const originLabel = (origin: string) => {
     if (origin === "workspace") return t("工作区", "Workspace");
     if (origin === "shared") return t("共享给我", "Shared with me");
@@ -227,7 +227,7 @@ export function MarketTab({
                   key={`search:${item.marketplace_name}:${item.plugin.id}`}
                   plugin={item.plugin}
                   marketplaceName={item.marketplace_name}
-                  origin={originByName.get(item.marketplace_name) || "user"}
+                  origin={marketplaceOriginForName(marketplaces, item.marketplace_name)}
                   installed={item.plugin.installed || installedByID.has(item.plugin.id)}
                   disabled={disabled}
                   onOpen={onOpen}
@@ -271,7 +271,7 @@ export function MarketTab({
         <ul>
           {browsePlugins.map((p) => {
             const marketplaceName = p.marketplace_name || "";
-            const origin = originByName.get(marketplaceName) || "user";
+            const origin = marketplaceOriginForName(marketplaces, marketplaceName);
             return (
               <MarketRow
                 key={`browse:${marketplaceName}:${p.id}`}
@@ -340,28 +340,17 @@ function MarketRow({
       }
       description={description}
       trailing={
-        shared && remoteID ? (
-          <>
+        shared ? (
+          remoteID ? (
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               disabled={disabled}
               onClick={() => onCheckout(plugin)}
             >
               {t("检出", "Check out")}
             </Button>
-            {!installed && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={disabled || Boolean(block)}
-                onClick={() => onInstall(plugin)}
-                title={block || undefined}
-              >
-                {t("安装", "Install")}
-              </Button>
-            )}
-          </>
+          ) : undefined
         ) : installed ? undefined : (
           <Button
             size="sm"

@@ -17,7 +17,8 @@ ADR 0005 首版只覆盖用户级（`CODEX_HOME`）市场与插件管理，明�
 - **分享入口与界面**：插件详情页对可分享插件提供「分享 / 更新分享」；插件页新增「分享」
   页签展示我创建的分享、可见范围、共享对象、本地路径与分享链接，并提供更新内容、修改
   可见范围、删除与复制/打开安全外链；市场页把 `shared-with-me` 远程市场纳入浏览，并提供
-  「检出」入口。所有对外上传、删除与权限变更先确认，分享链接只接受 http(s) 外链。
+  「检出」入口；共享来源只提供检出，不提供直接安装。所有对外上传、删除与权限变更先确认，
+  分享链接只接受 http(s) 外链。
 - **本地插件路径来源**：分享所需的本地路径不信任前端手填。后端按 `plugin_id` 从 Codex
   的插件列表/已安装结果解析：优先使用新版协议返回的 `installedPath`，否则使用
   `source.type == "local"` 的 `source.path`；更新已有分享找不到当前路径时，回落到
@@ -26,7 +27,8 @@ ADR 0005 首版只覆盖用户级（`CODEX_HOME`）市场与插件管理，明�
 - **可见范围与共享对象**：创建分享默认 `PRIVATE`，可选 `UNLISTED`；`LISTED` 只能创建后
   通过 `updateTargets` 修改，并在分享上下文 `canPublishToWorkspace === false` 时禁用入口。
   共享对象使用可展开的高级手动输入（`user`/`group` + `principalId` + `reader`/`editor`），
-  不发送 workspace 主体（与 Codex 校验一致）；已有主体只读展示。`UNLISTED` 的 workspace
+  不发送 workspace 主体（与 Codex 校验一致）；已有 `user`/`group` 主体预填为可编辑/可移除，
+  由 Codex 自动管理的 `workspace`/`owner` 等主体只读展示。`UNLISTED` 的 workspace
   只读访问由 Codex 自动补全。
 - **工作区市场**：插件列表、已安装列表与搜索接受当前工作区 `cwd`，经后端
   `ensureCwdAuthorizedReal` 校验后作为 `cwds` 传给 Codex，发现仓库内的

@@ -436,7 +436,7 @@ func (s *Server) resolvePluginSharePath(ctx context.Context, cwds []string, plug
 			}
 		}
 	}
-	if remotePluginID != "" || pluginID != "" {
+	if remotePluginID != "" {
 		raw, err := s.d.Codex.PluginShareList(ctx)
 		if err != nil {
 			if lookupErr == nil {
@@ -448,7 +448,7 @@ func (s *Server) resolvePluginSharePath(ctx context.Context, cwds []string, plug
 			}
 		} else {
 			for _, item := range shares.Items {
-				if item.Plugin.ID != pluginID && !shareRemoteIDMatches(item.Plugin, remotePluginID) {
+				if !shareRemoteIDMatches(item.Plugin, remotePluginID) {
 					continue
 				}
 				found = true

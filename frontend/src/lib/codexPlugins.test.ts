@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildShareTargets,
-  marketplaceOriginForPlugin,
+  marketplaceOriginForName,
   normalizeCodexPluginApps,
   normalizeCodexPluginDetail,
   normalizeCodexPlugins,
@@ -15,8 +15,11 @@ import {
   pluginLongDescription,
   pluginMarketplaceName,
   pluginShareDiscoverability,
+  pluginShareDiscoverabilityLabel,
   pluginSharePath,
+  pluginSharePrincipalTypeLabel,
   pluginShareRemoteID,
+  pluginShareRoleLabel,
   pluginShortDescription,
   pluginSourceLabel,
   pluginVersion,
@@ -168,7 +171,7 @@ describe("codexPlugins 纯函数", () => {
     expect(pluginSharePath(local)).toBe("/tmp/source");
     expect(pluginSharePath({ ...local, installed_path: "/tmp/installed" })).toBe("/tmp/installed");
     expect(pluginSharePath({ ...local, source: { type: "git", url: "https://example.com/p.git" } })).toBe("");
-    expect(pluginShareRemoteID({ ...basePlugin, remote_plugin_id: "raw" })).toBe("raw");
+    expect(pluginShareRemoteID({ ...basePlugin, remote_plugin_id: "raw" })).toBe("");
     expect(
       pluginShareRemoteID({
         ...basePlugin,
@@ -178,6 +181,13 @@ describe("codexPlugins 纯函数", () => {
     ).toBe("ctx");
     expect(pluginCanShare(local)).toBe(true);
     expect(pluginCanShare({ ...basePlugin, source: { type: "remote" }, remote_plugin_id: "p1" })).toBe(false);
+    expect(
+      pluginCanShare({
+        ...basePlugin,
+        source: { type: "remote" },
+        share_context: { remote_plugin_id: "ctx" },
+      }),
+    ).toBe(true);
     expect(pluginCanShare({ ...basePlugin, source: { type: "remote" } })).toBe(false);
     expect(
       pluginShareDiscoverability({ ...basePlugin, share_context: { remote_plugin_id: "p", discoverability: "unlisted" } }),
@@ -186,11 +196,15 @@ describe("codexPlugins 纯函数", () => {
     const marketplaces = [
       { name: "user-market", plugins: [] },
       { name: "ws-market", origin: "workspace", plugins: [] },
-      { name: "shared-market", origin: "shared", plugins: [] },
+      { name: "shared-market", origin: " shared ", plugins: [] },
     ];
-    expect(marketplaceOriginForPlugin(marketplaces, { ...basePlugin, marketplace_name: "ws-market" })).toBe("workspace");
-    expect(marketplaceOriginForPlugin(marketplaces, { ...basePlugin, marketplace_name: "shared-market" })).toBe("shared");
-    expect(marketplaceOriginForPlugin(marketplaces, { ...basePlugin, marketplace_name: "missing" })).toBe("user");
+    expect(marketplaceOriginForName(marketplaces, "ws-market")).toBe("workspace");
+    expect(marketplaceOriginForName(marketplaces, "shared-market")).toBe("shared");
+    expect(marketplaceOriginForName(marketplaces, "missing")).toBe("user");
+    expect(pluginShareDiscoverabilityLabel("unlisted", (zh) => zh)).toBe("未列出链接");
+    expect(pluginSharePrincipalTypeLabel("workspace", (zh) => zh)).toBe("工作区");
+    expect(pluginShareRoleLabel("editor", (zh) => zh)).toBe("可编辑");
+    expect(pluginShareRoleLabel("custom", (zh) => zh)).toBe("custom");
   });
 
   it("共享对象草稿只收 user/group 与 reader/editor，空白行忽略", () => {

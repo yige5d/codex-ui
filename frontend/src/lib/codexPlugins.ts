@@ -204,14 +204,14 @@ export function pluginSharePath(p: CodexPlugin): string {
   return "";
 }
 
-/** 已有分享的远端标识（来自分享上下文或插件摘要）。 */
+/** 已有分享的远端标识：只认插件分享上下文，不能拿通用的 catalog remotePluginId 冒充。 */
 export function pluginShareRemoteID(p: CodexPlugin): string {
-  return (p.share_context?.remote_plugin_id || p.remote_plugin_id || "").trim();
+  return (p.share_context?.remote_plugin_id || "").trim();
 }
 
-/** 是否可以发起/更新分享（必须能从 Codex 元数据解析到本地路径；共享目录里的远端插件不显示分享）。 */
+/** 是否可以发起/更新分享：需要本地路径，或已有分享上下文（更新时后端可回落 localPluginPath）。 */
 export function pluginCanShare(p: CodexPlugin): boolean {
-  return Boolean(pluginSharePath(p));
+  return Boolean(pluginSharePath(p) || pluginShareRemoteID(p));
 }
 
 /** 分享的可读可见范围值（后端已给大写枚举，这里只做兜底）。 */
@@ -219,12 +219,50 @@ export function pluginShareDiscoverability(p: CodexPlugin): string {
   return (p.share_context?.discoverability || "").trim().toUpperCase();
 }
 
-/** 根据市场来源判断是否允许移除/刷新：只有用户级配置注册的市场可以。 */
-export function marketplaceOriginForPlugin(
-  marketplaces: CodexPluginMarketplace[],
-  p: CodexPlugin,
-): string {
-  const name = pluginMarketplaceName(p);
+/** 分享可见范围的用户界面文案。 */
+export function pluginShareDiscoverabilityLabel(value: string, t: (zh: string, en: string) => string): string {
+  switch ((value || "").trim().toUpperCase()) {
+    case "PRIVATE":
+      return t("私有", "Private");
+    case "UNLISTED":
+      return t("未列出链接", "Unlisted");
+    case "LISTED":
+      return t("已列出", "Listed");
+    default:
+      return value.trim() || t("未知", "Unknown");
+  }
+}
+
+/** 共享对象类型的用户界面文案。 */
+export function pluginSharePrincipalTypeLabel(value: string, t: (zh: string, en: string) => string): string {
+  switch ((value || "").trim().toLowerCase()) {
+    case "user":
+      return t("用户", "User");
+    case "group":
+      return t("组", "Group");
+    case "workspace":
+      return t("工作区", "Workspace");
+    default:
+      return value.trim() || t("未知", "Unknown");
+  }
+}
+
+/** 共享角色的用户界面文案。 */
+export function pluginShareRoleLabel(value: string, t: (zh: string, en: string) => string): string {
+  switch ((value || "").trim().toLowerCase()) {
+    case "reader":
+      return t("只读", "Reader");
+    case "editor":
+      return t("可编辑", "Editor");
+    case "owner":
+      return t("所有者", "Owner");
+    default:
+      return value.trim() || t("未知", "Unknown");
+  }
+}
+
+/** 按市场名解析来源标签，统一 trim 与默认值。 */
+export function marketplaceOriginForName(marketplaces: CodexPluginMarketplace[], name: string): string {
   const market = marketplaces.find((m) => m.name === name);
   return (market?.origin || "user").trim() || "user";
 }

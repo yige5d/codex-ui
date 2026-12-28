@@ -270,6 +270,57 @@ describe("useCodexPluginStore", () => {
     expect(useCodexPluginStore.getState().appsError).toContain("app list failed");
   });
 
+  it("切换工作区后丢弃旧工作区的迟到列表/分享/应用/详情/搜索响应", async () => {
+    let resolveListA!: (v: unknown) => void;
+    let resolveSharesA!: (v: unknown) => void;
+    let resolveAppsA!: (v: unknown) => void;
+    let resolveDetailA!: (v: unknown) => void;
+    let resolveSearchA!: (v: unknown) => void;
+    const payloadFor = (name: string): CodexPluginsPayload => ({
+      ...PAYLOAD,
+      marketplaces: [{ name, plugins: [{ ...plugin, marketplace_name: name }] }],
+    });
+    apiFetch.mockImplementation((path: string) => {
+      if (path === "/api/codex/plugins?cwd=%2FA") return new Promise((r) => (resolveListA = r));
+      if (path === "/api/codex/plugins?cwd=%2FB") return Promise.resolve(payloadFor("B"));
+      if (path === "/api/codex/plugins/shares") return new Promise((r) => (resolveSharesA = r));
+      if (path.startsWith("/api/codex/plugins/apps")) return new Promise((r) => (resolveAppsA = r));
+      if (path.startsWith("/api/codex/plugins/detail")) return new Promise((r) => (resolveDetailA = r));
+      if (path.startsWith("/api/codex/plugins/search")) return new Promise((r) => (resolveSearchA = r));
+      return Promise.resolve({});
+    });
+    const store = useCodexPluginStore.getState();
+    store.setCwd("/A");
+    const listA = store.load(false);
+    const sharesA = store.loadShares();
+    const appsA = store.loadApps(["app-1"]);
+    const detailA = store.openDetail({ pluginName: "sample" });
+    store.setSearchQuery("sam");
+    await new Promise((r) => setTimeout(r, 300));
+
+    useCodexPluginStore.getState().setCwd("/B");
+    await useCodexPluginStore.getState().load(false);
+    expect(useCodexPluginStore.getState().data.marketplaces[0].name).toBe("B");
+
+    resolveListA(payloadFor("A"));
+    resolveSharesA({ items: [{ plugin }] });
+    resolveAppsA({ apps: [{ id: "app-1", name: "App", accessible: false, enabled: true, plugin_display_names: [] }] });
+    resolveDetailA(DETAIL);
+    resolveSearchA({ items: [{ plugin, marketplace_name: "A" }] });
+    await Promise.all([listA, sharesA, appsA, detailA]);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const state = useCodexPluginStore.getState();
+    expect(state.cwd).toBe("/B");
+    expect(state.data.marketplaces[0].name).toBe("B");
+    expect(state.shares).toEqual([]);
+    expect(state.sharesLoaded).toBe(false);
+    expect(state.appStatus).toEqual({});
+    expect(state.detail).toBeNull();
+    expect(state.search.items).toEqual([]);
+    expect(state.search.loading).toBe(false);
+  });
+
   it("分享写操作发送对应请求体，完成后刷新列表与已加载的分享", async () => {
     apiFetch.mockImplementation((path: string) => {
       if (path === "/api/codex/plugins/job") {

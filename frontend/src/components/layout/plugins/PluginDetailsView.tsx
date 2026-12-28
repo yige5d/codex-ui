@@ -10,7 +10,6 @@
 import type { ReactNode } from "react";
 import { useT } from "../../../lib/i18n";
 import {
-  pluginAppInstallURL,
   pluginCanShare,
   pluginComponentSummary,
   pluginDisplayName,
@@ -25,6 +24,7 @@ import {
 import { Button } from "../../common/Button";
 import { IconAlert, IconChevronLeft, IconExternal, IconRefresh, IconTrash } from "../../common/Icons";
 import type { CodexPlugin, CodexPluginAppStatus, CodexPluginDetail } from "../../../transport/types";
+import { PluginAppAuthItems } from "./PluginAppsAuth";
 import { PluginTag } from "./PluginRow";
 
 export function PluginDetailsView({
@@ -102,7 +102,13 @@ export function PluginDetailsView({
 
   const p = detail.plugin;
   const current = installed ?? (p.installed ? p : undefined);
-  const shareCandidate = current ?? p;
+  const shareCandidate = current
+    ? {
+        ...current,
+        installed_path: current.installed_path || p.installed_path,
+        share_context: current.share_context ?? p.share_context,
+      }
+    : p;
   const canShare = marketplaceOrigin !== "shared" && pluginCanShare(shareCandidate);
   const shareRemoteID = pluginShareRemoteID(shareCandidate);
   const sharedOrigin = marketplaceOrigin === "shared";
@@ -330,38 +336,7 @@ export function PluginDetailsView({
                   ) : undefined
                 }
               >
-                {detail.apps.map((app) => {
-                  const status = appStatus?.[app.id];
-                  const authURL = pluginAppInstallURL(app);
-                  return (
-                    <li key={app.id} className="break-words">
-                      <span className="text-ink">{app.name || app.id}</span>
-                      {app.category && <span className="text-faint"> · {app.category}</span>}
-                      {status && (
-                        <span className="ml-1.5">
-                          <PluginTag tone={status.accessible ? "brand" : "warn"}>
-                            {status.accessible ? t("可用", "available") : t("需授权", "needs auth")}
-                          </PluginTag>
-                        </span>
-                      )}
-                      {app.description && <span className="text-muted"> — {app.description}</span>}
-                      {authURL && (
-                        <>
-                          {" "}
-                          <a
-                            href={authURL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 text-brand hover:underline"
-                          >
-                            {t("打开授权页", "Open authorization page")}
-                            <IconExternal size={10} />
-                          </a>
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
+                <PluginAppAuthItems apps={detail.apps} appStatus={appStatus} variant="detail" />
                 {appsAuthRequired && (
                   <li className="text-[10.5px] leading-relaxed text-warn">
                     {t(
@@ -428,7 +403,7 @@ export function PluginDetailsView({
           >
             {t("卸载", "Uninstall")}
           </Button>
-        ) : (
+        ) : sharedOrigin ? null : (
           <Button
             size="sm"
             variant="secondary"

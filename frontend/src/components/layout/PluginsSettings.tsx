@@ -15,9 +15,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
-  pluginAppInstallURL,
+  marketplaceOriginForName,
   pluginDisplayName,
   pluginMarketplaceName,
+  pluginShareDiscoverabilityLabel,
   pluginShareRemoteID,
   safeExternalUrl,
 } from "../../lib/codexPlugins";
@@ -36,6 +37,7 @@ import { FEATURE_PAGE_MAX_W, PageShell } from "./FeaturePage";
 import { InstallDialog } from "./plugins/InstallDialog";
 import { InstalledTab } from "./plugins/InstalledTab";
 import { MarketTab } from "./plugins/MarketTab";
+import { PluginAppAuthItems } from "./plugins/PluginAppsAuth";
 import { PluginDetailsView } from "./plugins/PluginDetailsView";
 import { ShareDialog, ShareTargetsDialog } from "./plugins/ShareDialog";
 import { SharesTab } from "./plugins/SharesTab";
@@ -143,7 +145,7 @@ export function PluginsSettings({
   const detailMarketplaceOrigin = useMemo(() => {
     if (!detail) return "user";
     const name = detail.plugin.marketplace_name || detail.marketplace_name || pluginMarketplaceName(detail.plugin);
-    return data.marketplaces.find((m) => m.name === name)?.origin || "user";
+    return marketplaceOriginForName(data.marketplaces, name);
   }, [detail, data.marketplaces]);
 
   const askInstall = (p: CodexPlugin) => {
@@ -291,6 +293,26 @@ export function PluginsSettings({
     if (ok) await checkoutShare(remoteID);
   };
 
+  const confirmUpdateShareTargets = async (
+    item: CodexPluginShareItem,
+    discoverability: string,
+    targets: CodexPluginShareTargetInput[],
+  ) => {
+    const name = pluginDisplayName(item.plugin);
+    const visibility = pluginShareDiscoverabilityLabel(discoverability, t);
+    const ok = await askConfirm({
+      title: t(`更新分享权限「${name}」？`, `Update share access for "${name}"?`),
+      message: t(
+        `可见范围：${visibility}；共享对象：${targets.length} 个。\n修改会立即影响能访问该分享的人。`,
+        `Visibility: ${pluginShareDiscoverabilityLabel(discoverability, t)}; share targets: ${targets.length}.\nThis immediately affects who can access the share.`,
+      ),
+      confirmText: t("保存权限", "Save access"),
+    });
+    if (!ok) return;
+    const remoteID = pluginShareRemoteID(item.plugin);
+    if (remoteID) await updateShareTargets(remoteID, discoverability, targets);
+  };
+
   const browsePlugins = useMemo(() => {
     const out: CodexPlugin[] = [];
     for (const m of data.marketplaces) {
@@ -324,28 +346,41 @@ export function PluginsSettings({
       <div className="dsh-scroll h-full overflow-y-auto px-4 pb-[calc(var(--codexui-safe-bottom)+24px)] pt-1 md:pl-8 md:pr-8">
         <div className={`mx-auto w-full ${FEATURE_PAGE_MAX_W}`}>
           {detail || detailLoading || detailError ? (
-            <PluginDetailsView
-              detail={detail}
-              loading={detailLoading}
-              error={detailError}
-              installed={detail ? installedByID.get(detail.plugin.id) : undefined}
-              marketplaceOrigin={detailMarketplaceOrigin}
-              appStatus={appStatus}
-              appsAuthRequired={appsAuthRequired}
-              appsLoading={appsLoading}
-              appsError={appsError}
-              shareAuthRequired={Boolean(data.auth_required || sharesAuthRequired)}
-              busy={actionDisabled}
-              onBack={() => closeDetail()}
-              onRetry={() => {
-                if (detailTarget) void openDetail(detailTarget);
-              }}
-              onInstall={askInstall}
-              onUninstall={confirmUninstall}
-              onShare={(p) => setShareDialogTarget(p)}
-              onCheckout={(p) => void confirmCheckout(p)}
-              onCheckApps={(ids, refresh) => void loadApps(ids, refresh)}
-            />
+            <>
+              {job && (
+                <JobBanner
+                  job={job}
+                  t={t}
+                  appStatus={appStatus}
+                  appsAuthRequired={appsAuthRequired}
+                  appsError={appsError}
+                  appsLoading={appsLoading}
+                  onRefreshApps={(ids) => void loadApps(ids, true)}
+                />
+              )}
+              <PluginDetailsView
+                detail={detail}
+                loading={detailLoading}
+                error={detailError}
+                installed={detail ? installedByID.get(detail.plugin.id) : undefined}
+                marketplaceOrigin={detailMarketplaceOrigin}
+                appStatus={appStatus}
+                appsAuthRequired={appsAuthRequired}
+                appsLoading={appsLoading}
+                appsError={appsError}
+                shareAuthRequired={Boolean(data.auth_required || sharesAuthRequired)}
+                busy={actionDisabled}
+                onBack={() => closeDetail()}
+                onRetry={() => {
+                  if (detailTarget) void openDetail(detailTarget);
+                }}
+                onInstall={askInstall}
+                onUninstall={confirmUninstall}
+                onShare={(p) => setShareDialogTarget(p)}
+                onCheckout={(p) => void confirmCheckout(p)}
+                onCheckApps={(ids, refresh) => void loadApps(ids, refresh)}
+              />
+            </>
           ) : (
             <>
               <div role="tablist" aria-label={t("插件", "Plugins")} className="flex items-end gap-5 border-b border-line">
@@ -478,8 +513,8 @@ export function PluginsSettings({
 
                 <p className="mt-5 border-t border-line pt-3 text-[11px] leading-relaxed text-faint">
                   {t(
-                    "插件在会话启动时加载：安装、卸载、启用/停用或切换市场后，请重开相关对话使其生效。",
-                    "Plugins load when a conversation starts. After installing, uninstalling, enabling/disabling, or switching marketplaces, reopen affected conversations.",
+                    "插件在会话启动时加载：安装、卸载、启用/停用、分享/检出或切换市场后，请重开相关对话使其生效。",
+                    "Plugins load when a conversation starts. After installing, uninstalling, enabling/disabling, sharing/checking out, or switching marketplaces, reopen affected conversations.",
                   )}
                 </p>
               </div>
@@ -515,9 +550,9 @@ export function PluginsSettings({
           busy={actionDisabled}
           onClose={() => setAccessTarget(null)}
           onSubmit={(discoverability, targets) => {
-            const remoteID = pluginShareRemoteID(accessTarget.plugin);
+            const item = accessTarget;
             setAccessTarget(null);
-            if (remoteID) void updateShareTargets(remoteID, discoverability, targets);
+            void confirmUpdateShareTargets(item, discoverability, targets);
           }}
         />
       )}
@@ -578,37 +613,16 @@ function JobBanner({
             </p>
           )}
           {job.warning && <p className="mt-1 text-warn">{job.warning}</p>}
+          {job.phase === "done" && job.kind.startsWith("share-") && (
+            <p className="mt-1 text-faint">
+              {t("重开相关对话后生效。", "Reopen affected conversations to apply.")}
+            </p>
+          )}
           {job.phase === "done" && job.apps_needing_auth && job.apps_needing_auth.length > 0 && (
             <div className="mt-1.5 rounded-md border border-warn/40 bg-warn/10 px-2 py-1.5 text-warn">
               <p>{t("以下应用仍需在 ChatGPT 应用页完成授权：", "These apps still need authorization on their ChatGPT app pages:")}</p>
               <ul className="mt-0.5 space-y-0.5">
-                {job.apps_needing_auth.map((app) => {
-                  const status = appStatus[app.id];
-                  const authURL = pluginAppInstallURL(app);
-                  return (
-                    <li key={app.id} className="break-words">
-                      <span className="text-ink">{app.name || app.id}</span>
-                      {status && (
-                        <span className="ml-1.5">
-                          {status.accessible ? t("（已可用）", " (available)") : t("（仍需授权）", " (needs auth)")}
-                        </span>
-                      )}
-                      {authURL && (
-                        <>
-                          {" "}
-                          <a
-                            href={authURL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand underline"
-                          >
-                            {t("打开授权页", "Open authorization page")}
-                          </a>
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
+                <PluginAppAuthItems apps={job.apps_needing_auth} appStatus={appStatus} variant="banner" />
               </ul>
               {appIds.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-2">
