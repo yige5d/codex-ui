@@ -148,7 +148,15 @@ func CheckoutRemoteBranch(ctx context.Context, cwd, remoteRef string) (string, e
 	if slash <= 0 || slash == len(rest)-1 {
 		return "", errors.New("git: 无法解析远程分支名: " + verified)
 	}
+	remoteName := rest[:slash]
 	name := rest[slash+1:]
+	track := false
+	if _, rerr := remoteNameValid(ctx, root, remoteName); rerr != nil {
+		// 非已配置远程的前缀（如 refs/remotes/pr1/head）：不能 --track，生成本地分支名。
+		name = strings.ReplaceAll(rest, "/", "-")
+	} else {
+		track = true
+	}
 	if err := ValidateBranchName(ctx, root, name); err != nil {
 		return "", err
 	}
@@ -164,7 +172,12 @@ func CheckoutRemoteBranch(ctx context.Context, cwd, remoteRef string) (string, e
 		return name, nil
 	}
 	// 同 CreateBranch：`switch` 兼容老 Git 的 `--end-of-options`，`checkout` 不认。
-	if _, err := run(ctx, root, "switch", "--track", "-c", name, "--end-of-options", verified); err != nil {
+	args := []string{"switch"}
+	if track {
+		args = append(args, "--track")
+	}
+	args = append(args, "-c", name, "--end-of-options", verified)
+	if _, err := run(ctx, root, args...); err != nil {
 		return "", err
 	}
 	return name, nil
