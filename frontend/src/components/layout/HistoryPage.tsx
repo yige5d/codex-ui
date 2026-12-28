@@ -454,7 +454,7 @@ export function HistoryPage({ onClose, onOpenSidebar }: Props) {
                       : c.archived
                         ? t("已归档", "Archived")
                         : t(`${c.messages} 条`, `${c.messages} msgs`)}
-                    {c.thread_missing && (
+                    {c.thread_missing && !c.live && (
                       <>
                         {" · "}
                         <span className="text-warn">{t("Codex 侧已不存在", "Codex thread missing")}</span>

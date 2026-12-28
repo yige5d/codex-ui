@@ -651,7 +651,7 @@ export function ChatPane({ onToggleSidebar, onAddWorkspace, rightOpen, onToggleR
 
   const canSend = Boolean(activeId || currentWorkspace);
   const disabled = starting || !canSend;
-  const threadMissing = Boolean(conversation?.thread_missing);
+  const threadMissing = Boolean(conversation?.thread_missing) && !conversation?.live && !liveSession;
   /**
    * 发送被挡住的原因——**只有「目录未授权」与「Codex 侧 Thread 已不存在」两种**。
    *

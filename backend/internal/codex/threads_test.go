@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 )
 
@@ -111,5 +112,37 @@ func TestThreadSummarySourceKind(t *testing.T) {
 		if got != want {
 			t.Fatalf("SourceKind(%s) = %q, want %q", raw, got, want)
 		}
+	}
+}
+
+func TestThreadExistsViaThreadRead(t *testing.T) {
+	req := func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method != "thread/read" {
+			t.Fatalf("method = %q", method)
+		}
+		m := params.(map[string]any)
+		if m["threadId"] != "thread-1" {
+			t.Fatalf("params = %+v", m)
+		}
+		return json.RawMessage(`{"thread":{"id":"thread-1"}}`), nil
+	}
+	ok, err := threadExists(context.Background(), req, "thread-1")
+	if err != nil || !ok {
+		t.Fatalf("exists = %v, %v", ok, err)
+	}
+
+	notFound := func(context.Context, string, any) (json.RawMessage, error) {
+		return nil, errors.New("codex app-server: thread not loaded: thread-1 (code -32600)")
+	}
+	ok, err = threadExists(context.Background(), notFound, "thread-1")
+	if err != nil || ok {
+		t.Fatalf("not found = %v, %v", ok, err)
+	}
+
+	otherErr := func(context.Context, string, any) (json.RawMessage, error) {
+		return nil, errors.New("connection reset")
+	}
+	if _, err := threadExists(context.Background(), otherErr, "thread-1"); err == nil {
+		t.Fatal("非 not-found 错误必须返回给调用方，不能当成 Thread 缺失")
 	}
 }

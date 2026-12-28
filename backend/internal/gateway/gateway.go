@@ -402,7 +402,14 @@ func New(d Deps, logger *log.Logger) *Server {
 			Client:        d.Codex,
 			AuthorizedCwd: func(cwd string) bool { return s.ensureCwdAuthorizedReal(cwd) == nil },
 			Settings:      d.Settings,
-			Log:           logger,
+			IsLive: func(conversationID string) bool {
+				if d.Manager == nil {
+					return false
+				}
+				_, ok := d.Manager.Get(conversationID)
+				return ok
+			},
+			Log: logger,
 		})
 	}
 	return s

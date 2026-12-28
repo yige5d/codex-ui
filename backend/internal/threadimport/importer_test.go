@@ -19,6 +19,8 @@ type fakeClient struct {
 	turns    map[string][]codex.ThreadTurn
 	items    map[string][]codex.ThreadItemEntry
 	err      error
+	// threadExists 回答 thread/read 的结果；nil 时按「不存在」处理（用于缺失标记测试）。
+	threadExists func(id string) (bool, error)
 }
 
 func (f *fakeClient) ListThreads(_ context.Context, archived bool) ([]codex.ThreadSummary, error) {
@@ -43,6 +45,13 @@ func (f *fakeClient) ListThreadItems(_ context.Context, id string) ([]codex.Thre
 		return nil, f.err
 	}
 	return append([]codex.ThreadItemEntry(nil), f.items[id]...), nil
+}
+
+func (f *fakeClient) ThreadExists(_ context.Context, id string) (bool, error) {
+	if f.threadExists != nil {
+		return f.threadExists(id)
+	}
+	return false, nil
 }
 
 func userItem(t *testing.T, text string, ms int64) codex.ThreadItemEntry {
@@ -239,6 +248,96 @@ func TestScanImportsExternalThreadsAndDeduplicates(t *testing.T) {
 	}
 	if rec, _ := conv.Get(extCLI); !rec.Deleted {
 		t.Fatalf("墓碑被改掉了: %+v", rec)
+	}
+}
+
+func TestScanDoesNotMarkNewThreadAbsentFromThreadList(t *testing.T) {
+	// 新建会话的 Thread 在落 state DB 索引前不会出现在 thread/list 里（实测
+	// thread/start 后立刻 thread/list 返回空），但 thread/read 能读到它。
+	// 缺失标记必须用 thread/read 复核，不能只看 list 缺席。
+	home := t.TempDir()
+	conv, err := conversation.Open(filepath.Join(t.TempDir(), "conversations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	convID := "55555555-6666-4777-8888-999999999999"
+	threadID := "01a2b511-2877-75c0-81c3-8435793955a1"
+	if _, err := conv.InsertIfAbsent(conversation.Record{ID: convID, Cwd: "/ws/a", Title: "新会话"}); err != nil {
+		t.Fatal(err)
+	}
+	mapDir := filepath.Join(home, "codexui", "threads")
+	if err := os.MkdirAll(mapDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mapDir, convID+".json"),
+		[]byte(`{"thread_id":"`+threadID+`","cwd":"/ws/a"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fc := &fakeClient{
+		// thread/list 里看不到（新建/运行中尚未进 state DB 索引）
+		threadExists: func(id string) (bool, error) { return id == threadID, nil },
+	}
+	imp, _ := newTestImporter(t, Options{Home: home, HistoryDir: t.TempDir(), Conversations: conv, Client: fc})
+	res, err := imp.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.MarkedMissing) != 0 {
+		t.Fatalf("thread/read 能读到的 Thread 不应被标记缺失: %v", res.MarkedMissing)
+	}
+	if rec, _ := conv.Get(convID); rec.ThreadMissing {
+		t.Fatal("新建会话被误标成 ThreadMissing")
+	}
+
+	// 即使之前被误标过，下一轮 thread/read 确认存在后也要清掉。
+	if _, err := conv.SetThreadMissing(convID, true); err != nil {
+		t.Fatal(err)
+	}
+	res, err = imp.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ClearedMissing) != 1 || res.ClearedMissing[0] != convID {
+		t.Fatalf("应清除误标: %v", res.ClearedMissing)
+	}
+	if rec, _ := conv.Get(convID); rec.ThreadMissing {
+		t.Fatal("ThreadMissing 应被清除")
+	}
+}
+
+func TestScanSkipsMissingCheckForLiveConversation(t *testing.T) {
+	home := t.TempDir()
+	conv, err := conversation.Open(filepath.Join(t.TempDir(), "conversations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	convID := "66666666-7777-4888-8999-aaaaaaaaaaaa"
+	threadID := "01a2b511-2877-75c0-81c3-8435793955a2"
+	if _, err := conv.InsertIfAbsent(conversation.Record{ID: convID, Cwd: "/ws/a", Title: "运行中"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conv.SetThreadMissing(convID, true); err != nil {
+		t.Fatal(err)
+	}
+	mapDir := filepath.Join(home, "codexui", "threads")
+	if err := os.MkdirAll(mapDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mapDir, convID+".json"),
+		[]byte(`{"thread_id":"`+threadID+`","cwd":"/ws/a"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fc := &fakeClient{}
+	imp, _ := newTestImporter(t, Options{
+		Home: home, HistoryDir: t.TempDir(), Conversations: conv, Client: fc,
+		IsLive: func(id string) bool { return id == convID },
+	})
+	res, err := imp.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ClearedMissing) != 1 || res.ClearedMissing[0] != convID {
+		t.Fatalf("存活会话应清除/不标记缺失: %+v", res)
 	}
 }
 

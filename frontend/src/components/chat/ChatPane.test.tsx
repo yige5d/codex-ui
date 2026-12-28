@@ -763,7 +763,7 @@ describe("ChatPane 目录未授权", () => {
 
 describe("ChatPane Codex 侧 Thread 已不存在", () => {
   function setupMissing() {
-    setup("c1", [conv({ messages: 2, thread_missing: true })], []);
+    setup("c1", [conv({ messages: 2, live: false, thread_missing: true })], []);
     act(() => {
       // 前一组用例会留下 blocked，清掉以免盖住这边的横幅与输入框提示。
       useAppStore.setState({ blocked: {} } as never);

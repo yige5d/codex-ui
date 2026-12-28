@@ -618,14 +618,16 @@ export function createSessionLifecycleActions(set: StoreSet, get: () => AppState
         set({ error: "对话不存在或已被删除" });
         return false;
       }
-      if (conv.thread_missing) {
-        set({ error: tr(get().settings?.locale, THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN) });
-        return false;
-      }
       // 进程已经在跑（`sessions` 是后端的存活会话列表）：直接接上，不重复 spawn。
+      // 放在 thread_missing 之前：新建/运行中的会话可能暂时被后台扫描误标，但进程
+      // 活着说明 Thread 就在——不能把正在跑的对话锁死。
       if (get().sessions.some((s) => s.id === id)) {
         if (!clients.get(id)) get().connect(id);
         return true;
+      }
+      if (conv.thread_missing) {
+        set({ error: tr(get().settings?.locale, THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN) });
+        return false;
       }
       // 同一条对话正在起：等那次的结果，别起第二个进程。
       //
@@ -708,7 +710,7 @@ export function createSessionLifecycleActions(set: StoreSet, get: () => AppState
         const conv = get().conversations.find((c) => c.id === id);
         const cwd = sess?.cwd || conv?.cwd;
         if (!cwd) return false;
-        if (conv?.thread_missing) {
+        if (conv?.thread_missing && !sess) {
           set({ error: tr(get().settings?.locale, THREAD_MISSING_NOTICE_ZH, THREAD_MISSING_NOTICE_EN) });
           return false;
         }

@@ -273,6 +273,9 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 		}
 		e.Live = true
 		e.State = info.State
+		// 有存活进程说明 Thread 确实在：即使记录里还残留误标的 thread_missing，
+		// 也不对界面展示为「已不存在」（下一轮扫描会清掉记录）。
+		e.ThreadMissing = false
 		if info.Provider != "" {
 			e.Provider = info.Provider
 		}

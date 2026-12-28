@@ -1054,7 +1054,7 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse, onOpenSe
           {c.archived && (
             <span className="shrink-0 rounded-full bg-black/[0.06] px-1 text-[9px] text-muted pointer-coarse:px-1.5 pointer-coarse:text-[10px]">{t("归档", "Archived")}</span>
           )}
-          {c.thread_missing && (
+          {c.thread_missing && !c.live && (
             <span
               className="shrink-0 rounded-full bg-amber-500/15 px-1 text-[9px] text-warn pointer-coarse:px-1.5 pointer-coarse:text-[10px]"
               aria-label={t("Codex 侧已不存在，无法续聊", "Codex thread no longer exists")}

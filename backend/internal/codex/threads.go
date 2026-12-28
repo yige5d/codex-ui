@@ -179,6 +179,49 @@ func listThreadTurns(ctx context.Context, req func(context.Context, string, any)
 	return nil, errors.New("codex: thread/turns/list 分页过多")
 }
 
+// ThreadExists 用 thread/read 确认某个 thread 在 Codex 侧是否仍存在。
+//
+// 为什么不能只看 thread/list：新建（还没消息或刚发第一条消息、尚未落 state DB 索引）的
+// Thread 不会出现在 thread/list 里，但 thread/read 能读到它。缺失检测用它确认后再标记，
+// 避免把刚创建的活跃会话误标成「Codex 侧已不存在」。
+func (s *Service) ThreadExists(ctx context.Context, threadID string) (bool, error) {
+	return threadExists(ctx, s.request, threadID)
+}
+
+func threadExists(ctx context.Context, req func(context.Context, string, any) (json.RawMessage, error), threadID string) (bool, error) {
+	threadID = strings.TrimSpace(threadID)
+	if threadID == "" {
+		return false, nil
+	}
+	_, err := req(ctx, "thread/read", map[string]any{"threadId": threadID})
+	if err == nil {
+		return true, nil
+	}
+	if isThreadNotFoundError(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// isThreadNotFoundError 识别 thread/read 对不存在 Thread 的显式错误。
+// 其它错误（连接断开、超时、方法不支持）必须当作「未知」返回给调用方，
+// 不能据此把会话标成永久缺失。
+func isThreadNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"thread not loaded", "thread not found", "no rollout found",
+		"does not exist", "unknown thread", "no such thread",
+	} {
+		if strings.Contains(msg, needle) {
+			return true
+		}
+	}
+	return false
+}
+
 // ListThreadItems 列出某条 Thread 的全部条目（按时间升序，自动翻页）。
 func (s *Service) ListThreadItems(ctx context.Context, threadID string) ([]ThreadItemEntry, error) {
 	return listThreadItems(ctx, s.request, threadID)

@@ -115,6 +115,15 @@ func (f *fakeImportClient) ListThreadItems(_ context.Context, id string) ([]code
 	return append([]codex.ThreadItemEntry(nil), f.items[id]...), nil
 }
 
+func (f *fakeImportClient) ThreadExists(_ context.Context, id string) (bool, error) {
+	for _, t := range f.threads {
+		if t.ID == id {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func TestListConversationsTriggersExternalImportOnce(t *testing.T) {
 	srv, _ := newTestServer(t, "")
 	store := withConversationStore(t, srv)

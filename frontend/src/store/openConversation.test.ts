@@ -196,6 +196,24 @@ describe("startSession：起进程时才发现目录未授权", () => {
     expect(useAppStore.getState().error).toContain("Codex 侧 Thread 已不存在");
     expect(calls.some((c) => c.path === "/api/session")).toBe(false);
   });
+
+  // 运行中的会话即使被后台扫描误标（新建 Thread 尚未进 thread/list），也不能锁死：
+  // 进程活着说明 Thread 就在，直接接上继续发。
+  it("thread_missing 但进程已在跑时仍允许接上", async () => {
+    const connect = vi.fn();
+    useAppStore.setState({
+      conversations: [{ id: "c1", cwd: "/w", title: "旧对话", messages: 2, live: true, thread_missing: true }] as never,
+      sessions: [{ id: "c1", cwd: "/w", state: "ready" }] as never,
+      connect: connect as never,
+      error: null,
+    });
+
+    const ok = await useAppStore.getState().startSession("c1");
+
+    expect(ok).toBe(true);
+    expect(connect).toHaveBeenCalledWith("c1");
+    expect(useAppStore.getState().error).toBeNull();
+  });
 });
 
 // 被 `/clear` 取代的旧历史只存在于 `supersededConversations`（历史记录页那一份）。

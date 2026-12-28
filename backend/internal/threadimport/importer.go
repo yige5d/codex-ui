@@ -28,6 +28,7 @@ type Client interface {
 	ListThreads(ctx context.Context, archived bool) ([]codex.ThreadSummary, error)
 	ListThreadTurns(ctx context.Context, threadID string) ([]codex.ThreadTurn, error)
 	ListThreadItems(ctx context.Context, threadID string) ([]codex.ThreadItemEntry, error)
+	ThreadExists(ctx context.Context, threadID string) (bool, error)
 }
 
 // Options 是 Importer 的依赖。
@@ -42,8 +43,12 @@ type Options struct {
 	// Settings 用于判断 Thread 的 modelProvider 在 CodexUI 里是否有对应提供商；
 	// 没有对应项时导入记录标为 NativeProvider（沿用 Codex 原生配置）。
 	Settings *settings.Store
-	Log      *log.Logger
-	Now      func() time.Time
+	// IsLive 回答某个对话此刻是否有存活进程。存活会话不参与「缺失」判定：
+	// thread/list 只列 state DB 索引里的 Thread，新建会话在首轮结束/索引前不会出现；
+	// 另外即便 list 缺席，ThreadExists（thread/read）也会再确认一次。
+	IsLive func(conversationID string) bool
+	Log    *log.Logger
+	Now    func() time.Time
 }
 
 // Result 汇总一次扫描的结果。
@@ -149,6 +154,22 @@ func (i *Importer) Scan(ctx context.Context) (Result, error) {
 			continue
 		}
 		missing := !present[threadID]
+		if missing && i.opts.IsLive != nil && i.opts.IsLive(convID) {
+			missing = false
+		}
+		if missing {
+			// thread/list 只覆盖 state DB 已索引的 Thread：新建/运行中的会话可能暂时
+			// 不在里面。标缺失前必须用 thread/read 再确认；不能确认（连接错误等）就
+			// 保持原状，绝不把一个活会话误标成永久缺失。
+			exists, err := i.opts.Client.ThreadExists(ctx, threadID)
+			if err != nil {
+				i.logOnce("missing:"+convID, err)
+				continue
+			}
+			if exists {
+				missing = false
+			}
+		}
 		if rec.ThreadMissing == missing {
 			continue
 		}
