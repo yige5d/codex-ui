@@ -27,6 +27,8 @@ function builtinItem(id: BuiltinRuntimeId, patch: Partial<BuiltinRuntimeItem> = 
     office: "libreoffice-kit 0.2.5",
     gh: "2.108.0",
     glab: "1.141.0",
+    "lark-cli": "1.0.102",
+    dws: "1.0.74",
     fonts: "20240730+repack1-1",
   };
   const base: BuiltinRuntimeItem = {
@@ -49,7 +51,7 @@ function builtinItem(id: BuiltinRuntimeId, patch: Partial<BuiltinRuntimeItem> = 
 }
 
 function snapshot(builtinPatch: Partial<BuiltinRuntimeItem>[] = [], custom: CustomRuntimeItem[] = [], supported = true): RuntimeRegistrySnapshot {
-  const ids: BuiltinRuntimeId[] = ["sandbox", "node", "python", "libs", "browser", "office", "fonts", "gh", "glab"];
+  const ids: BuiltinRuntimeId[] = ["sandbox", "node", "python", "libs", "browser", "office", "fonts", "gh", "glab", "lark-cli", "dws"];
   return {
     supported,
     custom,
@@ -90,15 +92,15 @@ beforeEach(() => {
 });
 
 describe("RuntimesSettings 内置托管分区", () => {
-  it("九项全部就绪时显示已安装，每行各有「重新安装」（Python 库也有），且不显示绝对路径", () => {
+  it("全部内置项就绪时显示已安装，每行各有「重新安装」（Python 库也有），且不显示绝对路径", () => {
     setSnap(snapshot());
     const { container } = render(<RuntimesSettings />);
     // 默认停在「内置托管」页签：7 项基础运行时
     expect(screen.getAllByText("已安装")).toHaveLength(7);
     expect(screen.getAllByText("重新安装")).toHaveLength(7);
     openTab("内置可选");
-    expect(screen.getAllByText("已安装")).toHaveLength(2);
-    expect(screen.getAllByText("重新安装")).toHaveLength(2);
+    expect(screen.getAllByText("已安装")).toHaveLength(4);
+    expect(screen.getAllByText("重新安装")).toHaveLength(4);
     expect(container.textContent).not.toContain("/data/");
   });
 
@@ -218,11 +220,11 @@ describe("RuntimesSettings 内置托管分区", () => {
     expect(document.querySelector('[data-runtime="gh"]')).toBeNull();
   });
 
-  it("gh / glab 归到「内置可选」页签，不混在基础运行时里", () => {
+  it("gh / glab / lark-cli / dws 归到「内置可选」页签，不混在基础运行时里", () => {
     setSnap(snapshot());
     render(<RuntimesSettings />);
     openTab("内置可选");
-    for (const id of ["gh", "glab"]) {
+    for (const id of ["gh", "glab", "lark-cli", "dws"]) {
       expect(document.querySelector(`[data-runtime="${id}"]`)).toBeTruthy();
     }
     expect(document.querySelector('[data-runtime="fonts"]')).toBeNull();
@@ -233,7 +235,7 @@ describe("RuntimesSettings 内置托管分区", () => {
     setSnap(snapshot());
     render(<RuntimesSettings />);
     const labels = screen.getAllByRole("tab").map((el) => el.textContent);
-    expect(labels).toEqual(["内置托管7", "内置可选2", "自定义添加"]);
+    expect(labels).toEqual(["内置托管7", "内置可选4", "自定义添加"]);
     expect(screen.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true");
     openTab("自定义添加");
     expect(document.querySelectorAll("[data-runtime]")).toHaveLength(0);
@@ -412,7 +414,7 @@ describe("RuntimesSettings 检查更新提示", () => {
 
   it("没有任何已安装的运行时时不弹「已是最新」提示", async () => {
     setSnap(
-      snapshot(["sandbox", "node", "python", "libs", "browser", "office", "fonts", "gh", "glab"].map((id) => ({
+      snapshot(["sandbox", "node", "python", "libs", "browser", "office", "fonts", "gh", "glab", "lark-cli", "dws"].map((id) => ({
         id: id as BuiltinRuntimeId,
         installed: false,
       }))),

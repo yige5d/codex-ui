@@ -157,7 +157,7 @@ describe("SkillsSettings", () => {
     render(<SkillsSettings cwd="/work" />);
     await waitFor(() => expect(screen.getByText("/readonly")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
-    expect(screen.getByText("该来源只读")).toBeTruthy();
+    expect(screen.getByText("由连接器托管，随连接器启停自动维护")).toBeTruthy();
   });
 
   it("项目技能可以选目标工作区，保存时按该作用域提交", async () => {
