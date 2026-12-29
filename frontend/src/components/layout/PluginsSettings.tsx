@@ -96,6 +96,7 @@ export function PluginsSettings({
   const detailLoading = useCodexPluginStore((s) => s.detailLoading);
   const detailError = useCodexPluginStore((s) => s.detailError);
   const load = useCodexPluginStore((s) => s.load);
+  const reload = useCodexPluginStore((s) => s.reload);
   const install = useCodexPluginStore((s) => s.install);
   const uninstall = useCodexPluginStore((s) => s.uninstall);
   const setEnabled = useCodexPluginStore((s) => s.setEnabled);
@@ -325,6 +326,32 @@ export function PluginsSettings({
     void openDetail(detailRefOf(p));
   };
 
+  const errorBanner = error ? (
+    <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-danger/40 bg-danger/5 px-2.5 py-2 text-[11.5px] leading-relaxed text-danger">
+      <span className="min-w-0 break-words">{error}</span>
+      <div className="flex shrink-0 gap-1">
+        <Button size="sm" variant="ghost" onClick={() => setError(null)}>
+          {t("关闭", "Dismiss")}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => void load(false)} icon={<IconRefresh size={12} />}>
+          {t("重试", "Retry")}
+        </Button>
+      </div>
+    </div>
+  ) : null;
+
+  const jobBanner = job ? (
+    <JobBanner
+      job={job}
+      t={t}
+      appStatus={appStatus}
+      appsAuthRequired={appsAuthRequired}
+      appsError={appsError}
+      appsLoading={appsLoading}
+      onRefreshApps={(ids) => void loadApps(ids, true)}
+    />
+  ) : null;
+
   return (
     <PageShell
       title={t("插件", "Plugins")}
@@ -335,7 +362,7 @@ export function PluginsSettings({
           size="sm"
           variant="secondary"
           disabled={loading || refreshing || actionDisabled}
-          onClick={() => void load(true)}
+          onClick={() => void reload()}
           icon={<IconRefresh size={13} />}
           aria-label={t("刷新插件", "Refresh plugins")}
         >
@@ -347,17 +374,8 @@ export function PluginsSettings({
         <div className={`mx-auto w-full ${FEATURE_PAGE_MAX_W}`}>
           {detail || detailLoading || detailError ? (
             <>
-              {job && (
-                <JobBanner
-                  job={job}
-                  t={t}
-                  appStatus={appStatus}
-                  appsAuthRequired={appsAuthRequired}
-                  appsError={appsError}
-                  appsLoading={appsLoading}
-                  onRefreshApps={(ids) => void loadApps(ids, true)}
-                />
-              )}
+              {errorBanner}
+              {jobBanner}
               <PluginDetailsView
                 detail={detail}
                 loading={detailLoading}
@@ -420,19 +438,7 @@ export function PluginsSettings({
                   <p className="py-2 text-[12px] text-muted">{t("读取插件状态…", "Loading plugin state…")}</p>
                 )}
 
-                {error && (
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-danger/40 bg-danger/5 px-2.5 py-2 text-[11.5px] leading-relaxed text-danger">
-                    <span className="min-w-0 break-words">{error}</span>
-                    <div className="flex shrink-0 gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => setError(null)}>
-                        {t("关闭", "Dismiss")}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => void load(false)} icon={<IconRefresh size={12} />}>
-                        {t("重试", "Retry")}
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                {errorBanner}
 
                 {data.marketplace_load_errors.length > 0 && (
                   <div className="mb-3 rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-2 text-[11.5px] leading-relaxed text-warn">
@@ -459,17 +465,7 @@ export function PluginsSettings({
                   </div>
                 )}
 
-                {job && (
-                  <JobBanner
-                    job={job}
-                    t={t}
-                    appStatus={appStatus}
-                    appsAuthRequired={appsAuthRequired}
-                    appsError={appsError}
-                    appsLoading={appsLoading}
-                    onRefreshApps={(ids) => void loadApps(ids, true)}
-                  />
-                )}
+                {jobBanner}
 
                 {tab === "installed" ? (
                   <InstalledTab
@@ -504,7 +500,6 @@ export function PluginsSettings({
                     error={sharesError}
                     disabled={actionDisabled}
                     onRetry={() => void loadShares()}
-                    onOpen={(item) => openPluginDetail(item.plugin)}
                     onUpdate={(item) => void confirmUpdateShare(item)}
                     onEditAccess={(item) => setAccessTarget(item)}
                     onDelete={(item) => void confirmDeleteShare(item)}

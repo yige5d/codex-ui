@@ -49,7 +49,6 @@ type codexPluginShareContextView struct {
 	ShareURL              string                          `json:"share_url,omitempty"`
 	Discoverability       string                          `json:"discoverability,omitempty"`
 	SharePrincipals       []codexPluginSharePrincipalView `json:"share_principals,omitempty"`
-	CreatorName           string                          `json:"creator_name,omitempty"`
 	CanPublishToWorkspace *bool                           `json:"can_publish_to_workspace,omitempty"`
 }
 
@@ -180,21 +179,16 @@ type codexPluginShareCheckoutView struct {
 	RemotePluginID  string `json:"remote_plugin_id"`
 	PluginID        string `json:"plugin_id"`
 	PluginName      string `json:"plugin_name"`
-	PluginPath      string `json:"plugin_path,omitempty"`
 	MarketplaceName string `json:"marketplace_name"`
-	MarketplacePath string `json:"marketplace_path,omitempty"`
-	RemoteVersion   string `json:"remote_version,omitempty"`
 }
 
 type codexPluginAppStatusView struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description,omitempty"`
-	Category           string   `json:"category,omitempty"`
-	InstallURL         string   `json:"install_url,omitempty"`
-	Accessible         bool     `json:"accessible"`
-	Enabled            bool     `json:"enabled"`
-	PluginDisplayNames []string `json:"plugin_display_names,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Category    string `json:"category,omitempty"`
+	InstallURL  string `json:"install_url,omitempty"`
+	Accessible  bool   `json:"accessible"`
 }
 
 type codexPluginAppsPayload struct {
@@ -253,7 +247,6 @@ type wirePluginShareContext struct {
 	ShareURL              *string                    `json:"shareUrl"`
 	Discoverability       *string                    `json:"discoverability"`
 	SharePrincipals       []wirePluginSharePrincipal `json:"sharePrincipals"`
-	CreatorName           *string                    `json:"creatorName"`
 	CanPublishToWorkspace *bool                      `json:"canPublishToWorkspace"`
 }
 
@@ -385,13 +378,10 @@ type wirePluginShareUpdateTargetsResponse struct {
 }
 
 type wirePluginShareCheckoutResponse struct {
-	RemotePluginID  string  `json:"remotePluginId"`
-	PluginID        string  `json:"pluginId"`
-	PluginName      string  `json:"pluginName"`
-	PluginPath      string  `json:"pluginPath"`
-	MarketplaceName string  `json:"marketplaceName"`
-	MarketplacePath string  `json:"marketplacePath"`
-	RemoteVersion   *string `json:"remoteVersion"`
+	RemotePluginID  string `json:"remotePluginId"`
+	PluginID        string `json:"pluginId"`
+	PluginName      string `json:"pluginName"`
+	MarketplaceName string `json:"marketplaceName"`
 }
 
 type wireAppBranding struct {
@@ -403,15 +393,13 @@ type wireAppMetadata struct {
 }
 
 type wireAppInfo struct {
-	ID                 string           `json:"id"`
-	Name               string           `json:"name"`
-	Description        *string          `json:"description"`
-	InstallURL         *string          `json:"installUrl"`
-	IsAccessible       bool             `json:"isAccessible"`
-	IsEnabled          *bool            `json:"isEnabled"`
-	PluginDisplayNames []string         `json:"pluginDisplayNames"`
-	Branding           *wireAppBranding `json:"branding"`
-	AppMetadata        *wireAppMetadata `json:"appMetadata"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Description  *string          `json:"description"`
+	InstallURL   *string          `json:"installUrl"`
+	IsAccessible bool             `json:"isAccessible"`
+	Branding     *wireAppBranding `json:"branding"`
+	AppMetadata  *wireAppMetadata `json:"appMetadata"`
 }
 
 type wireAppListResponse struct {
@@ -659,7 +647,6 @@ func convertShareContext(w *wirePluginShareContext) *codexPluginShareContextView
 		RemoteVersion:         ptrString(w.RemoteVersion),
 		ShareURL:              ptrString(w.ShareURL),
 		Discoverability:       ptrString(w.Discoverability),
-		CreatorName:           ptrString(w.CreatorName),
 		CanPublishToWorkspace: w.CanPublishToWorkspace,
 	}
 	for _, p := range w.SharePrincipals {
@@ -739,10 +726,7 @@ func parseCodexPluginShareCheckout(raw json.RawMessage) (codexPluginShareCheckou
 		RemotePluginID:  strings.TrimSpace(wire.RemotePluginID),
 		PluginID:        strings.TrimSpace(wire.PluginID),
 		PluginName:      strings.TrimSpace(wire.PluginName),
-		PluginPath:      strings.TrimSpace(wire.PluginPath),
 		MarketplaceName: strings.TrimSpace(wire.MarketplaceName),
-		MarketplacePath: strings.TrimSpace(wire.MarketplacePath),
-		RemoteVersion:   ptrString(wire.RemoteVersion),
 	}, nil
 }
 
@@ -766,19 +750,13 @@ func convertAppStatus(w wireAppInfo) codexPluginAppStatusView {
 	if category == "" && w.AppMetadata != nil && len(w.AppMetadata.Categories) > 0 {
 		category = strings.TrimSpace(w.AppMetadata.Categories[0])
 	}
-	enabled := true
-	if w.IsEnabled != nil {
-		enabled = *w.IsEnabled
-	}
 	return codexPluginAppStatusView{
-		ID:                 strings.TrimSpace(w.ID),
-		Name:               strings.TrimSpace(w.Name),
-		Description:        ptrString(w.Description),
-		Category:           category,
-		InstallURL:         ptrString(w.InstallURL),
-		Accessible:         w.IsAccessible,
-		Enabled:            enabled,
-		PluginDisplayNames: nonNilStrings(w.PluginDisplayNames),
+		ID:          strings.TrimSpace(w.ID),
+		Name:        strings.TrimSpace(w.Name),
+		Description: ptrString(w.Description),
+		Category:    category,
+		InstallURL:  ptrString(w.InstallURL),
+		Accessible:  w.IsAccessible,
 	}
 }
 

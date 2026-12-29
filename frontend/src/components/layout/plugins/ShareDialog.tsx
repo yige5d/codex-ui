@@ -35,6 +35,32 @@ function nextRow(initial?: Partial<CodexPluginShareTargetDraft>): DraftRow {
   };
 }
 
+function shareTargetsValidation(
+  rows: DraftRow[],
+  t: (zh: string, en: string) => string,
+): { targets: CodexPluginShareTargetInput[]; error: string | null } {
+  const built = buildShareTargets(rows);
+  if (!built.valid) {
+    return {
+      targets: [],
+      error: t(
+        "共享对象需要填写主体 ID，类型只支持用户/组，角色只支持只读/编辑。",
+        "Share targets need a principal ID and only support user/group and reader/editor.",
+      ),
+    };
+  }
+  return { targets: built.targets, error: null };
+}
+
+function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-2.5 py-2 text-[11px] text-danger">
+      {message}
+    </p>
+  );
+}
+
 function ShareTargetsEditor({
   rows,
   onChange,
@@ -208,13 +234,13 @@ export function ShareDialog({
       onSubmit({ remotePluginId: remoteID, discoverability: "", shareTargets: [] });
       return;
     }
-    const built = buildShareTargets(rows);
-    if (!built.valid) {
-      setFormError(t("共享对象需要填写主体 ID，类型只支持用户/组，角色只支持只读/编辑。", "Share targets need a principal ID and only support user/group and reader/editor."));
+    const validation = shareTargetsValidation(rows, t);
+    if (validation.error) {
+      setFormError(validation.error);
       return;
     }
     setFormError(null);
-    onSubmit({ discoverability, shareTargets: built.targets });
+    onSubmit({ discoverability, shareTargets: validation.targets });
   };
 
   return (
@@ -283,11 +309,7 @@ export function ShareDialog({
           </>
         )}
 
-        {formError && (
-          <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-2.5 py-2 text-[11px] text-danger">
-            {formError}
-          </p>
-        )}
+        <FormError message={formError} />
       </div>
     </Dialog>
   );
@@ -326,13 +348,13 @@ export function ShareTargetsDialog({
       setFormError(t("缺少分享标识，无法更新。", "Missing share id."));
       return;
     }
-    const built = buildShareTargets(rows);
-    if (!built.valid) {
-      setFormError(t("共享对象需要填写主体 ID，类型只支持用户/组，角色只支持只读/编辑。", "Share targets need a principal ID and only support user/group and reader/editor."));
+    const validation = shareTargetsValidation(rows, t);
+    if (validation.error) {
+      setFormError(validation.error);
       return;
     }
     setFormError(null);
-    onSubmit(discoverability, built.targets);
+    onSubmit(discoverability, validation.targets);
   };
 
   const readonlyPrincipals = (plugin.share_context?.share_principals || []).filter(
@@ -390,11 +412,7 @@ export function ShareTargetsDialog({
             </ul>
           </div>
         )}
-        {formError && (
-          <p role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-2.5 py-2 text-[11px] text-danger">
-            {formError}
-          </p>
-        )}
+        <FormError message={formError} />
       </div>
     </Dialog>
   );

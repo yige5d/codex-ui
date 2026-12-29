@@ -2097,7 +2097,6 @@ export interface CodexPluginShareContext {
   share_url?: string;
   discoverability?: "PRIVATE" | "UNLISTED" | "LISTED" | string;
   share_principals?: CodexPluginSharePrincipal[];
-  creator_name?: string;
   can_publish_to_workspace?: boolean;
 }
 
@@ -2192,8 +2191,6 @@ export interface CodexPluginAppStatus {
   category?: string;
   install_url?: string;
   accessible: boolean;
-  enabled: boolean;
-  plugin_display_names?: string[];
 }
 
 export interface CodexPluginAppsPayload {

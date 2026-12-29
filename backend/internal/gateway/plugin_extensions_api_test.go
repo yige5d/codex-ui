@@ -186,7 +186,7 @@ func TestParsePluginExtensions(t *testing.T) {
 		t.Fatalf("share targets = %+v err=%v", targets, err)
 	}
 	co, err := parseCodexPluginShareCheckout(f.Plugins["plugin/share/checkout"])
-	if err != nil || co.MarketplaceName != "Personal" || co.PluginName != "sample" || co.RemoteVersion != "1.0.0" {
+	if err != nil || co.MarketplaceName != "Personal" || co.PluginName != "sample" {
 		t.Fatalf("share checkout = %+v err=%v", co, err)
 	}
 
@@ -194,10 +194,10 @@ func TestParsePluginExtensions(t *testing.T) {
 	if err != nil || next != "" || len(apps) != 2 {
 		t.Fatalf("app list = %+v next=%q err=%v", apps, next, err)
 	}
-	if apps[0].ID != "app-1" || apps[0].Accessible || !apps[0].Enabled || apps[0].Category != "productivity" || apps[0].InstallURL == "" {
+	if apps[0].ID != "app-1" || apps[0].Accessible || apps[0].Category != "productivity" || apps[0].InstallURL == "" {
 		t.Fatalf("app-1 = %+v", apps[0])
 	}
-	if apps[1].ID != "app-2" || !apps[1].Accessible || apps[1].Enabled {
+	if apps[1].ID != "app-2" || !apps[1].Accessible {
 		t.Fatalf("app-2 = %+v", apps[1])
 	}
 }
@@ -274,6 +274,105 @@ func TestCodexPluginListWorkspaceAndSharedOrigins(t *testing.T) {
 	}
 }
 
+func TestCodexPluginListUserMarketInsideWorkspaceStaysUser(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ws := t.TempDir()
+	if _, err := srv.d.Workspaces.Add(ws); err != nil {
+		t.Fatalf("add workspace: %v", err)
+	}
+	inside := map[string]any{
+		"name":      "user-local-in-ws",
+		"path":      filepath.Join(ws, ".agents", "plugins", "marketplace.json"),
+		"interface": map[string]any{"displayName": "User Local Market"},
+		"plugins":   []any{},
+	}
+	list := mustJSON(map[string]any{
+		"marketplaces":          []any{inside},
+		"marketplaceLoadErrors": []any{},
+		"featuredPluginIds":     []any{},
+	})
+	fixture := extensionFixture()
+	fixture.Plugins["plugin/list"] = list
+	fixture.Plugins["plugin/list#cwd"] = list
+	attachFakeCodex(t, srv, fixture)
+
+	rec := authedRecord(srv, http.MethodGet, "/api/codex/plugins?cwd="+url.QueryEscape(ws), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET plugins cwd = %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload codexPluginsPayload
+	decodeBody(t, rec.Body.Bytes(), &payload)
+	if len(payload.Marketplaces) != 1 || payload.Marketplaces[0].Origin != "user" {
+		t.Fatalf("user-level marketplace inside cwd should stay user: %+v", payload.Marketplaces)
+	}
+}
+
+func TestCodexPluginListMainAuthPropagates(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ws := t.TempDir()
+	if _, err := srv.d.Workspaces.Add(ws); err != nil {
+		t.Fatalf("add workspace: %v", err)
+	}
+	fixture := extensionFixture()
+	fixture.Errors = map[string]string{
+		"plugin/list#cwd": "chatgpt authentication required for plugin catalog",
+	}
+	attachFakeCodex(t, srv, fixture)
+	rec := authedRecord(srv, http.MethodGet, "/api/codex/plugins?cwd="+url.QueryEscape(ws), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET plugins auth list = %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload codexPluginsPayload
+	decodeBody(t, rec.Body.Bytes(), &payload)
+	if !payload.AuthRequired || len(payload.Marketplaces) != 1 {
+		t.Fatalf("payload = %+v", payload)
+	}
+}
+
+func TestCodexPluginListBothAuthReturnsAuthRequired(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ws := t.TempDir()
+	if _, err := srv.d.Workspaces.Add(ws); err != nil {
+		t.Fatalf("add workspace: %v", err)
+	}
+	fixture := extensionFixture()
+	fixture.Errors = map[string]string{
+		"plugin/list#cwd":  "chatgpt authentication required",
+		"plugin/installed": "chatgpt authentication required",
+	}
+	attachFakeCodex(t, srv, fixture)
+	rec := authedRecord(srv, http.MethodGet, "/api/codex/plugins?cwd="+url.QueryEscape(ws), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET plugins both auth = %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload codexPluginsPayload
+	decodeBody(t, rec.Body.Bytes(), &payload)
+	if !payload.AuthRequired || len(payload.Marketplaces) != 0 || len(payload.Installed) != 0 {
+		t.Fatalf("payload = %+v", payload)
+	}
+}
+
+func TestCodexPluginAuthFromStructuredErrorData(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	fixture := extensionFixture()
+	fixture.Errors = map[string]string{"plugin/list#shared": "plugin catalog unavailable"}
+	fixture.ErrorData = map[string]any{
+		"plugin/list#shared": map[string]any{
+			"codexErrorInfo": map[string]any{"type": "AuthRequired"},
+		},
+	}
+	attachFakeCodex(t, srv, fixture)
+	rec := authedRecord(srv, http.MethodGet, "/api/codex/plugins", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET plugins structured auth = %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload codexPluginsPayload
+	decodeBody(t, rec.Body.Bytes(), &payload)
+	if !payload.AuthRequired {
+		t.Fatalf("structured auth data was not detected: %+v", payload)
+	}
+}
+
 func TestPathWithinAnyCwdResolvesSymlinks(t *testing.T) {
 	ws := t.TempDir()
 	outside := t.TempDir()
@@ -343,6 +442,19 @@ func TestResolvePluginSharePath(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("resolve(%s,%s) = %q err=%v, want %q", c.pluginID, c.remoteID, got, err, c.want)
 		}
+	}
+}
+
+func TestCodexPluginSharePathErrorSurvivesJob(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	attachFakeCodex(t, srv, extensionFixture())
+	rec := authedRecord(srv, http.MethodPost, "/api/codex/plugins/share/save", `{"plugin_id":"remoteonly@probe-market"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("share save start = %d: %s", rec.Code, rec.Body.String())
+	}
+	job := waitPluginJob(t, srv)
+	if job.Phase != pluginJobError || !strings.Contains(job.Error, "没有可分享的本地路径") {
+		t.Fatalf("share path job error = %+v", job)
 	}
 }
 

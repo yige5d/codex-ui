@@ -32,18 +32,23 @@ ADR 0005 首版只覆盖用户级（`CODEX_HOME`）市场与插件管理，明�
   只读访问由 Codex 自动补全。
 - **工作区市场**：插件列表、已安装列表与搜索接受当前工作区 `cwd`，经后端
   `ensureCwdAuthorizedReal` 校验后作为 `cwds` 传给 Codex，发现仓库内的
-  `.agents/plugins/marketplace.json` 等市场声明并标记为「工作区」来源。工作区市场只
-  支持浏览、详情、搜索与安装（安装仍落用户级）；不提供移除/刷新（不写工作区文件，也不
-  调用只针对用户级配置的 `marketplace/remove|upgrade`），切换工作区后重新加载。
+  `.agents/plugins/marketplace.json` 等市场声明并标记为「工作区」来源。来源判定以
+  Codex 为准：额外读取不带 `cwds` 的用户级 `plugin/list`，路径虽在工作区内但属于
+  用户级注册的市场仍标为「用户级」，只有不在用户级列表中的仓库市场才标为「工作区」；
+  该辅助查询失败时退回路径判定。工作区市场只支持浏览、详情、搜索与安装（安装仍落
+  用户级）；不提供移除/刷新（不写工作区文件，也不调用只针对用户级配置的
+  `marketplace/remove|upgrade`），切换工作区后重新加载。
 - **应用授权引导**：不新增应用 OAuth RPC 或第二套 OAuth 流程。安装结果中的
   `appsNeedingAuth` 与插件详情页的应用清单展示说明、分类和安全的外链「打开授权页」
   （`installUrl`，仅允许 http/https，不自动打开浏览器）；提供手动「重新检查」，调用
   `app/list` 更新每个应用的可用/需授权状态。未登录 ChatGPT 账号或旧版 Codex 不支持时
   降级为只展示链接与说明。插件自带 MCP server 的 OAuth 仍由 Codex 安装时处理。
 - **ChatGPT 账号边界与降级**：分享、共享市场与 `app/list` 依赖 ChatGPT 官方账号，API key
-  模式不支持远程目录。后端将 `AuthRequired` / `UnsupportedAuthMode` 识别为结构化
-  `auth_required` 标记，列表仍返回本地与工作区结果；分享页签显示前往「设置 → 模型」登录
-  的提示并禁用写操作，不新增登录流程。
+  模式不支持远程目录。后端优先从 JSON-RPC `error.data` 识别 `AuthRequired` /
+  `UnsupportedAuthMode`（错误文本匹配兜底），并将主 `plugin/list`、`plugin/installed`、
+  共享目录与 `app/list` 的认证错误统一降级为结构化 `auth_required` 标记：列表仍返回
+  本地与工作区结果，两者都因认证失败时返回 `auth_required` 空列表；分享页签显示前往
+  「设置 → 模型」登录的提示并禁用写操作，不新增登录流程。
 - **生效方式**：保持现有语义——插件在会话启动时加载，安装、启停、卸载、分享/检出与
   市场变更后需重开对话生效；不自动重启或批量中断运行中的对话，界面继续明确提示。
 - **安全与状态边界**：`pluginPath` 由后端根据 Codex 返回的插件元数据解析；分享/删除/

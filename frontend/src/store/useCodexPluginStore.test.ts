@@ -220,7 +220,7 @@ describe("useCodexPluginStore", () => {
     useCodexPluginStore.setState({
       shares: [{ plugin }],
       sharesLoaded: true,
-      appStatus: { a: { id: "a", name: "A", accessible: true, enabled: true, plugin_display_names: [] } },
+      appStatus: { a: { id: "a", name: "A", accessible: true } },
     });
     useCodexPluginStore.getState().setCwd("/ws");
     expect(useCodexPluginStore.getState().loaded).toBe(true);
@@ -251,8 +251,8 @@ describe("useCodexPluginStore", () => {
 
     apiFetch.mockResolvedValueOnce({
       apps: [
-        { id: "app-1", name: "App", accessible: false, enabled: true, plugin_display_names: [] },
-        { id: "app-2", name: "App 2", accessible: true, enabled: false, plugin_display_names: [] },
+        { id: "app-1", name: "App", accessible: false },
+        { id: "app-2", name: "App 2", accessible: true },
       ],
     });
     const res = await useCodexPluginStore.getState().loadApps(["app-1", "app-2"], true);
@@ -304,7 +304,7 @@ describe("useCodexPluginStore", () => {
 
     resolveListA(payloadFor("A"));
     resolveSharesA({ items: [{ plugin }] });
-    resolveAppsA({ apps: [{ id: "app-1", name: "App", accessible: false, enabled: true, plugin_display_names: [] }] });
+    resolveAppsA({ apps: [{ id: "app-1", name: "App", accessible: false }] });
     resolveDetailA(DETAIL);
     resolveSearchA({ items: [{ plugin, marketplace_name: "A" }] });
     await Promise.all([listA, sharesA, appsA, detailA]);
@@ -370,5 +370,25 @@ describe("useCodexPluginStore", () => {
       "/api/codex/plugins/share/delete",
       expect.objectContaining({ body: JSON.stringify({ remote_plugin_id: "p1" }) }),
     );
+  });
+
+  it("loadApps 同一工作区连续请求只保留最后一次响应", async () => {
+    let resolveFirst!: (v: unknown) => void;
+    let resolveSecond!: (v: unknown) => void;
+    apiFetch.mockImplementation((path: string) => {
+      if (path.includes("ids=app-1")) return new Promise((r) => (resolveFirst = r));
+      if (path.includes("ids=app-2")) return new Promise((r) => (resolveSecond = r));
+      return Promise.resolve({});
+    });
+    const first = useCodexPluginStore.getState().loadApps(["app-1"]);
+    const second = useCodexPluginStore.getState().loadApps(["app-2"]);
+    resolveSecond({ apps: [{ id: "app-2", name: "App 2", accessible: true }] });
+    await second;
+    resolveFirst({ apps: [{ id: "app-1", name: "App 1", accessible: false }] });
+    expect(await first).toBeNull();
+    const state = useCodexPluginStore.getState();
+    expect(state.appStatus["app-2"]?.accessible).toBe(true);
+    expect(state.appStatus["app-1"]).toBeUndefined();
+    expect(state.appsLoading).toBe(false);
   });
 });

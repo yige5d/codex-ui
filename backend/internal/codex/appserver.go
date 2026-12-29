@@ -61,9 +61,20 @@ type response struct {
 }
 
 type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Data    any    `json:"data,omitempty"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// RPCErrorData 返回 JSON-RPC 错误里的结构化 data（没有时返回 nil）。
+// 上层用它识别 Codex 的 AuthRequired / UnsupportedAuthMode 等错误类型，
+// 不把原始错误内容直接展示给用户。
+func RPCErrorData(err error) json.RawMessage {
+	var rpcErr *rpcError
+	if !errors.As(err, &rpcErr) || len(rpcErr.Data) == 0 {
+		return nil
+	}
+	return rpcErr.Data
 }
 
 func (e *rpcError) Error() string {

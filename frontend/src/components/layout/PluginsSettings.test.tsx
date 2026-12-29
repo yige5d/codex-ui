@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PluginsSettings } from "./PluginsSettings";
 import { SystemDialogs } from "../common/SystemDialogs";
+import { I18nProvider } from "../../lib/i18n";
 import { resetCodexPluginStoreForTest } from "../../store/useCodexPluginStore";
 import type {
   CodexPlugin,
@@ -119,8 +120,6 @@ beforeEach(() => {
             description: "app desc",
             category: "tools",
             accessible: true,
-            enabled: true,
-            plugin_display_names: ["sample"],
           },
         ],
       });
@@ -201,12 +200,12 @@ beforeEach(() => {
   });
 });
 
-function renderPage() {
+function renderPage(locale: "zh" | "en" = "zh") {
   return render(
-    <>
+    <I18nProvider locale={locale}>
       <PluginsSettings cwd="/ws" />
       <SystemDialogs />
-    </>,
+    </I18nProvider>,
   );
 }
 
@@ -450,7 +449,6 @@ describe("PluginsSettings", () => {
             remote_version: "1.0.0",
             share_url: "https://chatgpt.example/plugins/share/123",
             discoverability: "UNLISTED",
-            creator_name: "Alice",
             can_publish_to_workspace: true,
             share_principals: [
               { principal_type: "user", principal_id: "u1", name: "Alice", role: "editor" },
@@ -466,6 +464,7 @@ describe("PluginsSettings", () => {
     fireEvent.click(screen.getByRole("tab", { name: /分享/ }));
 
     expect(await screen.findByText("未列出链接")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Installed Plugin" })).toBeNull();
     expect(screen.getByRole("link", { name: "https://chatgpt.example/plugins/share/123" })).toHaveAttribute(
       "href",
       "https://chatgpt.example/plugins/share/123",
@@ -688,5 +687,50 @@ describe("PluginsSettings", () => {
         }),
       );
     });
+  });
+
+  it("英文界面下共享对象列表使用英文标点", async () => {
+    shareItems = [
+      {
+        plugin: {
+          ...installed,
+          share_context: {
+            remote_plugin_id: "plugins_123",
+            discoverability: "UNLISTED",
+            share_principals: [
+              { principal_type: "user", principal_id: "u1", name: "Alice", role: "editor" },
+              { principal_type: "workspace", principal_id: "acc-1", name: "Workspace", role: "reader" },
+            ],
+          },
+        },
+      },
+    ];
+    renderPage("en");
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /Shares/ }));
+    expect(await screen.findByText(/Alice \(User · Editor\), Workspace \(Workspace · Reader\)/)).toBeTruthy();
+  });
+
+  it("详情页显示后台任务启动错误", async () => {
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("button", { name: "查看「Installed Plugin」详情" }));
+    await screen.findByText("Full plugin description");
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = await screen.findByRole("dialog");
+    apiFetch.mockImplementationOnce(() => Promise.reject(new Error("网络错误")));
+    fireEvent.click(within(dialog).getByRole("button", { name: "创建分享" }));
+    expect(await screen.findByText("网络错误")).toBeTruthy();
+  });
+
+  it("顶部刷新同时刷新已加载的分享列表", async () => {
+    renderPage();
+    await screen.findByText("Installed Plugin");
+    fireEvent.click(screen.getByRole("tab", { name: /分享/ }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/codex/plugins/shares"));
+    apiFetch.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "刷新插件" }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/codex/plugins?refresh=1&cwd=%2Fws"));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/codex/plugins/shares"));
   });
 });

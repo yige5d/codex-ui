@@ -24,6 +24,7 @@ type fakeCodexFixture struct {
 	Plugins      map[string]json.RawMessage `json:"plugins"`
 	Unsupported  map[string]bool            `json:"unsupported"`
 	Errors       map[string]string          `json:"errors,omitempty"`
+	ErrorData    map[string]any             `json:"errorData,omitempty"`
 	AppListPages []json.RawMessage          `json:"appListPages,omitempty"`
 	RequestLog   string                     `json:"requestLog,omitempty"`
 }
@@ -72,16 +73,28 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 			b, _ := json.Marshal(map[string]any{"id": req.ID, "result": v})
 			fmt.Fprintln(os.Stdout, string(b))
 		}
-		respondErr := func(code int, msg string) {
-			b, _ := json.Marshal(map[string]any{"id": req.ID, "error": map[string]any{"code": code, "message": msg}})
+		respondErrData := func(code int, msg string, data any) {
+			payload := map[string]any{"code": code, "message": msg}
+			if data != nil {
+				payload["data"] = data
+			}
+			b, _ := json.Marshal(map[string]any{"id": req.ID, "error": payload})
 			fmt.Fprintln(os.Stdout, string(b))
 		}
-		errorFor := func(key string) (string, bool) {
+		respondErr := func(code int, msg string) { respondErrData(code, msg, nil) }
+		errorFor := func(key string) (string, any, bool) {
 			if fixture.Errors == nil {
-				return "", false
+				return "", nil, false
 			}
 			msg, ok := fixture.Errors[key]
-			return msg, ok && strings.TrimSpace(msg) != ""
+			if !ok || strings.TrimSpace(msg) == "" {
+				return "", nil, false
+			}
+			var data any
+			if fixture.ErrorData != nil {
+				data = fixture.ErrorData[key]
+			}
+			return msg, data, true
 		}
 		if req.Method == "initialize" {
 			respond(map[string]any{
@@ -114,8 +127,8 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 					}
 				}
 				if hasShared {
-					if msg, hasErr := errorFor("plugin/list#shared"); hasErr {
-						respondErr(-32600, msg)
+					if msg, data, hasErr := errorFor("plugin/list#shared"); hasErr {
+						respondErrData(-32600, msg, data)
 						continue
 					}
 					if rawRes, ok := fixture.Plugins["plugin/list#shared"]; ok {
@@ -131,8 +144,8 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 				}
 			}
 			if cwds, ok := req.Params["cwds"].([]any); ok && len(cwds) > 0 {
-				if msg, hasErr := errorFor("plugin/list#cwd"); hasErr {
-					respondErr(-32600, msg)
+				if msg, data, hasErr := errorFor("plugin/list#cwd"); hasErr {
+					respondErrData(-32600, msg, data)
 					continue
 				}
 				if rawRes, ok := fixture.Plugins["plugin/list#cwd"]; ok {
@@ -145,8 +158,8 @@ func TestFakeCodexAppServerHelper(t *testing.T) {
 				continue
 			}
 		}
-		if msg, hasErr := errorFor(req.Method); hasErr {
-			respondErr(-32600, msg)
+		if msg, data, hasErr := errorFor(req.Method); hasErr {
+			respondErrData(-32600, msg, data)
 			continue
 		}
 		if req.Method == "app/list" && len(fixture.AppListPages) > 0 {

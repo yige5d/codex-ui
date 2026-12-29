@@ -139,7 +139,7 @@ describe("codexPlugins 纯函数", () => {
     expect(normalized.auth_required).toBe(true);
     expect(normalized.marketplaces[0].origin).toBe("workspace");
     const ctx = normalized.marketplaces[0].plugins[0].share_context!;
-    expect(ctx.remote_plugin_id).toBe("plugins_1");
+    expect(ctx.remote_plugin_id).toBe("");
     expect(ctx.share_principals).toEqual([]);
 
     const shares = normalizeCodexPluginShares({
@@ -159,9 +159,7 @@ describe("codexPlugins 纯函数", () => {
         { id: " ", name: "bad" },
       ],
     });
-    expect(apps.apps).toEqual([
-      { id: "app-1", name: "app-1", accessible: true, enabled: true, plugin_display_names: [] },
-    ]);
+    expect(apps.apps).toEqual([{ id: "app-1", name: "app-1", accessible: true }]);
     expect(normalizeCodexPluginShares(null)).toEqual({ items: [] });
     expect(normalizeCodexPluginApps(undefined)).toEqual({ apps: [] });
   });

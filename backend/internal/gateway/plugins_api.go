@@ -34,6 +34,14 @@ var pluginJobTimeout = 5 * time.Minute
 
 var errPluginBusy = errors.New("已有插件任务在进行，等它结束再试")
 
+// pluginUserError 是可直接展示给用户的插件操作错误（例如找不到可分享的本地路径）。
+// 原始 Codex RPC 错误仍然只进日志，避免把内部细节糊到界面。
+type pluginUserError struct {
+	msg string
+}
+
+func (e *pluginUserError) Error() string { return e.msg }
+
 var pluginURLCredentialsRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
 
 // redactPluginDiagnostics 去掉 URL 中的 userinfo，避免来源凭据进日志或任务展示。
@@ -92,6 +100,10 @@ func pluginUnsupported(err error) bool {
 
 // pluginErrorMessage 返回界面可读的错误与 HTTP 状态。
 func pluginErrorMessage(err error, fallback string) (string, int) {
+	var userErr *pluginUserError
+	if errors.As(err, &userErr) {
+		return userErr.msg, http.StatusBadRequest
+	}
 	if pluginUnsupported(err) {
 		return "当前 Codex 版本不支持插件管理，请在部署页升级 Codex", http.StatusNotImplemented
 	}
@@ -144,6 +156,7 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 	listCh := make(chan rpcResult, 1)
 	installedCh := make(chan rpcResult, 1)
 	sharedCh := make(chan rpcResult, 1)
+	userCh := make(chan rpcResult, 1)
 	go func() {
 		raw, err := s.d.Codex.PluginListWithOptions(ctx, codex.PluginListOptions{ForceRefetch: force, Cwds: cwds})
 		listCh <- rpcResult{raw: raw, err: err}
@@ -159,9 +172,20 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		})
 		sharedCh <- rpcResult{raw: raw, err: err}
 	}()
+	// 带 cwds 的 plugin/list 会同时返回用户级与工作区市场；再查一次不带 cwds 的
+	// 用户级列表，用于区分「用户级注册但路径在仓库内」与真正的工作区市场。
+	if len(cwds) > 0 {
+		go func() {
+			raw, err := s.d.Codex.PluginListWithOptions(ctx, codex.PluginListOptions{})
+			userCh <- rpcResult{raw: raw, err: err}
+		}()
+	} else {
+		userCh <- rpcResult{}
+	}
 	listRes := <-listCh
 	installedRes := <-installedCh
 	sharedRes := <-sharedCh
+	userRes := <-userCh
 
 	var listPayload, installedPayload, sharedPayload codexPluginsPayload
 	var listErr, installedErr error
@@ -175,6 +199,12 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		installedErr = installedRes.err
 	} else {
 		installedPayload, installedErr = parseCodexPluginInstalled(installedRes.raw)
+	}
+	if listErr != nil && pluginAuthRequired(listErr) {
+		authRequired = true
+	}
+	if installedErr != nil && pluginAuthRequired(installedErr) {
+		authRequired = true
 	}
 	if sharedRes.err != nil {
 		if pluginAuthRequired(sharedRes.err) {
@@ -190,12 +220,36 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if listErr != nil && installedErr != nil {
+		if pluginAuthRequired(listErr) && pluginAuthRequired(installedErr) {
+			writeJSON(w, codexPluginsPayload{
+				Marketplaces:          []codexPluginMarketplaceView{},
+				Installed:             []codexPluginView{},
+				MarketplaceLoadErrors: []codexMarketplaceLoadError{},
+				FeaturedPluginIDs:     []string{},
+				AuthRequired:          true,
+				Job:                   s.pluginJobSnapshot(),
+			})
+			return
+		}
 		preferred := listErr
 		if pluginUnsupported(installedErr) {
 			preferred = installedErr
 		}
 		s.writePluginReadError(w, preferred, "读取 Codex 插件列表失败，请稍后重试")
 		return
+	}
+
+	userMarketPaths := map[string]bool{}
+	if len(cwds) > 0 {
+		if userRes.err == nil {
+			if parsed, err := parseCodexPluginList(userRes.raw); err == nil {
+				userMarketPaths = marketplacePathSet(parsed.Marketplaces)
+			} else {
+				s.log.Printf("解析用户级插件市场列表失败，工作区来源退回路径判定: %v", err)
+			}
+		} else if !pluginAuthRequired(userRes.err) && !pluginUnsupported(userRes.err) {
+			s.log.Printf("读取用户级插件市场列表失败，工作区来源退回路径判定: %v", userRes.err)
+		}
 	}
 
 	payload := codexPluginsPayload{
@@ -207,12 +261,12 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		Job:                   s.pluginJobSnapshot(),
 	}
 	if listErr == nil {
-		payload.Marketplaces = tagPluginMarketplaceOrigins(listPayload.Marketplaces, cwds, "user")
+		payload.Marketplaces = tagPluginMarketplaceOrigins(listPayload.Marketplaces, cwds, "user", userMarketPaths)
 		payload.MarketplaceLoadErrors = listPayload.MarketplaceLoadErrors
 		payload.FeaturedPluginIDs = listPayload.FeaturedPluginIDs
 	} else {
 		s.log.Printf("读取 Codex 插件市场列表失败，退回已安装视图: %v", listErr)
-		payload.Marketplaces = tagPluginMarketplaceOrigins(installedPayload.Marketplaces, cwds, "user")
+		payload.Marketplaces = tagPluginMarketplaceOrigins(installedPayload.Marketplaces, cwds, "user", userMarketPaths)
 		payload.MarketplaceLoadErrors = installedPayload.MarketplaceLoadErrors
 	}
 	if sharedRes.err == nil {
@@ -220,7 +274,7 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 		for _, m := range payload.Marketplaces {
 			seen[m.Name] = true
 		}
-		for _, m := range tagPluginMarketplaceOrigins(sharedPayload.Marketplaces, nil, "shared") {
+		for _, m := range tagPluginMarketplaceOrigins(sharedPayload.Marketplaces, nil, "shared", nil) {
 			if !seen[m.Name] {
 				seen[m.Name] = true
 				payload.Marketplaces = append(payload.Marketplaces, m)
@@ -249,17 +303,37 @@ func (s *Server) handleCodexPlugins(w http.ResponseWriter, r *http.Request) {
 }
 
 // tagPluginMarketplaceOrigins 标出市场来源：工作区仓库市场、共享给我或用户级配置。
-func tagPluginMarketplaceOrigins(markets []codexPluginMarketplaceView, cwds []string, base string) []codexPluginMarketplaceView {
+// userMarketPaths 是不带 cwds 查到的用户级市场路径集合；用户级注册在仓库内的
+// 本地市场仍归 user，不能被路径前缀误判成 workspace。
+func tagPluginMarketplaceOrigins(markets []codexPluginMarketplaceView, cwds []string, base string, userMarketPaths map[string]bool) []codexPluginMarketplaceView {
 	out := make([]codexPluginMarketplaceView, len(markets))
 	for i, m := range markets {
 		origin := base
-		if base == "user" && pathWithinAnyCwd(m.Path, cwds) {
+		if base == "user" && pathWithinAnyCwd(m.Path, cwds) && !userMarketPaths[marketplacePathKey(m.Path)] {
 			origin = "workspace"
 		}
 		m.Origin = origin
 		out[i] = m
 	}
 	return out
+}
+
+func marketplacePathSet(markets []codexPluginMarketplaceView) map[string]bool {
+	out := make(map[string]bool, len(markets))
+	for _, m := range markets {
+		if key := marketplacePathKey(m.Path); key != "" {
+			out[key] = true
+		}
+	}
+	return out
+}
+
+func marketplacePathKey(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	return resolvePathBestEffort(filepath.Clean(path))
 }
 
 func pathWithinAnyCwd(path string, cwds []string) bool {
@@ -750,14 +824,19 @@ func decodePluginBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
-func validPluginName(s string) bool {
+// validPluginIdentifier 校验插件名、远程插件 ID、共享主体 ID 这类不含空白的标识。
+func validPluginIdentifier(s string, max int) bool {
 	s = strings.TrimSpace(s)
-	return s != "" && len(s) <= 256 && !strings.ContainsAny(s, " \t\r\n") && !hasControl(s)
+	return s != "" && len(s) <= max && !strings.ContainsAny(s, " \t\r\n") && !hasControl(s)
+}
+
+func validPluginName(s string) bool {
+	return validPluginIdentifier(s, 256)
 }
 
 func validPluginID(s string) bool {
 	s = strings.TrimSpace(s)
-	if s == "" || len(s) > 300 || strings.ContainsAny(s, " \t\r\n") || hasControl(s) {
+	if !validPluginIdentifier(s, 300) {
 		return false
 	}
 	at := strings.IndexByte(s, '@')
@@ -791,7 +870,7 @@ func validPluginSource(marketplacePath, remoteMarketplaceName string) bool {
 	if path != "" {
 		return len(path) <= 4096 && !hasControl(path) && filepath.IsAbs(path)
 	}
-	return len(remote) <= 256 && !hasControl(remote) && !strings.ContainsAny(remote, " \t\r\n")
+	return validPluginIdentifier(remote, 256)
 }
 
 func validMarketplaceSourceInput(source string) bool {

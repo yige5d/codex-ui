@@ -41,9 +41,7 @@ function asArray<T>(v: unknown): T[] {
 
 /** 归一化一个插件条目；数组字段缺失时用空数组而不是 undefined。 */
 export function normalizeCodexPlugin(raw: CodexPlugin): CodexPlugin {
-  const share = raw.share_context
-    ? normalizeShareContext(raw.share_context, raw.remote_plugin_id)
-    : undefined;
+  const share = raw.share_context ? normalizeShareContext(raw.share_context) : undefined;
   return {
     ...raw,
     keywords: Array.isArray(raw.keywords) ? raw.keywords : [],
@@ -60,13 +58,10 @@ export function normalizeCodexPlugin(raw: CodexPlugin): CodexPlugin {
   };
 }
 
-function normalizeShareContext(
-  raw: CodexPluginShareContext,
-  fallbackRemoteID?: string,
-): CodexPluginShareContext {
+function normalizeShareContext(raw: CodexPluginShareContext): CodexPluginShareContext {
   return {
     ...raw,
-    remote_plugin_id: (raw.remote_plugin_id || fallbackRemoteID || "").trim(),
+    remote_plugin_id: (raw.remote_plugin_id || "").trim(),
     share_principals: Array.isArray(raw.share_principals) ? raw.share_principals : [],
   };
 }
@@ -119,8 +114,6 @@ export function normalizeCodexPluginApps(raw: unknown): CodexPluginAppsPayload {
       ...app,
       name: app.name || app.id,
       accessible: Boolean(app.accessible),
-      enabled: app.enabled !== false,
-      plugin_display_names: Array.isArray(app.plugin_display_names) ? app.plugin_display_names : [],
     }));
   return { apps, auth_required: Boolean(raw.auth_required) };
 }

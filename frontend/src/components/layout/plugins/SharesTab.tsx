@@ -28,7 +28,6 @@ export function SharesTab({
   error,
   disabled,
   onRetry,
-  onOpen,
   onUpdate,
   onEditAccess,
   onDelete,
@@ -40,7 +39,6 @@ export function SharesTab({
   error: string | null;
   disabled: boolean;
   onRetry: () => void;
-  onOpen: (item: CodexPluginShareItem) => void;
   onUpdate: (item: CodexPluginShareItem) => void;
   onEditAccess: (item: CodexPluginShareItem) => void;
   onDelete: (item: CodexPluginShareItem) => void;
@@ -108,14 +106,9 @@ export function SharesTab({
         return (
           <li key={rowKey} className="rounded-xl border border-line bg-panel/50 px-3 py-2.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onOpen(item)}
-                title={p.id}
-                className="min-w-0 break-all text-left text-[12.5px] font-medium text-ink hover:underline"
-              >
+              <div title={p.id} className="min-w-0 break-all text-[12.5px] font-medium text-ink">
                 {name || p.id}
-              </button>
+              </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1">
                 {p.local_version || p.version ? <PluginTag>{p.local_version || p.version}</PluginTag> : null}
                 {discoverability && (
@@ -136,11 +129,13 @@ export function SharesTab({
                 <div className="break-words">
                   {t("共享对象：", "Shared with: ")}
                   {principals
-                    .map(
-                      (pr) =>
-                        `${pr.name || pr.principal_id}（${pluginSharePrincipalTypeLabel(pr.principal_type, t)} · ${pluginShareRoleLabel(pr.role, t)}）`,
-                    )
-                    .join("、")}
+                    .map((pr) => {
+                      const principalName = pr.name || pr.principal_id;
+                      const type = pluginSharePrincipalTypeLabel(pr.principal_type, t);
+                      const role = pluginShareRoleLabel(pr.role, t);
+                      return t(`${principalName}（${type} · ${role}）`, `${principalName} (${type} · ${role})`);
+                    })
+                    .join(t("、", ", "))}
                 </div>
               )}
             </div>

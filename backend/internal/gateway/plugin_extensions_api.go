@@ -2,7 +2,7 @@ package gateway
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -48,9 +48,13 @@ type pluginShareRemoteRequest struct {
 
 // pluginAuthRequired 识别 Codex 返回的「需要 ChatGPT 官方账号」类错误。
 // 分享、共享目录与 app/list 依赖官方账号；API key 模式不支持远程目录。
+// 优先识别 JSON-RPC error.data 里的结构化标记，错误文本匹配只作兜底。
 func pluginAuthRequired(err error) bool {
 	if err == nil {
 		return false
+	}
+	if raw := codex.RPCErrorData(err); len(raw) > 0 && pluginAuthErrorData(raw) {
+		return true
 	}
 	low := strings.ToLower(err.Error())
 	for _, needle := range []string{
@@ -71,12 +75,55 @@ func pluginAuthRequired(err error) bool {
 	return false
 }
 
-func validRemotePluginID(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" || len(s) > 300 || hasControl(s) || strings.ContainsAny(s, " \t\r\n") {
+func pluginAuthErrorData(raw json.RawMessage) bool {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
 		return false
 	}
-	return true
+	return pluginAuthErrorValue(v)
+}
+
+func pluginAuthErrorValue(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return authTokenRequiresChatGPT(x)
+	case map[string]any:
+		for k, val := range x {
+			if b, ok := val.(bool); ok {
+				if b && authTokenRequiresChatGPT(k) {
+					return true
+				}
+				continue
+			}
+			if pluginAuthErrorValue(val) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if pluginAuthErrorValue(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func authTokenRequiresChatGPT(s string) bool {
+	norm := normalizeAuthToken(s)
+	return strings.Contains(norm, "authrequired") ||
+		strings.Contains(norm, "unsupportedauthmode") ||
+		strings.Contains(norm, "authenticationrequired")
+}
+
+func normalizeAuthToken(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func cleanPluginShareTargets(in []pluginShareTargetRequest) ([]codex.PluginShareTarget, bool) {
@@ -97,7 +144,7 @@ func cleanPluginShareTargets(in []pluginShareTargetRequest) ([]codex.PluginShare
 		if role != "reader" && role != "editor" {
 			return nil, false
 		}
-		if !validName(id, 256) || strings.ContainsAny(id, " \t\r\n") || hasControl(id) {
+		if !validPluginIdentifier(id, 256) {
 			return nil, false
 		}
 		out = append(out, codex.PluginShareTarget{
@@ -225,7 +272,7 @@ func (s *Server) handleCodexPluginShareSave(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	remoteID := strings.TrimSpace(req.RemotePluginID)
-	if remoteID != "" && !validRemotePluginID(remoteID) {
+	if remoteID != "" && !validPluginIdentifier(remoteID, 300) {
 		writeErr(w, "remote_plugin_id 不合法", http.StatusBadRequest)
 		return
 	}
@@ -300,7 +347,7 @@ func (s *Server) handleCodexPluginShareTargets(w http.ResponseWriter, r *http.Re
 		return
 	}
 	remoteID := strings.TrimSpace(req.RemotePluginID)
-	if !validRemotePluginID(remoteID) {
+	if !validPluginIdentifier(remoteID, 300) {
 		writeErr(w, "缺少合法的 remote_plugin_id", http.StatusBadRequest)
 		return
 	}
@@ -342,7 +389,7 @@ func (s *Server) handleCodexPluginShareCheckout(w http.ResponseWriter, r *http.R
 		return
 	}
 	remoteID := strings.TrimSpace(req.RemotePluginID)
-	if !validRemotePluginID(remoteID) {
+	if !validPluginIdentifier(remoteID, 300) {
 		writeErr(w, "缺少合法的 remote_plugin_id", http.StatusBadRequest)
 		return
 	}
@@ -380,7 +427,7 @@ func (s *Server) handleCodexPluginShareDelete(w http.ResponseWriter, r *http.Req
 		return
 	}
 	remoteID := strings.TrimSpace(req.RemotePluginID)
-	if !validRemotePluginID(remoteID) {
+	if !validPluginIdentifier(remoteID, 300) {
 		writeErr(w, "缺少合法的 remote_plugin_id", http.StatusBadRequest)
 		return
 	}
@@ -460,12 +507,12 @@ func (s *Server) resolvePluginSharePath(ctx context.Context, cwds []string, plug
 		}
 	}
 	if found {
-		return "", errors.New("该插件没有可分享的本地路径（需要 Codex 返回 installedPath 或本地来源路径）")
+		return "", &pluginUserError{msg: "该插件没有可分享的本地路径（需要 Codex 返回 installedPath 或本地来源路径）"}
 	}
 	if lookupErr != nil {
 		return "", lookupErr
 	}
-	return "", errors.New("未在 Codex 插件列表中找到该插件")
+	return "", &pluginUserError{msg: "未在 Codex 插件列表中找到该插件"}
 }
 
 func pluginShareLocalPath(p codexPluginView) string {

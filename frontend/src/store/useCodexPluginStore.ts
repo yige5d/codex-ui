@@ -109,6 +109,7 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let searchSeq = 0;
 let detailSeq = 0;
+let appsSeq = 0;
 let cwdEpoch = 0;
 
 const EMPTY_SEARCH: SearchState = {
@@ -231,6 +232,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
       cwdEpoch++;
       searchSeq++;
       detailSeq++;
+      appsSeq++;
       if (searchTimer) {
         clearTimeout(searchTimer);
         searchTimer = null;
@@ -323,6 +325,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
 
     loadApps: async (ids, refresh = false) => {
       const epoch = cwdEpoch;
+      const seq = ++appsSeq;
       const qs = new URLSearchParams();
       if (ids && ids.length > 0) qs.set("ids", ids.join(","));
       if (refresh) qs.set("refresh", "1");
@@ -330,7 +333,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
       try {
         const url = qs.toString() ? `/api/codex/plugins/apps?${qs.toString()}` : "/api/codex/plugins/apps";
         const payload = normalizeCodexPluginApps(await apiFetch(url));
-        if (epoch !== cwdEpoch) return null;
+        if (seq !== appsSeq || epoch !== cwdEpoch) return null;
         set((state) => {
           const next = { ...state.appStatus };
           for (const app of payload.apps || []) next[app.id] = app;
@@ -343,7 +346,7 @@ export const useCodexPluginStore = create<CodexPluginState>((set, get) => {
         });
         return payload;
       } catch (e) {
-        if (epoch !== cwdEpoch) return null;
+        if (seq !== appsSeq || epoch !== cwdEpoch) return null;
         set({ appsLoading: false, appsError: errText(e) });
         return null;
       }

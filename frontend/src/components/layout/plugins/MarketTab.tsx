@@ -157,7 +157,7 @@ export function MarketTab({
           {marketplaces.length > 0 && (
             <ul className="mt-2 divide-y divide-line">
               {marketplaces.map((m) => {
-                const origin = (m.origin || "user").trim() || "user";
+                const origin = marketplaceOriginForName(marketplaces, m.name);
                 const removable = origin === "user";
                 return (
                   <li key={m.name} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
