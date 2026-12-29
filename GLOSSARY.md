@@ -5,7 +5,7 @@ Web 控制台，把本机 Codex CLI 包装成可视化界面。本术语表描�
 ## Language
 
 **Thread**:
-一次完整对话，由 Codex app-server 分配唯一 id，归属于一个 **Workspace**。
+一次完整对话，由 Codex app-server 分配唯一 id，归属于一个 **Workspace**，是对话历史与状态的唯一真源。
 _Avoid_: session, conversation
 
 **Turn**:
@@ -15,6 +15,15 @@ _Avoid_: round, message
 **Item**:
 **Turn** 事件流里的最小单元：用户消息、代理消息、推理、命令执行、文件改动、工具调用等。
 _Avoid_: message, event
+
+**Thread Runtime**:
+直接驱动 **Thread**、**Turn**、**Item** 与审批的会话运行时，不经过协议兼容子进程。
+_Avoid_: shim, claude session, agent loop
+
+**Thread Projection**:
+从 Codex **Thread** 的历史派生的本地只读副本（投影缓存），用于搜索、统计、导出与快速回放；
+可以随时删除并从 Codex 重建，不是真源。
+_Avoid_: transcript database, conversation backup, source of truth
 
 **Workspace**:
 被授权给应用使用、新 **Thread** 可以选择的目录。
@@ -66,11 +75,8 @@ _Avoid_: Codex daemon, agent server
 _Avoid_: 单进程模式、daemon 模式
 
 **外部 Thread**:
-同一个 `CODEX_HOME` 中由其他 Codex 客户端创建、尚未归 CodexUI 管理的顶层非临时 **Thread**。
-_Avoid_: 孤儿对话、外部会话、历史对话
-
-**导入**:
-把**外部 Thread** 变成 CodexUI 侧栏可见、可打开、可续聊的对话的一次性过程；导入后按普通对话对待，不持续镜像外部后续变化。
-_Avoid_: 同步、镜像、迁移
+由其他 Codex 客户端在同一个 `CODEX_HOME` 中创建的 **Thread**；与 CodexUI 创建的 Thread 地位相同，
+统一出现在授权工作区的 Thread 列表中。
+_Avoid_: imported thread, orphan, 历史对话
 
 中文界面文案：Thread 显示为「对话」，Turn 为「一轮」，Item 为「条目」。权限相关界面直接呈现 Codex 的 **Approval Policy** 与 **Sandbox Mode** 原生取值；Plugin 显示为「插件」，Marketplace 显示为「市场」。旧 Claude 插件市场已移除，不作为本术语表的 Plugin。
