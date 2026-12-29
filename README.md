@@ -118,7 +118,7 @@ gateway ── manager ── codexui（作为 claude CLI 拉起）
 # 依赖：Go 1.27+（仓库本地工具链在 .toolchain/go 时 make 会自动使用）、Node.js 22+
 make dev                 # 构建前端 → 内嵌 → 产出 bin/codexui
 make release V=1.0.0     # 发布构建（-s -w）
-make fpk-local V=0.1.16   # 个人自用未签名飞牛包（见 packaging/fnos/README.md）
+make fpk-local V=0.1.17   # 个人自用未签名飞牛包（见 packaging/fnos/README.md）
 make test                # 后端 go test + 前端 vitest
 make vet && make fmt
 ```
