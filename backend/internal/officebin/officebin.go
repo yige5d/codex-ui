@@ -384,7 +384,7 @@ func (m *Manager) NpmPath() (string, error) {
 // 旧路径的版本号不能继续冒充新版本；执行失败也不留缓存，下次查询可重试。
 func (m *Manager) NodeVersion() string {
 	node, err := m.NodePath()
-	if err != nil {
+	if err != nil || node == "" {
 		return ""
 	}
 	m.nodeMu.Lock()
