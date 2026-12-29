@@ -195,11 +195,11 @@ type Manager struct {
 	// 等前一次跑完拿到结论，而不是拿到一个「正在探测」的空结论再自己测一遍。
 	probing sync.Mutex
 
-	nodeOnce    sync.Once
-	nodePath    string
-	nodeVersion string
-	npmOnce     sync.Once
-	npmPath     string
+	// nodeVersion 按 node 可执行路径缓存版本号，但**不缓存失败**：托管 Node
+	// 尚未安装或刚升级时，之前拿到的空结果/旧版本必须能随路径变化重新获取。
+	nodeMu          sync.Mutex
+	nodeVersionPath string
+	nodeVersion     string
 	// sizeMu 保护 sizeOnce / sizeBytes：Remove/安装成功会重置缓存，而 Status 可能
 	// 正在并发调用 Size（重置 sync.Once 本身不是并发安全的）。
 	sizeMu    sync.Mutex
@@ -355,38 +355,55 @@ func (m *Manager) NodePath() (string, error) {
 // 抄一遍，而那件事迟早会和 registry 上的实际包漂移。装完之后我们**校验**
 // 版本与摘要（见 verifyInstall），不盲信 npm 的结果。
 func (m *Manager) NpmPath() (string, error) {
-	m.npmOnce.Do(func() {
-		if m.runtimes != nil {
-			if m.runtimes.NodeInstalled() {
-				m.npmPath = m.runtimes.NpmBin()
-			}
-			return
+	// 每次按当前托管运行时解析，**不能用 sync.Once 缓存失败结果**：
+	// 首次查询可能发生在「应用已启动、Node 还没安装」时，一旦把空路径永久缓存，
+	// 之后用户在运行时页装好 Node，Status 仍会报缺少 npm（界面一直挂红条）。
+	if m.runtimes != nil {
+		if !m.runtimes.NodeInstalled() {
+			return "", ErrNoNpm
 		}
-		envpath.Apply()
-		if p, err := exec.LookPath("npm"); err == nil {
-			m.npmPath = p
+		p := m.runtimes.NpmBin()
+		if p == "" {
+			return "", ErrNoNpm
 		}
-	})
-	if m.npmPath == "" {
-		return "", ErrNoNpm
+		if st, err := os.Stat(p); err != nil || st.IsDir() {
+			return "", ErrNoNpm
+		}
+		return p, nil
 	}
-	return m.npmPath, nil
+	envpath.Apply()
+	if p, err := exec.LookPath("npm"); err == nil {
+		return p, nil
+	}
+	return "", ErrNoNpm
 }
 
-// NodeVersion 返回 `node -v` 的输出（解析失败时为空）。缓存一次。
+// NodeVersion 返回 `node -v` 的输出（解析失败时为空）。
+//
+// 只按当前 node 可执行路径缓存成功结果：托管运行时切换/升级后路径会变，
+// 旧路径的版本号不能继续冒充新版本；执行失败也不留缓存，下次查询可重试。
 func (m *Manager) NodeVersion() string {
-	m.nodeOnce.Do(func() {
-		node, err := m.NodePath()
-		if err != nil {
-			return
-		}
-		out, err := exec.Command(node, "-v").Output()
-		if err != nil {
-			return
-		}
-		m.nodeVersion = strings.TrimSpace(string(out))
-	})
-	return m.nodeVersion
+	node, err := m.NodePath()
+	if err != nil {
+		return ""
+	}
+	m.nodeMu.Lock()
+	if m.nodeVersionPath == node && m.nodeVersion != "" {
+		v := m.nodeVersion
+		m.nodeMu.Unlock()
+		return v
+	}
+	m.nodeMu.Unlock()
+	out, err := exec.Command(node, "-v").Output()
+	if err != nil {
+		return ""
+	}
+	v := strings.TrimSpace(string(out))
+	m.nodeMu.Lock()
+	m.nodeVersionPath = node
+	m.nodeVersion = v
+	m.nodeMu.Unlock()
+	return v
 }
 
 // Installed 报告运行时是否就位。

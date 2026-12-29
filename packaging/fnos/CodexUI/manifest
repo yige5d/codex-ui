@@ -1,5 +1,5 @@
 appname                    = CodexUI
-version                    = 0.1.17
+version                    = 0.1.18
 display_name               = Codex UI
 platform                   = x86
 desc                       = <p>把 Codex CLI 包装成可视化 Web 控制台：常驻会话、结构化消息/工具/审批（审批策略 × 沙箱模式两轴），内建搜索、浏览器、Office、生图与自动化任务 MCP 服务，支持链接 IM 机器人。</p>
@@ -13,4 +13,4 @@ ctl_stop                   = true
 checkport                  = false
 disable_authorization_path = false
 micro_app                  = true
-changelog                  = 修复插件市场第二轮代码审查问题：认证错误结构化识别与降级、用户级/工作区市场来源区分、分享路径错误透传、未使用字段裁剪与校验去重；前端详情错误展示、刷新同步、应用状态竞态与分享列表交互优化
+changelog                  = 启动 Codex 原生会话改造 Phase 0：新增 ADR 0010、功能等价矩阵与 Codex 原生 Thread/Turn/Item/审批协议类型模型及测试；修复运行时装好 Node.js 后 Office 仍误报缺少 npm 的缓存问题
